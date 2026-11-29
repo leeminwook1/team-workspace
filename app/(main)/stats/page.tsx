@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { BOARD_ROLES, type SessionUser } from "@/lib/permissions";
 import { computeStats, RANGE_LABEL, type StatsRange } from "@/lib/stats";
-import { MonthlyBars, HBars } from "@/components/stats/Charts";
+import { MonthlyBars, HBars, LoadTable } from "@/components/stats/Charts";
 import { pickDept } from "@/lib/dept";
 import { DeptTabs } from "@/components/DeptTabs";
 
@@ -61,10 +61,14 @@ export default async function StatsPage({ searchParams }: { searchParams: { rang
           <MonthlyBars data={s.monthly} unit="건" />
         </section>
 
-        <section className="card st-card">
-          <h2 className="st-title">사람별 촬영 횟수 <span className="st-title-sub">담당자 기준</span></h2>
-          <HBars rows={s.byPerson} unit="회" empty="과원이 없어요." />
-          {s.unassigned > 0 && <p className="st-foot">담당자 없이 등록된 촬영 {s.unassigned}건은 빠져 있어요.</p>}
+        <section className="card st-card st-wide">
+          <h2 className="st-title">사람별 부담 균형 <span className="st-title-sub">{s.rangeLabel} · 담당자 기준 · 1인 평균 {s.avgCount}회</span></h2>
+          <LoadTable rows={s.personLoad} avg={s.avgCount} />
+          <p className="st-foot">
+            시간은 종일 촬영을 하루 8시간으로 계산해요 · 주말 = 토·일 시작 · 야간 = 21시 이후 끝나거나 7시 전 시작 ·
+            <b> 많음</b> = 평균의 1.5배 이상 · <b>N주째 없음</b> = 마지막 촬영 후 3주 이상
+            {s.unassigned > 0 && ` · 담당자 없이 등록된 촬영 ${s.unassigned}건은 빠져 있어요.`}
+          </p>
         </section>
 
         <section className="card st-card">

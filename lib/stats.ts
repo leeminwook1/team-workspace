@@ -14,6 +14,10 @@ const DAY = 86_400_000;
 const KST = 9 * 3600_000;
 
 export type StatsRange = "3m" | "6m" | "12m";
+export type PersonLoad = {
+  id: string; name: string; count: number; hours: number; weekend: number; night: number;
+  lastAt: Date | null; nextAt: Date | null;
+};
 export const RANGE_LABEL: Record<StatsRange, string> = { "3m": "최근 3개월", "6m": "최근 6개월", "12m": "최근 12개월" };
 
 function kstMonthStart(y: number, m: number) {
@@ -34,7 +38,7 @@ export async function computeStats(range: StatsRange, teamId: string) {
     teamIds: teamId,
     startDate: { $lt: to }, endDate: { $gte: from },
     $or: [{ categoryId: { $in: shootCats } }, { "pipeline.on": true }],
-  }).select("title startDate endDate assignees pipeline status").populate("assignees", "name").lean();
+  }).select("title startDate endDate allDay assignees pipeline status").populate("assignees", "name").lean();
 
   // 월별 촬영 건수 (시작일 기준, KST)
   const monthly = Array.from({ length: months }, (_, i) => {
@@ -60,6 +64,46 @@ export async function computeStats(range: StatsRange, teamId: string) {
     }
   }
   const byPerson = Array.from(people.values()).sort((a, b) => b.value - a.value || a.label.localeCompare(b.label, "ko"));
+
+  // 사람별 부담 균형 — 횟수·시간·주말·야간 + 마지막/다음 촬영 (배정 쏠림 확인용)
+  const load = new Map<string, PersonLoad>();
+  for (const u of members) load.set(String(u._id), { id: String(u._id), name: u.name, count: 0, hours: 0, weekend: 0, night: 0, lastAt: null, nextAt: null });
+  for (const t of shoots) {
+    const s0 = new Date(t.startDate), e0 = new Date(t.endDate);
+    const ks = new Date(s0.getTime() + KST), ke = new Date(e0.getTime() + KST);
+    // 종일 촬영은 하루 8시간으로 (종일은 UTC 자정 저장 — 날짜 차이 + 1일)
+    const hours = t.allDay
+      ? (Math.round((e0.getTime() - s0.getTime()) / DAY) + 1) * 8
+      : Math.max(0, (e0.getTime() - s0.getTime()) / 3600_000);
+    const dow = (t.allDay ? s0 : ks).getUTCDay();
+    const weekend = dow === 0 || dow === 6;
+    const night = !t.allDay && (ks.getUTCHours() < 7 || ke.getUTCHours() >= 21 || (ke.getUTCHours() === 0 && ke.getUTCMinutes() === 0 && e0 > s0));
+    for (const a of t.assignees ?? []) {
+      const p = a?._id && load.get(String(a._id));
+      if (!p) continue;
+      p.count += 1; p.hours += hours;
+      if (weekend) p.weekend += 1;
+      if (night) p.night += 1;
+    }
+  }
+  // 마지막 촬영(지금까지, 최근 180일) · 다음 촬영(예정) — 기간과 무관하게 따로 찾는다
+  const around: any[] = await Task.find({
+    teamIds: teamId, status: { $ne: "hold" },
+    startDate: { $gte: new Date(now.getTime() - 180 * DAY), $lt: new Date(now.getTime() + 120 * DAY) },
+    $or: [{ categoryId: { $in: shootCats } }, { "pipeline.on": true }],
+  }).select("startDate assignees").lean();
+  for (const t of around) {
+    const at = new Date(t.startDate);
+    for (const a of t.assignees ?? []) {
+      const p = load.get(String(a));
+      if (!p) continue;
+      if (at <= now) { if (!p.lastAt || at > p.lastAt) p.lastAt = at; }
+      else if (!p.nextAt || at < p.nextAt) p.nextAt = at;
+    }
+  }
+  const people2 = Array.from(load.values()).map((p) => ({ ...p, hours: Math.round(p.hours * 10) / 10 }))
+    .sort((a, b) => b.count - a.count || b.hours - a.hours || a.name.localeCompare(b.name, "ko"));
+  const avgCount = people2.length ? people2.reduce((s, p) => s + p.count, 0) / people2.length : 0;
   const unassigned = shoots.filter((t) => !(t.assignees ?? []).length).length;
 
   // 진행 단계 — 보고 소요일(촬영 종료 → 보고), 지연, 단계별 대기
@@ -118,5 +162,6 @@ export async function computeStats(range: StatsRange, teamId: string) {
       avgUtil,
     },
     monthly, byPerson, unassigned, stageWait, util,
+    personLoad: people2, avgCount: Math.round(avgCount * 10) / 10,
   };
 }
