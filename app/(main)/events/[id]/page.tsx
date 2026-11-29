@@ -4,7 +4,8 @@ import { connectDB } from "@/lib/mongodb";
 import { Event } from "@/models/Event";
 import { Team } from "@/models/Team";
 import { authOptions } from "@/lib/auth";
-import { canManageEvents, type SessionUser } from "@/lib/permissions";
+import { canManageEventDoc, canSeeTeams, type SessionUser } from "@/lib/permissions";
+import { getDepts } from "@/lib/dept";
 import { LazyEventKanban as EventKanban } from "@/components/LazyLoad";
 
 export const dynamic = "force-dynamic";
@@ -20,15 +21,21 @@ export default async function EventDetailPage({ params }: { params: { id: string
   // 행사 존재 확인 + 팀 목록 — 독립 쿼리라 병렬로 (수정 모달에서 팀 추가용 전체 활성 팀 전달)
   const [ev, allTeams] = await Promise.all([
     Event.findById(params.id).lean() as Promise<any>,
-    Team.find({ isActive: true }).sort({ createdAt: 1 }).lean(),
+    Team.find({ isActive: true }).sort({ order: 1, createdAt: 1 }).lean(),
   ]);
   if (!ev) redirect("/events");
+  const teamIds = (ev.teamIds ?? []).map(String);
+  if (!canSeeTeams(user, teamIds)) redirect("/events"); // 다른 과 행사
+  // 행사 과의 기능 — 포지션 배치를 쓰는 과만
+  const dept = (await getDepts()).find((d) => teamIds.includes(d.id));
 
   return (
     <EventKanban
       eventId={params.id}
       allTeams={allTeams.map((t: any) => ({ id: String(t._id), name: t.name, color: t.color }))}
-      canManage={canManageEvents(user)}
+      canManage={canManageEventDoc(user, teamIds)}
+      positionsEnabled={dept ? dept.features.eventPositions : true}
+      deptId={dept?.id ?? null}
     />
   );
 }

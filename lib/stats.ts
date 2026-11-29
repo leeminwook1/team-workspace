@@ -7,7 +7,7 @@ import { User } from "@/models/User";
 import "@/models/ResourceCategory";
 import { STEP_KEYS, STEP_LABEL } from "./pipeline";
 
-// 사진과 통계 — 촬영 건수·사람별 촬영·장비 가동률·진행 단계.
+// 과별 촬영 통계 — 촬영 건수·사람별 촬영·장비 가동률·진행 단계 (그 과 일정·과원·장비 기준).
 // "촬영" = 촬영 카테고리 일정 또는 촬영 진행 관리가 켜진 일정.
 
 const DAY = 86_400_000;
@@ -20,7 +20,7 @@ function kstMonthStart(y: number, m: number) {
   return new Date(Date.UTC(y, m, 1) - KST);
 }
 
-export async function computeStats(range: StatsRange) {
+export async function computeStats(range: StatsRange, teamId: string) {
   await connectDB();
   const months = range === "3m" ? 3 : range === "6m" ? 6 : 12;
   const kst = new Date(Date.now() + KST);
@@ -31,6 +31,7 @@ export async function computeStats(range: StatsRange) {
 
   const shootCats = (await Category.find({ name: /촬영/ }).select("_id").lean()).map((c: any) => c._id);
   const shoots: any[] = await Task.find({
+    teamIds: teamId,
     startDate: { $lt: to }, endDate: { $gte: from },
     $or: [{ categoryId: { $in: shootCats } }, { "pipeline.on": true }],
   }).select("title startDate endDate assignees pipeline status").populate("assignees", "name").lean();
@@ -48,7 +49,7 @@ export async function computeStats(range: StatsRange) {
 
   // 사람별 촬영 횟수 (담당자 기준) — 0회인 과원도 보이게 활성 과원 전원 포함
   const people = new Map<string, { label: string; value: number }>();
-  const members: any[] = await User.find({ status: "active", role: { $in: ["leader", "vice_leader", "member"] } }).select("name").lean();
+  const members: any[] = await User.find({ status: "active", teamId, role: { $in: ["leader", "vice_leader", "member"] } }).select("name").lean();
   for (const u of members) people.set(String(u._id), { label: u.name, value: 0 });
   for (const t of shoots) {
     for (const a of t.assignees ?? []) {
@@ -65,7 +66,7 @@ export async function computeStats(range: StatsRange) {
   const reported = shoots.filter((t) => t.pipeline?.on && t.pipeline.steps?.report);
   const turnDays = reported.map((t) => Math.max(0, (new Date(t.pipeline.steps.report).getTime() - new Date(t.endDate).getTime()) / DAY));
   const avgTurn = turnDays.length ? turnDays.reduce((a, b) => a + b, 0) / turnDays.length : null;
-  const openPipes: any[] = await Task.find({ "pipeline.on": true, "pipeline.steps.report": null }).select("pipeline").lean();
+  const openPipes: any[] = await Task.find({ teamIds: teamId, "pipeline.on": true, "pipeline.steps.report": null }).select("pipeline").lean();
   const late = openPipes.filter((t) => t.pipeline.reportDue && new Date(t.pipeline.reportDue) < now).length;
   const stageWait = STEP_KEYS.map((k) => ({
     label: `${STEP_LABEL[k]} 대기`,
@@ -74,7 +75,7 @@ export async function computeStats(range: StatsRange) {
 
   // 장비 가동률 — 기간 안에서 예약(반납 포함)이 잡혀 있던 시간 비율. 겹치는 예약은 합쳐서 계산
   const span = Math.min(to.getTime(), now.getTime()) - from.getTime();
-  const resv: any[] = await Reservation.find({ status: { $in: ["booked", "returned"] }, startAt: { $lt: to }, endAt: { $gt: from } })
+  const resv: any[] = await Reservation.find({ teamId, status: { $in: ["booked", "returned"] }, startAt: { $lt: to }, endAt: { $gt: from } })
     .select("resourceId startAt endAt returnedAt").lean();
   const intervals = new Map<string, [number, number][]>();
   for (const r of resv) {
@@ -87,7 +88,7 @@ export async function computeStats(range: StatsRange) {
     if (!intervals.has(k)) intervals.set(k, []);
     intervals.get(k)!.push([s, e]);
   }
-  const resources: any[] = await Resource.find({ isActive: true }).select("name categoryId").populate("categoryId", "name").lean();
+  const resources: any[] = await Resource.find({ isActive: true, ownerTeamId: { $in: [teamId, null] } }).select("name categoryId").populate("categoryId", "name").lean();
   const util = resources.map((res) => {
     const list = (intervals.get(String(res._id)) ?? []).sort((a, b) => a[0] - b[0]);
     let used = 0, cs = -1, ce = -1;

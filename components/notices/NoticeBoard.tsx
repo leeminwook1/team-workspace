@@ -18,7 +18,9 @@ type Notice = {
   createdAt: string;
   updatedAt: string;
   isNew: boolean;
+  team: { id: string; name: string; color: string } | null; // null = 전체 공지
 };
+type Dept = { id: string; name: string; color: string };
 
 // 피드백 게시판과 동일한 표기 — 최근은 상대시간, 오래되면 날짜
 function fmtDate(iso: string) {
@@ -30,7 +32,9 @@ function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" });
 }
 
-export default function NoticeBoard({ canCreate }: { canCreate: boolean }) {
+export default function NoticeBoard({ canCreate, targets = null, tabDepts = [] }: { canCreate: boolean; targets?: Dept[] | null; tabDepts?: Dept[] }) {
+  // 탭 — "all" = 📢 전체 공지, 그 외 = 과 id (그 과 공지)
+  const [tab, setTab] = useState<string | null>(null);
   const { data: session } = useSession();
   const user = session?.user;
   const [items, setItems] = useState<Notice[]>([]);
@@ -61,12 +65,18 @@ export default function NoticeBoard({ canCreate }: { canCreate: boolean }) {
 
   const canEdit = (n: Notice) => user?.role === "admin" || n.createdBy?.id === user?.id;
 
+  const tabs = [{ id: "all", name: "📢 전체 공지", color: "" }, ...tabDepts.map((d) => ({ id: d.id, name: `${d.name} 공지`, color: d.color }))];
+  const inTab = (n: Notice, id: string) => (id === "all" ? !n.team : n.team?.id === id);
+  // 처음 열 때 — 안 읽은 공지가 있는 탭, 없으면 과원은 우리 과 공지 / 부장단은 전체 공지
+  const curTab = tab ?? (tabs.find((t) => items.some((n) => n.isNew && inTab(n, t.id)))?.id ?? (tabDepts.length === 1 ? tabDepts[0].id : "all"));
+  const shown = items.filter((n) => inTab(n, curTab));
+
   return (
     <div className="notices">
       <div className="page-head">
         <div>
           <h1 className="page-title">공지사항</h1>
-          <p className="page-sub">사진과 전체에 알리는 소식이에요. 새 공지가 올라오면 알림이 가요.</p>
+          <p className="page-sub">모든 과에 알리는 전체 공지와 과 공지를 나눠 보여줘요. 새 공지가 올라오면 알림이 가요.</p>
         </div>
         {canCreate && (
           <button className="btn btn-primary btn-sm" onClick={() => setCreateOpen(true)}>
@@ -79,18 +89,36 @@ export default function NoticeBoard({ canCreate }: { canCreate: boolean }) {
         <p className="muted-note">불러오는 중…</p>
       ) : loadErr ? (
         <LoadError onRetry={() => { setLoading(true); load(); }} />
-      ) : items.length === 0 ? (
-        <p className="muted-note">아직 공지가 없습니다.</p>
       ) : (
-        <div className="dir-list">
-          {items.map((n) => (
-            <NoticeCard key={n.id} notice={n} canEdit={canEdit(n)} onEdit={() => setEditTarget(n)} onChanged={load} />
-          ))}
-        </div>
+        <>
+          <div className="notice-tabs" role="tablist" aria-label="공지 구분">
+            {tabs.map((t) => {
+              const list = items.filter((n) => inTab(n, t.id));
+              const fresh = list.filter((n) => n.isNew).length;
+              return (
+                <button key={t.id} role="tab" aria-selected={curTab === t.id} className={`notice-tab${curTab === t.id ? " on" : ""}`} onClick={() => setTab(t.id)}>
+                  {t.color && <span className="dot" style={{ background: t.color }} />}
+                  {t.name}
+                  <span className="notice-tab-n">{list.length}</span>
+                  {fresh > 0 && <span className="notice-tab-new" aria-label={`새 공지 ${fresh}개`} />}
+                </button>
+              );
+            })}
+          </div>
+          {shown.length === 0 ? (
+            <p className="muted-note">{curTab === "all" ? "아직 전체 공지가 없어요." : "아직 이 과 공지가 없어요."}</p>
+          ) : (
+            <div className="dir-list">
+              {shown.map((n) => (
+                <NoticeCard key={n.id} notice={n} canEdit={canEdit(n)} onEdit={() => setEditTarget(n)} onChanged={load} />
+              ))}
+            </div>
+          )}
+        </>
       )}
 
       {createOpen && (
-        <NoticeModal onClose={() => setCreateOpen(false)} onSaved={() => { setCreateOpen(false); load(); }} />
+        <NoticeModal targets={targets} initialTarget={curTab === "all" ? "" : curTab} onClose={() => setCreateOpen(false)} onSaved={() => { setCreateOpen(false); load(); }} />
       )}
       {editTarget && (
         <NoticeModal notice={editTarget} onClose={() => setEditTarget(null)} onSaved={() => { setEditTarget(null); load(); }} />
@@ -165,7 +193,9 @@ function NoticeCard({ notice: n, canEdit, onEdit, onChanged }: {
   );
 }
 
-function NoticeModal({ notice, onClose, onSaved }: { notice?: Notice; onClose: () => void; onSaved: () => void }) {
+function NoticeModal({ notice, targets = null, initialTarget = "", onClose, onSaved }: { notice?: Notice; targets?: Dept[] | null; initialTarget?: string; onClose: () => void; onSaved: () => void }) {
+  // 대상 — "" = 전체 공지 (부장단·관리자만 고름). 보고 있던 탭이 기본
+  const [target, setTarget] = useState(initialTarget);
   const [title, setTitle] = useState(notice?.title ?? "");
   const [body, setBody] = useState(notice?.body ?? "");
   const [pinned, setPinned] = useState(notice?.pinned ?? false);
@@ -179,7 +209,7 @@ function NoticeModal({ notice, onClose, onSaved }: { notice?: Notice; onClose: (
     const res = await fetch(notice ? `/api/notices/${notice.id}` : "/api/notices", {
       method: notice ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, body, pinned }),
+      body: JSON.stringify(notice ? { title, body, pinned } : { title, body, pinned, ...(targets ? { teamId: target || null } : {}) }),
     });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
@@ -192,8 +222,22 @@ function NoticeModal({ notice, onClose, onSaved }: { notice?: Notice; onClose: (
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
         <h2>{notice ? "공지 수정" : "공지 올리기"}</h2>
-        {!notice && <p className="page-sub" style={{ marginTop: -4 }}>전체 구성원에게 알림이 갑니다.</p>}
+        {!notice && !targets && <p className="page-sub" style={{ marginTop: -4 }}>우리 과 구성원에게 알림이 가요.</p>}
         <form onSubmit={submit}>
+          {!notice && targets && targets.length > 0 && (
+            <div className="field">
+              <label>대상</label>
+              <div className="tf-chips" role="radiogroup" aria-label="공지 대상">
+                <button type="button" role="radio" aria-checked={target === ""} className={`chip chip-btn${target === "" ? " sel" : ""}`} onClick={() => setTarget("")}>📢 전체 과</button>
+                {targets.map((d) => (
+                  <button type="button" role="radio" key={d.id} aria-checked={target === d.id} className={`chip chip-btn${target === d.id ? " sel" : ""}`} onClick={() => setTarget(d.id)}>
+                    <span className="dot" style={{ background: d.color }} />{d.name}
+                  </button>
+                ))}
+              </div>
+              <p className="rsv-form-hint" style={{ margin: "6px 0 0" }}>{target ? "그 과 구성원에게만 보이고 알림이 가요." : "모든 과 구성원에게 보이고 알림이 가요."}</p>
+            </div>
+          )}
           <div className="field">
             <label>제목</label>
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 7월 전체 회의 안내" required />

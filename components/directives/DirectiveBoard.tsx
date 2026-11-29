@@ -380,7 +380,7 @@ function MemberPicker({ members, rows, setRows, meId }: {
 
 function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () => void; onSaved: () => void }) {
   const { data: session } = useSession();
-  const teamId = teams[0]?.id ?? "";
+  const [teamId, setTeamId] = useState(teams[0]?.id ?? "");
   const members = useDeptMembers(teamId);
   const [rows, setRows] = useState<PickRows>({});
   const [title, setTitle] = useState("");
@@ -399,7 +399,7 @@ function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () =
     try {
       const res = await fetch("/api/directives", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, body, dueDate: dueDate || null, priority, assignments }),
+        body: JSON.stringify({ title, body, dueDate: dueDate || null, priority, assignments, teamId }),
       });
       const data = await res.json().catch(() => ({} as any));
       if (!res.ok) { setErr(data.error ?? "등록 실패"); return; }
@@ -441,6 +441,19 @@ function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () =
               </select>
             </div>
           </div>
+          {teams.length > 1 && (
+            <div className="field">
+              <label>과</label>
+              <div className="tf-chips" role="radiogroup" aria-label="과">
+                {teams.map((t) => (
+                  <button type="button" role="radio" key={t.id} aria-checked={teamId === t.id} className={`chip chip-btn${teamId === t.id ? " sel" : ""}`}
+                    onClick={() => { setTeamId(t.id); setRows({}); }}>
+                    <span className="dot" style={{ background: t.color }} />{t.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="field">
             <MemberPicker members={members} rows={rows} setRows={setRows} meId={session?.user?.id} />
           </div>

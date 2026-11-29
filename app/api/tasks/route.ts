@@ -15,7 +15,8 @@ import { Reservation } from "@/models/Reservation";
 import { taskWindow, findConflicts, conflictMessage, syncTaskReservations, findUnavailableResources, unavailableMessage } from "@/lib/taskReservations";
 import { addInterval, RECUR_BATCH_CAP } from "@/lib/recurrence";
 import { dateOccurrences } from "@/lib/repeatRule";
-import { getDeptId } from "@/lib/dept";
+import { foreignResources, foreignMessage } from "@/lib/resourceAccess";
+import { resolveDeptId, deptHas, PICK_DEPT_MSG } from "@/lib/dept";
 import { rsvpSummary, rsvpTargetIds, defaultRsvpDeadline, sendRsvpRequest, isMeetingCategory } from "@/lib/rsvp";
 import { serializePipeline, isShootCategory, defaultReportDue } from "@/lib/pipeline";
 import { Category } from "@/models/Category";
@@ -120,7 +121,7 @@ export async function GET(req: Request) {
   return json({ tasks: tasks.map((t: any) => serialize(t, resourcesByTask, user.id, nameById)) });
 }
 
-// POST /api/tasks — 일정 등록 (사진과 소속 전원 + 부장단·admin)
+// POST /api/tasks — 일정 등록 (과 소속 전원은 자기 과에, 부장단·admin은 고른 과에)
 export async function POST(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
@@ -133,9 +134,9 @@ export async function POST(req: Request) {
   if (!parsed.success) return json({ error: parsed.error.issues[0].message }, 400);
 
   const d = parsed.data;
-  // 사진과 전용 — 클라이언트가 보낸 팀은 무시하고 항상 과로 등록
-  const deptId = await getDeptId();
-  if (!deptId) return json({ error: "과 설정이 아직 없습니다. 관리자에게 문의해주세요." }, 500);
+  // 과원은 항상 자기 과, 부장단·관리자는 고른 과 (한 일정 = 한 과)
+  const deptId = await resolveDeptId(user, d.teamIds?.[0]);
+  if (!deptId) return json({ error: PICK_DEPT_MSG }, 400);
   d.teamIds = [deptId];
   if (!canCreateTaskInAll(user, d.teamIds)) {
     return json({ error: "일정을 등록할 권한이 없습니다." }, 403);
@@ -171,6 +172,8 @@ export async function POST(req: Request) {
   }
   const window = taskWindow({ startDate: start, endDate: end, allDay: d.allDay });
   if (equip.length > 0) {
+    const foreign = await foreignResources(equip, deptId);
+    if (foreign.length > 0) return json({ error: foreignMessage(foreign) }, 403);
     const unavailable = await findUnavailableResources(equip);
     if (unavailable.length > 0) return json({ error: unavailableMessage(unavailable) }, 409);
     const conflicts = await findConflicts(equip, window);
@@ -195,11 +198,12 @@ export async function POST(req: Request) {
     if (pipelineOn === undefined) pipelineOn = isShootCategory(cat?.name);
     if (rsvpOn === undefined) rsvpOn = isMeetingCategory(cat?.name);
   }
+  if (pipelineOn && !(await deptHas(deptId, "pipeline"))) pipelineOn = false; // 촬영 진행을 쓰지 않는 과
   const pipeline = pipelineOn ? { on: true, reportDue: defaultReportDue(end) } : undefined;
 
   // 단건
   if (!repeat || repeat === "none") {
-    const rsvpTargets = rsvpOn ? await rsvpTargetIds() : [];
+    const rsvpTargets = rsvpOn ? await rsvpTargetIds([deptId]) : [];
     const rsvp = rsvpOn ? { on: true, targets: rsvpTargets, deadline: defaultRsvpDeadline(start), responses: [] } : undefined;
     const task = await Task.create({ ...base, startDate: start, endDate: end, ...(pipeline ? { pipeline } : {}), ...(rsvp ? { rsvp } : {}) });
     let raced: string[] = [];

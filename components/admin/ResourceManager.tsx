@@ -7,9 +7,11 @@ import { useConfirm } from "@/components/ConfirmProvider";
 import { ColorPicker } from "@/components/admin/ColorPicker";
 
 type Cat = { id: string; name: string; color: string; isActive: boolean };
-type Member = { id: string; name: string };
+type Member = { id: string; name: string; teamId?: string | null };
+type Dept = { id: string; name: string; color: string };
 type ResourceRow = {
   id: string; name: string; category: { id: string; name: string } | null;
+  ownerTeamId: string | null; // 관리 과 (null = 공용)
   manager: Member | null; // 장비 담당자 (반납 책임·문의처)
   isActive: boolean;
   status: "available" | "maintenance" | "broken"; // 장비 상태 (available 외 예약 불가)
@@ -19,14 +21,31 @@ const RES_STATUS_LABEL: Record<ResourceRow["status"], string> = {
   available: "사용 가능", maintenance: "수리·점검 중", broken: "고장",
 };
 
+/** 장비 소속 선택 — 공용 또는 과 */
+function OwnerSelect({ value, onChange, depts }: { value: string; onChange: (v: string) => void; depts: Dept[] }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">공용 (모든 과가 예약)</option>
+      {depts.map((d) => <option key={d.id} value={d.id}>{d.name} 전용</option>)}
+    </select>
+  );
+}
+function OwnerBadge({ id, depts }: { id: string | null; depts: Dept[] }) {
+  const d = depts.find((x) => x.id === id);
+  if (!d) return <span className="dept-badge">공용</span>;
+  return <span className="dept-badge"><span className="dot" style={{ background: d.color }} />{d.name}</span>;
+}
+
 export default function ResourceManager({
-  initialResources, initialCategories, members,
+  initialResources, initialCategories, members, depts,
 }: {
-  initialResources: ResourceRow[]; initialCategories: Cat[]; members: Member[]; // members: 사진과 소속 (담당자 후보)
+  initialResources: ResourceRow[]; initialCategories: Cat[]; members: Member[]; depts: Dept[]; // members: 과 소속 전원 (담당자 후보)
 }) {
   const router = useRouter();
   const confirm = useConfirm();
-  const [form, setForm] = useState({ name: "", categoryId: initialCategories[0]?.id ?? "", managerId: "" });
+  const [form, setForm] = useState({ name: "", categoryId: initialCategories[0]?.id ?? "", managerId: "", ownerTeamId: depts.length === 1 ? depts[0].id : "" });
+  const [ownerFilter, setOwnerFilter] = useState<string>("all"); // all | shared | 과 id
+  const shownResources = initialResources.filter((r) => ownerFilter === "all" || (ownerFilter === "shared" ? !r.ownerTeamId : r.ownerTeamId === ownerFilter));
   const [newCat, setNewCat] = useState("");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
@@ -69,7 +88,7 @@ export default function ResourceManager({
     try {
       const res = await fetch("/api/resources", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, managerId: form.managerId || null }),
+        body: JSON.stringify({ ...form, managerId: form.managerId || null, ownerTeamId: form.ownerTeamId || null }),
       });
       const data = await res.json().catch(() => ({} as any));
       if (!res.ok) { setErr(data.error ?? "등록 실패"); return; }
@@ -136,7 +155,7 @@ export default function ResourceManager({
       </div>
 
       {/* 장비 세트 — 자주 같이 빌리는 묶음 */}
-      <SetManager resources={initialResources.filter((r) => r.isActive)} categories={initialCategories} />
+      <SetManager resources={initialResources.filter((r) => r.isActive)} categories={initialCategories} depts={depts} />
 
       {/* 새 장비 등록 */}
       <div className="card" style={{ padding: 22, marginTop: 16 }}>
@@ -154,12 +173,18 @@ export default function ResourceManager({
               </select>
             </div>
           </div>
-          <div className="field">
-            <label>담당자 (선택) · 반납 책임·문의처</label>
-            <select value={form.managerId} onChange={(e) => setForm({ ...form, managerId: e.target.value })}>
-              <option value="">없음</option>
-              {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
+          <div className="form-grid-2">
+            <div className="field">
+              <label>소속</label>
+              <OwnerSelect value={form.ownerTeamId} onChange={(v) => setForm({ ...form, ownerTeamId: v, managerId: "" })} depts={depts} />
+            </div>
+            <div className="field">
+              <label>담당자 (선택) · 반납 책임·문의처</label>
+              <select value={form.managerId} onChange={(e) => setForm({ ...form, managerId: e.target.value })}>
+                <option value="">없음</option>
+                {members.filter((m) => !form.ownerTeamId || m.teamId === form.ownerTeamId).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+            </div>
           </div>
           {err && <p className="err-msg">{err}</p>}
           <button className="btn btn-primary" disabled={loading || initialCategories.length === 0}>{loading ? "등록 중…" : "등록"}</button>
@@ -167,9 +192,19 @@ export default function ResourceManager({
       </div>
 
       {/* 분류별 장비 목록 */}
-      <div className="admin-section-title">장비 {initialResources.length}개</div>
+      <div className="admin-section-title">장비 {shownResources.length}개</div>
+      {depts.length > 0 && (
+        <div className="dept-tabs">
+          {[{ id: "all", name: "전체" }, { id: "shared", name: "공용" }, ...depts].map((d) => (
+            <button key={d.id} type="button" className={`chip chip-btn${ownerFilter === d.id ? " sel" : ""}`} onClick={() => setOwnerFilter(d.id)}>
+              {"color" in d && <span className="dot" style={{ background: (d as Dept).color }} />}{d.name}
+              <b className="dir-chip-n">{initialResources.filter((r) => d.id === "all" || (d.id === "shared" ? !r.ownerTeamId : r.ownerTeamId === d.id)).length}</b>
+            </button>
+          ))}
+        </div>
+      )}
       {initialCategories.map((c) => {
-        const items = initialResources.filter((r) => r.category?.id === c.id);
+        const items = shownResources.filter((r) => r.category?.id === c.id);
         const open = openCats.has(c.id);
         return (
           <section key={c.id} className="rc-group">
@@ -186,6 +221,7 @@ export default function ResourceManager({
                   <div className={`admin-item${r.isActive ? "" : " off"}`} key={r.id}>
                     <div className="admin-item-main">
                       <span className="admin-item-title">{r.name}</span>
+                      <OwnerBadge id={r.ownerTeamId} depts={depts} />
                       {r.manager && <span className="rc-owner">담당 {r.manager.name}</span>}
                       {!r.isActive && <span className="status-pill pill-off">비활성</span>}
                       {r.isActive && r.status !== "available" && (
@@ -222,17 +258,18 @@ export default function ResourceManager({
         </section>
       )}
 
-      {editing && <EditModal res={editing} categories={initialCategories} members={members} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); router.refresh(); }} />}
+      {editing && <EditModal res={editing} categories={initialCategories} members={members} depts={depts} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); router.refresh(); }} />}
       {editCat && <CategoryEditModal cat={editCat} onClose={() => setEditCat(null)} onSaved={() => { setEditCat(null); router.refresh(); }} />}
     </div>
   );
 }
 
 function EditModal({
-  res, categories, members, onClose, onSaved,
+  res, categories, members, depts, onClose, onSaved,
 }: {
-  res: ResourceRow; categories: Cat[]; members: Member[]; onClose: () => void; onSaved: () => void;
+  res: ResourceRow; categories: Cat[]; members: Member[]; depts: Dept[]; onClose: () => void; onSaved: () => void;
 }) {
+  const [ownerTeamId, setOwnerTeamId] = useState(res.ownerTeamId ?? "");
   const [name, setName] = useState(res.name);
   const [categoryId, setCategoryId] = useState(res.category?.id ?? categories[0]?.id ?? "");
   const [managerId, setManagerId] = useState(res.manager?.id ?? "");
@@ -246,7 +283,7 @@ function EditModal({
     setBusy(true); setErr("");
     const r = await fetch(`/api/resources/${res.id}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, categoryId, managerId: managerId || null, isActive: active, status }),
+      body: JSON.stringify({ name, categoryId, managerId: managerId || null, ownerTeamId: ownerTeamId || null, isActive: active, status }),
     });
     const data = await r.json();
     setBusy(false);
@@ -271,10 +308,14 @@ function EditModal({
             </select>
           </div>
           <div className="field">
+            <label>소속</label>
+            <OwnerSelect value={ownerTeamId} onChange={setOwnerTeamId} depts={depts} />
+          </div>
+          <div className="field">
             <label>담당자 · 반납 책임·문의처</label>
             <select value={managerId} onChange={(e) => setManagerId(e.target.value)}>
               <option value="">없음</option>
-              {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              {members.filter((m) => !ownerTeamId || m.teamId === ownerTeamId || m.id === managerId).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </div>
           <div className="field">
@@ -346,9 +387,9 @@ function CategoryEditModal({ cat, onClose, onSaved }: { cat: Cat; onClose: () =>
 }
 
 /* ── 장비 세트 관리 ── */
-type SetRow = { id: string; name: string; note: string; resources: { id: string; name: string; isActive: boolean; status: string }[] };
+type SetRow = { id: string; name: string; note: string; teamId?: string | null; resources: { id: string; name: string; isActive: boolean; status: string }[] };
 
-function SetManager({ resources, categories }: { resources: ResourceRow[]; categories: Cat[] }) {
+function SetManager({ resources, categories, depts }: { resources: ResourceRow[]; categories: Cat[]; depts: Dept[] }) {
   const confirm = useConfirm();
   const [sets, setSets] = useState<SetRow[]>([]);
   const [editing, setEditing] = useState<SetRow | "new" | null>(null);
@@ -383,7 +424,7 @@ function SetManager({ resources, categories }: { resources: ResourceRow[]; categ
           {sets.map((s) => (
             <div className="set-item" key={s.id}>
               <div className="set-item-main">
-                <b>{s.name}</b> <span className="kb-count">{s.resources.length}</span>
+                <b>{s.name}</b> <span className="kb-count">{s.resources.length}</span> {depts.length > 0 && <OwnerBadge id={s.teamId ?? null} depts={depts} />}
                 <div className="set-item-res">{s.resources.map((r) => r.name).join(" · ")}</div>
                 {s.note && <div className="set-item-note">{s.note}</div>}
               </div>
@@ -400,6 +441,7 @@ function SetManager({ resources, categories }: { resources: ResourceRow[]; categ
           set={editing === "new" ? null : editing}
           resources={resources}
           categories={categories}
+          depts={depts}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); load(); }}
         />
@@ -408,9 +450,10 @@ function SetManager({ resources, categories }: { resources: ResourceRow[]; categ
   );
 }
 
-function SetModal({ set, resources, categories, onClose, onSaved }: {
-  set: SetRow | null; resources: ResourceRow[]; categories: Cat[]; onClose: () => void; onSaved: () => void;
+function SetModal({ set, resources, categories, depts, onClose, onSaved }: {
+  set: SetRow | null; resources: ResourceRow[]; categories: Cat[]; depts: Dept[]; onClose: () => void; onSaved: () => void;
 }) {
+  const [teamId, setTeamId] = useState(set?.teamId ?? (depts.length === 1 ? depts[0].id : ""));
   const [name, setName] = useState(set?.name ?? "");
   const [note, setNote] = useState(set?.note ?? "");
   const [picked, setPicked] = useState<string[]>(set?.resources.map((r) => r.id) ?? []);
@@ -419,14 +462,15 @@ function SetModal({ set, resources, categories, onClose, onSaved }: {
   const [busy, setBusy] = useState(false);
 
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
-  const filtered = resources.filter((r) => !q.trim() || r.name.toLowerCase().includes(q.trim().toLowerCase()));
+  // 과 전용 세트는 그 과 장비 + 공용 장비만 담을 수 있다
+  const filtered = resources.filter((r) => (!teamId || !r.ownerTeamId || r.ownerTeamId === teamId) && (!q.trim() || r.name.toLowerCase().includes(q.trim().toLowerCase())));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErr("");
     const res = await fetch(set ? `/api/resource-sets/${set.id}` : "/api/resource-sets", {
       method: set ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, note, resourceIds: picked }),
+      body: JSON.stringify({ name, note, resourceIds: picked, teamId: teamId || null }),
     });
     const d = await res.json().catch(() => ({} as any));
     setBusy(false);
@@ -449,6 +493,13 @@ function SetModal({ set, resources, categories, onClose, onSaved }: {
               <label>메모 (선택)</label>
               <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="예: 행사 스냅용" maxLength={200} />
             </div>
+          </div>
+          <div className="field">
+            <label>소속</label>
+            <select value={teamId} onChange={(e) => setTeamId(e.target.value)}>
+              <option value="">공용 (모든 과)</option>
+              {depts.map((d) => <option key={d.id} value={d.id}>{d.name} 전용</option>)}
+            </select>
           </div>
           <div className="field">
             <label>구성 장비 · {picked.length}개 선택</label>

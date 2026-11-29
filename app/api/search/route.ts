@@ -3,6 +3,8 @@ import { Task } from "@/models/Task";
 import { Event } from "@/models/Event";
 import { Directive } from "@/models/Directive";
 import { directiveScope } from "@/lib/directives";
+import { teamFilter } from "@/lib/scope";
+import { resourceScope } from "@/lib/resourceAccess";
 import { Resource } from "@/models/Resource";
 import "@/models/Team";
 import "@/models/ResourceCategory";
@@ -36,9 +38,11 @@ export async function GET(req: Request) {
     .limit(5)
     .lean();
 
-  // 행사 — 전체 공유 보드 (행사 안 할 일 제목까지 검색)
-  const events = await Event.find({
+  // 행사 — 볼 수 있는 과의 행사 (행사 안 할 일 제목까지 검색)
+  const evScope = teamFilter(user, "teamIds");
+  const events = !evScope ? [] : await Event.find({
     deletedAt: null,
+    ...evScope,
     $or: [{ title: rx }, { location: rx }, { description: rx }, { "items.title": rx }],
   })
     .populate("teamIds", "name color")
@@ -47,7 +51,7 @@ export async function GET(req: Request) {
     .lean();
 
   // 장비(자원) — 이름 검색
-  const resources = await Resource.find({ isActive: true, name: rx })
+  const resources = await Resource.find({ isActive: true, name: rx, ...resourceScope(user) })
     .populate("categoryId", "name color")
     .limit(5)
     .lean();

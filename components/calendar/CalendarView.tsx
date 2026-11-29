@@ -20,9 +20,9 @@ import { ProgramModal, type ProgramRow } from "@/components/ProgramModal";
 import { RepeatEvery, RepeatDates, encodeRepeat, type RepeatMode } from "@/components/RepeatExtra";
 import { repeatLabel } from "@/lib/repeatRule";
 
-type TeamInfo = { id: string; name: string; slug: string; color: string };
+type TeamInfo = { id: string; name: string; slug: string; color: string; pipeline?: boolean }; // pipeline: 촬영 진행 기능을 쓰는 과
 type TeamRef = { id: string; name: string; color: string };
-type CategoryInfo = { id: string; name: string; color: string };
+type CategoryInfo = { id: string; name: string; color: string; teamId?: string | null }; // teamId null = 전체 공통 분류
 type TaskItem = {
   id: string;
   title: string;
@@ -76,7 +76,8 @@ const PRIORITY_META: Record<string, { label: string; color: string; show: boolea
   urgent: { label: "긴급", color: "var(--danger)", show: true },
 };
 
-export default function CalendarView({ teams, categories }: { teams: TeamInfo[]; categories: CategoryInfo[] }) {
+export default function CalendarView({ teams, categories, pipelineEnabled = true }: { teams: TeamInfo[]; categories: CategoryInfo[]; pipelineEnabled?: boolean }) {
+  void pipelineEnabled;
   const { data: session } = useSession();
   const user = session?.user;
   const calRef = useRef<FullCalendar>(null);
@@ -285,6 +286,7 @@ export default function CalendarView({ teams, categories }: { teams: TeamInfo[];
   // 필터가 기본(전체 표시)에서 벗어났는지 → 버튼에 활성 표시
   const filtersActive =
     mineOnly ||
+    visible.size !== teams.length ||
     visibleCats.size !== categories.length ||
     visibleStatus.size !== 4;
 
@@ -360,6 +362,16 @@ export default function CalendarView({ teams, categories }: { teams: TeamInfo[];
       {/* 필터 — 기본 접힘, '필터' 버튼으로 펼침 (분류·상태) */}
       {filtersOpen && (
         <div className="filter-panel">
+          {teams.length > 1 && (
+            <div className="filter-row">
+              <span className="filter-label">과</span>
+              {teams.map((t) => (
+                <button key={t.id} className="chip chip-btn" style={{ opacity: visible.has(t.id) ? 1 : 0.4 }} onClick={() => toggleTeam(t.id)}>
+                  <span className="dot" style={{ background: t.color }} />{t.name}
+                </button>
+              ))}
+            </div>
+          )}
           {categories.length > 0 && (
             <div className="filter-row">
               <span className="filter-label">분류</span>
@@ -528,6 +540,7 @@ export default function CalendarView({ teams, categories }: { teams: TeamInfo[];
 
       {detail && (
         <TaskDetailModal
+          teams={teams}
           task={detail}
           onClose={() => setDetail(null)}
           onEdit={(t) => { setDetail(null); setEditing(t); }}
@@ -783,8 +796,16 @@ function TaskFormModal({
   const toTime = (iso: string) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
   const [title, setTitle] = useState(task?.title ?? "");
+  // 일정의 과 — 새 일정은 하나만 고른다 (과원은 자기 과 하나뿐). 수정 시에는 바꾸지 않는다
   const [teamIds, setTeamIds] = useState<string[]>(
-    task ? task.teams.map((t) => t.id).filter((id) => teams.some((tm) => tm.id === id)) : (teams[0] ? [teams[0].id] : [])
+    task ? task.teams.map((t) => t.id).filter((id) => teams.some((tm) => tm.id === id)) : (teams.length === 1 ? [teams[0].id] : [])
+  );
+  const curTeam = teams.find((t) => t.id === teamIds[0]);
+  const pipelineAllowed = curTeam ? curTeam.pipeline !== false : true;
+  // 고른 과에서 쓸 수 있는 분류 = 전체 공통 + 그 과 전용
+  const formCats = useMemo(
+    () => categories.filter((c) => !c.teamId || teamIds.length === 0 || teamIds.includes(c.teamId)),
+    [categories, teamIds]
   );
   const [allDay, setAllDay] = useState(task ? task.allDay : true);
   const [startDate, setStartDate] = useState(task ? toDate(task.startDate) : defaultDate);
@@ -793,6 +814,10 @@ function TaskFormModal({
   const [endTime, setEndTime] = useState(task && !task.allDay ? toTime(task.endDate) : "11:00");
   const [priority, setPriority] = useState(task?.priority ?? "normal");
   const [categoryId, setCategoryId] = useState(task?.category?.id ?? "");
+  // 과를 바꿔 지금 분류를 못 쓰게 되면 비운다
+  useEffect(() => {
+    if (categoryId && !formCats.some((c) => c.id === categoryId)) setCategoryId("");
+  }, [formCats, categoryId]);
   // 촬영 진행 관리 — 새 일정만. 촬영 카테고리를 고르면 자동으로 켬 (직접 끄고 켤 수 있음)
   const [pipelineOn, setPipelineOn] = useState(false);
   const [pipelineTouched, setPipelineTouched] = useState(false);
@@ -805,8 +830,8 @@ function TaskFormModal({
   }, [categoryId, categories, task, rsvpTouched]);
   useEffect(() => {
     if (task || pipelineTouched) return;
-    setPipelineOn(isShootCategory(categories.find((c) => c.id === categoryId)?.name));
-  }, [categoryId, categories, task, pipelineTouched]);
+    setPipelineOn(pipelineAllowed && isShootCategory(categories.find((c) => c.id === categoryId)?.name));
+  }, [categoryId, categories, task, pipelineTouched, pipelineAllowed]);
   const [location, setLocation] = useState(task?.location ?? "");
   const [repeat, setRepeat] = useState<RepeatMode>("none"); // 반복 — 생성 시에만
   const [repeatUntil, setRepeatUntil] = useState("");
@@ -860,18 +885,24 @@ function TaskFormModal({
     [allResources, resourceIds]
   );
 
-  // 대여 장비 목록 로드 (활성 자원)
+  // 대여 장비 목록 로드 — 이 일정 과의 장비 + 공용 (과를 바꾸면 다시)
+  const equipTeam = teamIds[0] ?? "";
   useEffect(() => {
-    fetch("/api/resources")
+    const qs = equipTeam ? `?team=${equipTeam}` : "";
+    fetch(`/api/resources${qs}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d?.resources) setAllResources(d.resources); })
+      .then((d) => {
+        if (!d?.resources) return;
+        // 부장단은 전체 장비를 받으므로 다른 과 전용 장비는 걸러낸다
+        setAllResources(d.resources.filter((r: any) => !equipTeam || !r.ownerTeam || r.ownerTeam.id === equipTeam));
+      })
       .catch(() => {})
       .finally(() => setResLoaded(true));
-    fetch("/api/resource-sets")
+    fetch(`/api/resource-sets${qs}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (d?.sets) setEquipSets(d.sets); })
       .catch(() => {});
-  }, []);
+  }, [equipTeam]);
 
   // 이 기간의 부재·휴가 — 담당자로 지정하려는 사람이 자리에 없으면 경고
   const [absMap, setAbsMap] = useState<Map<string, string>>(new Map()); // userId → "연차 7/20~7/22"
@@ -913,14 +944,14 @@ function TaskFormModal({
     let alive = true;
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/tasks/similar?title=${encodeURIComponent(title)}&from=${from.toISOString()}&to=${to.toISOString()}`);
+        const res = await fetch(`/api/tasks/similar?title=${encodeURIComponent(title)}&from=${from.toISOString()}&to=${to.toISOString()}${teamIds[0] ? `&team=${teamIds[0]}` : ""}`);
         if (!res.ok || !alive) return;
         const data = await res.json();
         if (alive) setSimilar(data.similar ?? []);
       } catch {}
     }, 400);
     return () => { alive = false; clearTimeout(t); };
-  }, [isEdit, title, startDate, endDate, startTime, endTime, allDay]);
+  }, [isEdit, title, startDate, endDate, startTime, endTime, allDay, teamIds]);
 
   // 기존 일정에 참여 — 새로 만들지 않고 선택한 팀·담당자만 추가
   async function joinExisting(s: SimilarItem) {
@@ -1090,7 +1121,7 @@ function TaskFormModal({
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErr("");
-    if (teamIds.length === 0) { setErr("팀을 하나 이상 선택하세요."); return; }
+    if (teamIds.length === 0) { setErr("어느 과 일정인지 골라주세요."); return; }
     if (allDay && endDate < startDate) { setErr("종료일이 시작일보다 빠를 수 없어요."); return; }
     if (!allDay && endTime <= startTime) { setErr("종료 시각이 시작 시각보다 빨라요."); return; }
     setLoading(true);
@@ -1169,12 +1200,29 @@ function TaskFormModal({
             )}
           </div>
 
-          {categories.length > 0 && (
+          {teams.length > 1 && (
+            <div className="field">
+              <label>과</label>
+              <div className="tf-chips" role="radiogroup" aria-label="과">
+                {(isEdit ? teams.filter((t) => teamIds.includes(t.id)) : teams).map((t) => (
+                  <button
+                    type="button" role="radio" key={t.id} aria-checked={teamIds.includes(t.id)} disabled={isEdit}
+                    className={`chip chip-btn${teamIds.includes(t.id) ? " sel" : ""}`}
+                    onClick={() => { setTeamIds([t.id]); setAssignees(new Set()); setResourceIds([]); }}
+                  >
+                    <span className="dot" style={{ background: t.color }} />{t.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {formCats.length > 0 && (
             <div className="field">
               <label>카테고리</label>
               <div className="tf-chips" role="radiogroup" aria-label="카테고리">
                 <button type="button" role="radio" aria-checked={categoryId === ""} className={`chip chip-btn${categoryId === "" ? " sel" : ""}`} onClick={() => setCategoryId("")}>없음</button>
-                {categories.map((c) => (
+                {formCats.map((c) => (
                   <button
                     type="button" role="radio" key={c.id} aria-checked={categoryId === c.id}
                     className={`chip chip-btn${categoryId === c.id ? " sel" : ""}`}
@@ -1268,7 +1316,7 @@ function TaskFormModal({
           )}
 
 
-          {!isEdit && repeat === "none" && (
+          {!isEdit && repeat === "none" && pipelineAllowed && (
             <div className="field">
               <div className="switch-row">
                 <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
@@ -1593,10 +1641,13 @@ function TaskFormModal({
 
 /* ── 업무 상세 모달 ── */
 function TaskDetailModal({
-  task, onClose, onChanged, onEdit,
+  task, teams, onClose, onChanged, onEdit,
 }: {
-  task: TaskItem; onClose: () => void; onChanged: () => void; onEdit: (t: TaskItem) => void;
+  task: TaskItem; teams: TeamInfo[]; onClose: () => void; onChanged: () => void; onEdit: (t: TaskItem) => void;
 }) {
+  // 이 일정 과가 촬영 진행 기능을 쓰는가 (과 정보가 없으면 켠 것으로)
+  const taskTeam = teams.find((tm) => task.teams.some((x) => x.id === tm.id));
+  const pipelineAllowed = taskTeam ? taskTeam.pipeline !== false : true;
   const { data: session } = useSession();
   const user = session?.user;
   const confirm = useConfirm();
@@ -1747,6 +1798,9 @@ function TaskDetailModal({
         <ModalClose onClose={onClose} />
         {/* 팀 · 카테고리 */}
         <div className="detail-teams">
+          {teams.length > 1 && task.teams.map((tm) => (
+            <span className="chip" key={tm.id}><span className="dot" style={{ background: tm.color }} />{tm.name}</span>
+          ))}
           {task.category && (
             <span className="chip" style={{ color: task.category.color, borderColor: `color-mix(in srgb, ${task.category.color} 40%, var(--line))` }}>
               # {task.category.name}
@@ -1889,7 +1943,7 @@ function TaskDetailModal({
           taskId={task.id}
           initial={task.pipeline ?? null}
           canStep={canStatus}
-          canEdit={canEdit}
+          canEdit={canEdit && (pipelineAllowed || !!task.pipeline)}
           onChanged={onChanged}
         />
 

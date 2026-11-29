@@ -6,7 +6,8 @@ import { sanitizePhotos, removedPhotos, deletePhotos } from "@/lib/assignmentPho
 import { notify } from "@/lib/notify";
 import { touchChanged } from "@/lib/changes";
 
-// PUT /api/assignments/:id/submission — 내 제출물 저장(첫 제출·수정 겸용). body: { photos, note }
+// PUT /api/assignments/:id/submission — 내 제출물 저장(첫 제출·수정 겸용). body: { photos, note, myRefs? }
+// myRefs: 과제 레퍼런스가 아닌 다른 사진을 보고 찍었을 때 참고한 레퍼런스 (빈 배열 = 없음)
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
   { const bad = badId(params.id); if (bad) return bad; }
   const { user, error } = await requireActiveUser();
@@ -25,6 +26,12 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   if (!photos) return json({ error: "사진 정보가 올바르지 않습니다." }, 400);
   if (photos.length === 0) return json({ error: "사진을 1장 이상 올려주세요." }, 400);
   const note = typeof body?.note === "string" ? body.note.trim().slice(0, 2000) : "";
+  const refsBefore = (existing?.myRefs ?? []).map((p: any) => ({ pathname: p.pathname, caption: p.caption }));
+  const myRefs = sanitizePhotos(body?.myRefs ?? [], user.id, refsBefore);
+  if (!myRefs) return json({ error: "참고한 레퍼런스 사진 정보가 올바르지 않습니다." }, 400);
+  // 같은 사진을 제출 사진과 레퍼런스에 동시에 쓰지 않게
+  const photoSet = new Set(photos.map((p) => p.pathname));
+  if (myRefs.some((r) => photoSet.has(r.pathname))) return json({ error: "같은 사진이 제출 사진과 레퍼런스에 함께 들어 있어요." }, 400);
   // 다시 저장해도 이미 선정된 베스트 컷 표시는 유지
   const bestSet = new Set((existing?.photos ?? []).filter((p: any) => p.best).map((p: any) => p.pathname));
   const photosOut = photos.map((p) => ({ ...p, best: bestSet.has(p.pathname) }));
@@ -32,12 +39,13 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   const isFirst = !existing;
   if (existing) {
     existing.photos = photosOut;
+    existing.myRefs = myRefs;
     existing.note = note;
     await existing.save();
   } else {
-    await Submission.create({ assignmentId: a._id, userId: user.id, photos: photosOut, note });
+    await Submission.create({ assignmentId: a._id, userId: user.id, photos: photosOut, myRefs, note });
   }
-  await deletePhotos(removedPhotos(before, photos));
+  await deletePhotos([...removedPhotos(before, photos), ...removedPhotos(refsBefore, myRefs)]);
   await touchChanged("assignment");
 
   // 첫 제출 시 출제자에게 알림
@@ -68,7 +76,7 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
 
   const s: any = await Submission.findOneAndDelete({ assignmentId: a._id, userId: target }).lean();
   if (!s) return json({ error: "제출물이 없습니다." }, 404);
-  await deletePhotos((s.photos ?? []).map((p: any) => p.pathname));
+  await deletePhotos([...(s.photos ?? []), ...(s.myRefs ?? [])].map((p: any) => p.pathname));
   await touchChanged("assignment");
   return json({ deleted: true });
 }

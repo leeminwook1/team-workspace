@@ -30,9 +30,11 @@ export type SimilarTask = {
 };
 
 // 기간이 겹치는 일정 중 제목이 유사한 것 (팀 무관 전체 검색 — 다른 팀 중복을 잡는 게 목적)
-export async function findSimilarTasks(title: string, from: Date, to: Date, limit = 3): Promise<SimilarTask[]> {
+/** teamIds: 찾을 과 범위 ("all" = 전체 — 부장단·관리자). 과별로 나뉘어 다른 과 일정 제목은 보여주지 않는다 */
+export async function findSimilarTasks(title: string, from: Date, to: Date, limit = 3, teamIds: string[] | "all" = "all"): Promise<SimilarTask[]> {
   if (normTitle(title).length < 2) return [];
-  const candidates: any[] = await Task.find({ startDate: { $lt: to }, endDate: { $gt: from } })
+  if (teamIds !== "all" && teamIds.length === 0) return [];
+  const candidates: any[] = await Task.find({ startDate: { $lt: to }, endDate: { $gt: from }, ...(teamIds === "all" ? {} : { teamIds: { $in: teamIds } }) })
     .populate("teamIds", "name color")
     .sort({ startDate: 1 })
     .limit(300)

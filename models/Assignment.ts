@@ -36,6 +36,8 @@ const SubmissionSchema = new Schema(
     assignmentId: { type: Schema.Types.ObjectId, ref: "Assignment", required: true },
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     photos: { type: [PhotoSchema], default: [] },
+    // 과제 레퍼런스 대신 다른 사진을 보고 찍었을 때 — 제출자가 참고한 레퍼런스 (선택)
+    myRefs: { type: [PhotoSchema], default: [] },
     note: { type: String, default: "", maxlength: 2000 }, // 촬영 의도·설명
     feedback: { type: String, default: "", maxlength: 2000 }, // 팀장 피드백
     feedbackBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
@@ -46,6 +48,7 @@ const SubmissionSchema = new Schema(
 
 SubmissionSchema.index({ assignmentId: 1, userId: 1 }, { unique: true });
 SubmissionSchema.index({ "photos.pathname": 1 });
+SubmissionSchema.index({ "myRefs.pathname": 1 }); // 사진 열람 권한 조회
 SubmissionSchema.index({ "photos.best": 1, updatedAt: -1 }); // 베스트 컷 아카이브
 
 export const Submission = models.Submission || model("Submission", SubmissionSchema);

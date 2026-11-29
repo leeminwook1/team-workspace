@@ -19,12 +19,12 @@ const hm = (d: Date) => { const k = new Date(new Date(d).getTime() + KST); retur
  *  (과장이 담당자여도 다른 사람 장비를 대신 반납하라고 제안하지 않게 본인 예약만. 대리 반납은 웹에서) */
 export async function myTaskReservations(user: SessionUser, taskId: string) {
   const list: any[] = await Reservation.find({ relatedTaskId: taskId, status: "booked", reservedBy: user.id })
-    .select("resourceId reservedBy").lean();
+    .select("resourceId reservedBy teamId").lean();
   if (list.length === 0) return [];
   const res: any[] = await Resource.find({ _id: { $in: list.map((r) => r.resourceId) } }).select("name managerId").lean();
   const byId = new Map(res.map((r) => [String(r._id), r]));
   return list
-    .filter((r) => { const rs = byId.get(String(r.resourceId)); return canMarkReturned(user, String(r.reservedBy), rs?.managerId ? String(rs.managerId) : null); })
+    .filter((r) => { const rs = byId.get(String(r.resourceId)); return canMarkReturned(user, String(r.reservedBy), rs?.managerId ? String(rs.managerId) : null, r.teamId ? String(r.teamId) : null); })
     .map((r) => ({ id: String(r._id), name: byId.get(String(r.resourceId))?.name ?? "장비" }));
 }
 

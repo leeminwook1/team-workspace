@@ -1,8 +1,7 @@
 import { getServerSession } from "next-auth";
-import { connectDB } from "@/lib/mongodb";
-import { Team } from "@/models/Team";
+import { getDepts } from "@/lib/dept";
 import { authOptions } from "@/lib/auth";
-import { canManageEvents, type SessionUser } from "@/lib/permissions";
+import { canManageEvents, canViewAllTeams, type SessionUser } from "@/lib/permissions";
 import EventList from "@/components/events/EventList";
 
 export const dynamic = "force-dynamic";
@@ -11,12 +10,14 @@ export default async function EventsPage() {
   const session = await getServerSession(authOptions);
   const user = session!.user as SessionUser; // (main) 레이아웃에서 인증 보장
 
-  await connectDB();
-  const teams = await Team.find({ isActive: true }).sort({ createdAt: 1 }).lean();
+  // 행사를 만들 수 있는 과 — 부장단·관리자는 전체, 과장·부과장은 자기 과
+  const all = await getDepts();
+  const teams = canViewAllTeams(user) ? all : all.filter((d) => d.id === user.teamId);
 
   return (
     <EventList
-      teams={teams.map((t: any) => ({ id: String(t._id), name: t.name, color: t.color }))}
+      teams={teams.map((d) => ({ id: d.id, name: d.name, color: d.color }))}
+      multiDept={all.length > 1}
       canManage={canManageEvents(user)}
     />
   );

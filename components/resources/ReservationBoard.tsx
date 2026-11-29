@@ -12,7 +12,7 @@ import { Icon } from "@/components/icons";
 type ResourceOpt = {
   id: string; name: string;
   category: { id: string; name: string; color?: string; order: number } | null;
-  ownerTeam?: { name: string; color: string } | null; // 관리 팀
+  ownerTeam?: { id: string; name: string; color: string } | null; // 관리 과 (null = 공용)
   manager?: { id: string; name: string } | null; // 관리 담당자
   status?: "available" | "maintenance" | "broken"; // 장비 상태 (available 외 예약 불가)
 };
@@ -364,6 +364,11 @@ export default function ReservationBoard({
     return [];
   }, [teams, user, isOrgEditor, canReserveOwn]);
   const canReserve = reservableTeams.length > 0;
+  // 예약 현황은 모든 과가 같이 보지만, 다른 과 전용 장비는 예약할 수 없다
+  const canBook = useCallback(
+    (r?: ResourceOpt | null) => !!r && (!r.ownerTeam || reservableTeams.some((t) => t.id === r.ownerTeam!.id)),
+    [reservableTeams]
+  );
 
   // 대여 목록 — 기간 필터 지정 시 그 범위, 없으면 어제~60일 뒤 (과거 조회는 기간 필터로)
   const load = useCallback(async () => {
@@ -540,7 +545,7 @@ export default function ReservationBoard({
                     onClick={() => setRtlSel({ type: "res", id: r.id })}
                     title={r.name}
                   >
-                    {r.name}{statusDot(r)}
+                    {r.name}{statusDot(r)}{teams.length > 1 && (!r.ownerTeam ? <span className="rtl-shared">공용</span> : !canBook(r) && <span className="rtl-shared" title="다른 과 전용 — 현황만 볼 수 있어요">{r.ownerTeam.name}</span>)}
                   </button>
                 ))}
                 <div className="rtl-side-sep" />
@@ -568,7 +573,7 @@ export default function ReservationBoard({
                       onClick={() => setRtlSel({ type: "res", id: r.id })}
                       title={r.name}
                     >
-                      {r.name}{statusDot(r)}
+                      {r.name}{statusDot(r)}{teams.length > 1 && (!r.ownerTeam ? <span className="rtl-shared">공용</span> : !canBook(r) && <span className="rtl-shared" title="다른 과 전용 — 현황만 볼 수 있어요">{r.ownerTeam.name}</span>)}
                     </button>
                   ))
                 ) : null}
@@ -581,7 +586,7 @@ export default function ReservationBoard({
         if (rtlSel.type === "res") {
           const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
           const bad = selRes?.status && selRes.status !== "available";
-          const clickable = canReserve && !bad;
+          const clickable = canReserve && !bad && canBook(selRes);
           const sObj = new Date(weekStart + "T00:00:00"), eObj = new Date(addDays(weekStart, 6) + "T00:00:00");
           const now = new Date();
           const nowDay = todayYmd;
@@ -593,6 +598,7 @@ export default function ReservationBoard({
                 <div className="rsv2-filters rtw-toolbar">
                   <span className="rtw-title">
                     {selRes?.name ?? "장비"}
+                    {selRes?.ownerTeam && !canBook(selRes) && <span className="rtl-shared" title="다른 과 전용 — 현황만 볼 수 있어요">{selRes.ownerTeam.name} 전용 · 보기만</span>}
                     {selRes && (
                       <button
                         type="button"
@@ -799,7 +805,7 @@ export default function ReservationBoard({
                             const items = rtlTeam === "all" ? allDayItems : allDayItems.filter((r) => r.team?.id === rtlTeam);
                             // '빈 장비만' — 이 날 예약(booked)이 있는 장비·수리중 장비는 숨김
                             if (rtlFreeOnly && (bad || items.some((r) => r.status === "booked"))) return null;
-                            const clickable = canReserve && !bad;
+                            const clickable = canReserve && !bad && canBook(res);
                             const startSelect = (x: number, y: number, rect: DOMRect, preMoved: boolean) => {
                               dragRef.current = { kind: "select", resId: res.id, rect, startX: x, startY: y, moved: preMoved };
                               const h = snapH(fracToHour(x, rect));
@@ -819,6 +825,7 @@ export default function ReservationBoard({
                                   <button type="button" className="rtl-res-link" title={`${res.name} — 주간 보기`} onClick={() => setRtlSel({ type: "res", id: res.id })}>
                                     {res.name}
                                   </button>
+                                  {res.ownerTeam && !canBook(res) && <span className="rtl-shared" title="다른 과 전용 — 현황만 볼 수 있어요">{res.ownerTeam.name}</span>}
                                   {bad && <span className={`status-pill ${res.status === "broken" ? "pill-broken" : "pill-maint"}`}>{res.status === "broken" ? "고장" : "수리중"}</span>}
                                 </div>
                                 <div
@@ -1265,10 +1272,13 @@ function ReserveModal({
   onClose: () => void; onRefresh: () => void;
 }) {
   const today = new Date().toISOString().slice(0, 10);
-  const [resIds, setResIds] = useState<Set<string>>(new Set(initial?.resourceIds ?? []));
+  const [resIds, setResIds] = useState<Set<string>>(new Set((initial?.resourceIds ?? []).filter((id) => {
+    const r = resources.find((x) => x.id === id);
+    return !!r && (!r.ownerTeam || teams.some((t) => t.id === r.ownerTeam!.id));
+  })));
   const [resQuery, setResQuery] = useState("");
   const [form, setForm] = useState({
-    teamId: teams[0]?.id ?? "",
+    teamId: teams.length === 1 ? teams[0].id : "", // 부장단·관리자는 예약할 과를 고른다
     startDate: initial?.startDate ?? today,
     // 타임라인에서 날짜를 찍고 들어오면 하루 대여가 기본, 일반 진입은 일주일
     endDate: initial?.startDate ?? addDays(today, 6),
@@ -1287,8 +1297,10 @@ function ReserveModal({
   // 장비 세트 — 고르면 구성 장비 중 지금 예약 가능한 것만 한 번에 선택
   const [sets, setSets] = useState<{ id: string; name: string; resources: { id: string }[] }[]>([]);
   useEffect(() => {
-    fetch("/api/resource-sets").then((r) => (r.ok ? r.json() : null)).then((d) => { if (d?.sets) setSets(d.sets); }).catch(() => {});
-  }, []);
+    fetch(`/api/resource-sets${form.teamId ? `?team=${form.teamId}` : ""}`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d?.sets) setSets(d.sets); }).catch(() => {});
+  }, [form.teamId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 고른 과가 쓸 수 있는 장비 = 그 과 장비 + 공용
+  const usable = (r: ResourceOpt) => !form.teamId || !r.ownerTeam || r.ownerTeam.id === form.teamId;
   const setPickable = (st: { resources: { id: string }[] }) => st.resources.map((r) => r.id).filter((id) => {
     const res = resources.find((x) => x.id === id);
     return !!res && (!res.status || res.status === "available") && !busyMap.get(id);
@@ -1335,13 +1347,14 @@ function ReserveModal({
     const q = resQuery.trim().toLowerCase();
     const map = new Map<string, { id: string; name: string; color: string; order: number; items: ResourceOpt[] }>();
     for (const r of resources) {
+      if (!usable(r)) continue;
       if (q && !r.name.toLowerCase().includes(q)) continue;
       const key = r.category?.id ?? "__none";
       if (!map.has(key)) map.set(key, { id: key, name: r.category?.name ?? "미분류", color: r.category?.color ?? "#8b95a1", order: r.category?.order ?? 999, items: [] });
       map.get(key)!.items.push(r);
     }
     return Array.from(map.values()).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
-  }, [resources, resQuery]);
+  }, [resources, resQuery, form.teamId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectedList = resources.filter((r) => resIds.has(r.id));
 
@@ -1350,6 +1363,7 @@ function ReserveModal({
     setErr(""); setFails([]);
     const ids = Array.from(resIds);
     if (ids.length === 0) { setErr("장비를 하나 이상 선택하세요."); return; }
+    if (!form.teamId) { setErr("예약하는 과를 골라주세요."); return; }
     setBusy(true);
     // 시각은 브라우저 로컬시각 → ISO(UTC)로 변환해 전송 — naive 문자열이면 UTC 서버에서 9시간 밀려 저장됨
     const startISO = new Date(`${form.startDate}T${form.startTime}:00`).toISOString();
@@ -1392,6 +1406,20 @@ function ReserveModal({
         <h2>장비 예약하기</h2>
 
         <form onSubmit={submit}>
+          {teams.length > 1 && (
+            <div className="field">
+              <label>예약하는 과</label>
+              <div className="tf-chips" role="radiogroup" aria-label="예약하는 과">
+                {teams.map((t) => (
+                  <button type="button" role="radio" key={t.id} aria-checked={form.teamId === t.id}
+                    className={`chip chip-btn${form.teamId === t.id ? " sel" : ""}`}
+                    onClick={() => { setForm((f) => ({ ...f, teamId: t.id })); setResIds((prev) => new Set(Array.from(prev).filter((id) => { const r = resources.find((x) => x.id === id); return !r?.ownerTeam || r.ownerTeam.id === t.id; }))); }}>
+                    <span className="dot" style={{ background: t.color }} />{t.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {/* 장비 선택 (여러 개) */}
           <div className="field">
             <label>장비 {selectedList.length > 0 && <span className="rsv2-picked">· {selectedList.length}개 선택됨</span>}</label>

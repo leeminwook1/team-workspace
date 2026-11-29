@@ -4,9 +4,10 @@ import "@/models/Team";
 import "@/models/User";
 import { requireActiveUser, json } from "@/lib/api";
 import { canManageEvents } from "@/lib/permissions";
+import { teamFilter } from "@/lib/scope";
 import { eventCreateSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
-import { getDeptId } from "@/lib/dept";
+import { resolveDeptId, PICK_DEPT_MSG } from "@/lib/dept";
 
 // 목록용 요약 (투두 진행률 포함, items 본문은 제외)
 function serializeSummary(e: any, meId: string) {
@@ -29,13 +30,15 @@ function serializeSummary(e: any, meId: string) {
   };
 }
 
-// GET /api/events — 행사 목록 (공유 보드: 모든 활성 유저 조회)
-export async function GET() {
+// GET /api/events?team= — 행사 목록 (자기 과 행사, 부장단·관리자는 전체 + 과 선택)
+export async function GET(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
 
   await connectDB();
-  const list = await Event.find({ deletedAt: null })
+  const scope = teamFilter(user, "teamIds", new URL(req.url).searchParams.get("team"));
+  if (!scope) return json({ events: [] });
+  const list = await Event.find({ deletedAt: null, ...scope })
     .populate("teamIds", "name color")
     .sort({ createdAt: -1 })
     .limit(300)
@@ -56,11 +59,12 @@ export async function POST(req: Request) {
 
   const d = parsed.data;
   await connectDB();
-  const deptId = await getDeptId(); // 사진과 전용 — 참여 팀은 항상 과
+  const deptId = await resolveDeptId(user, d.teamIds?.[0]); // 과원은 자기 과, 부장단은 고른 과
+  if (!deptId) return json({ error: PICK_DEPT_MSG.replace("일정", "행사") }, 400);
   const created = await Event.create({
     title: d.title,
     description: d.description,
-    teamIds: deptId ? [deptId] : [],
+    teamIds: [deptId],
     eventDate: d.eventDate ? new Date(d.eventDate) : null,
     location: d.location,
     meetTime: d.meetTime,

@@ -1,25 +1,119 @@
 import { connectDB } from "./mongodb";
 import { Team } from "@/models/Team";
+import type { SessionUser } from "./permissions";
 
-// 사진과 전용 — 문화부 시절의 다중 팀 구조를 걷어내고 "과" 하나만 둔다.
-// 데이터 모델(teamId·teamIds)은 호환을 위해 유지하되, 값은 항상 이 과의 id로 채운다.
-// 화면에서는 팀을 고르거나 보여주지 않는다.
+// 과(=Team) — 한 사이트에서 여러 과가 함께 쓴다.
+// - 과장·부과장·과원은 소속 과 하나(User.teamId)만 보고 등록한다.
+// - 부장단·시스템 관리자는 전체 과를 보고, 등록할 때 과를 고른다.
+// - 과마다 사진과 맞춤 기능(촬영 진행·과제·행사 포지션·촬영 통계)을 켜고 끈다.
 
-export const DEPT_NAME = "사진과";
-export const APP_NAME = "사진과 워크스페이스";
+export const ORG_NAME = "문화부"; // 과들을 묶는 상위 조직 이름 (화면 문구용)
+export const APP_NAME = "CHQ";
 
-let cached: { id: string; name: string; color: string } | null = null;
+export type DeptFeatures = { pipeline: boolean; assignments: boolean; eventPositions: boolean; stats: boolean };
+export const FEATURE_KEYS = ["pipeline", "assignments", "eventPositions", "stats"] as const;
+export type FeatureKey = (typeof FEATURE_KEYS)[number];
+export const FEATURE_LABEL: Record<FeatureKey, { label: string; desc: string }> = {
+  pipeline: { label: "촬영 진행", desc: "촬영 → 백업 → 셀렉 → 보정 → 보고 단계 관리" },
+  assignments: { label: "과제·베스트 컷", desc: "레퍼런스 촬영 과제 출제·제출·베스트 컷" },
+  eventPositions: { label: "행사 포지션", desc: "행사 당일 서는 위치(중앙·상수·하수…) 배치" },
+  stats: { label: "촬영 통계", desc: "월별 촬영·사람별 촬영·장비 가동률" },
+};
+const ALL_OFF: DeptFeatures = { pipeline: false, assignments: false, eventPositions: false, stats: false };
 
-/** 사진과(유일한 활성 팀). 없으면 null — 관리자 초기 설정 전 상태 */
-export async function getDept() {
-  if (cached) return cached;
-  await connectDB();
-  const t: any = await Team.findOne({ isActive: true }).sort({ createdAt: 1 }).lean();
-  if (!t) return null;
-  cached = { id: String(t._id), name: t.name, color: t.color };
-  return cached;
+export type Dept = { id: string; name: string; color: string; features: DeptFeatures; telegramChatId: string };
+
+/** features 필드가 없는 과 = 기본 기능만 (사진과는 scripts/migrate-multi-dept.ts 로 명시적으로 켠다) */
+export function normalizeFeatures(f: any): DeptFeatures {
+  if (!f || typeof f !== "object") return { ...ALL_OFF };
+  return { pipeline: !!f.pipeline, assignments: !!f.assignments, eventPositions: !!f.eventPositions, stats: !!f.stats };
 }
 
-export async function getDeptId(): Promise<string | null> {
-  return (await getDept())?.id ?? null;
+let cache: { at: number; list: Dept[] } | null = null;
+const TTL = 30_000;
+
+/** 활성 과 목록 (표시 순서) — 30초 캐시. 과 설정을 바꾸면 invalidateDepts() */
+export async function getDepts(): Promise<Dept[]> {
+  if (cache && Date.now() - cache.at < TTL) return cache.list;
+  await connectDB();
+  const ts: any[] = await Team.find({ isActive: true }).sort({ order: 1, createdAt: 1 }).lean();
+  const list = ts.map((t) => ({
+    id: String(t._id), name: t.name, color: t.color, features: normalizeFeatures(t.features), telegramChatId: t.telegramChatId ?? "",
+  }));
+  cache = { at: Date.now(), list };
+  return list;
+}
+export function invalidateDepts() {
+  cache = null;
+}
+
+export async function getDeptById(id: string | null | undefined): Promise<Dept | null> {
+  if (!id) return null;
+  return (await getDepts()).find((d) => d.id === String(id)) ?? null;
+}
+
+/** 조직 역할(부장단·관리자) — 소속 과 없이 전체를 본다 */
+function isOrgUser(user: Pick<SessionUser, "role">) {
+  return ["admin", "manager", "deputy", "secretary"].includes(user.role);
+}
+
+/** 이 사용자가 쓸 수 있는 기능 — 과원은 소속 과 기준, 부장단·관리자는 어느 과든 켜져 있으면 */
+export async function featuresFor(user: Pick<SessionUser, "role" | "teamId">): Promise<DeptFeatures> {
+  const depts = await getDepts();
+  if (isOrgUser(user)) {
+    const f = { ...ALL_OFF };
+    for (const d of depts) for (const k of FEATURE_KEYS) if (d.features[k]) f[k] = true;
+    return f;
+  }
+  return (depts.find((d) => d.id === String(user.teamId))?.features) ?? { ...ALL_OFF };
+}
+
+/** 이 기능이 켜진 과 id 목록 */
+export async function deptIdsWith(feature: FeatureKey): Promise<string[]> {
+  return (await getDepts()).filter((d) => d.features[feature]).map((d) => d.id);
+}
+
+/** 그 과에 기능이 켜져 있는가 */
+export async function deptHas(teamId: string | null | undefined, feature: FeatureKey): Promise<boolean> {
+  return !!(await getDeptById(teamId))?.features[feature];
+}
+
+/**
+ * 새로 등록하는 일정·예약·행사 등의 소속 과.
+ * - 과원(과장·부과장 포함): 항상 자기 과 (요청값 무시)
+ * - 부장단·관리자: 요청한 과(활성 과만). 없으면 과가 하나뿐일 때 그 과
+ * 결정할 수 없으면 null — 호출한 쪽에서 "과를 골라주세요"로 거절
+ */
+export async function resolveDeptId(user: Pick<SessionUser, "role" | "teamId">, requested?: string | null): Promise<string | null> {
+  const depts = await getDepts();
+  if (!isOrgUser(user)) {
+    return user.teamId && depts.some((d) => d.id === String(user.teamId)) ? String(user.teamId) : null;
+  }
+  if (requested && depts.some((d) => d.id === String(requested))) return String(requested);
+  return depts.length === 1 ? depts[0].id : null;
+}
+export const PICK_DEPT_MSG = "어느 과 일정인지 골라주세요.";
+
+/**
+ * 과별 화면(통계·과원 현황 등)에서 보여줄 과 고르기.
+ * - 과원: 자기 과 (기능이 꺼져 있으면 current=null)
+ * - 부장단·관리자: 기능이 켜진 과 중 요청한 과, 없으면 첫 과
+ */
+export async function pickDept(user: Pick<SessionUser, "role" | "teamId">, requested?: string | null, feature?: FeatureKey) {
+  const all = await getDepts();
+  const usable = feature ? all.filter((d) => d.features[feature]) : all;
+  if (!isOrgUser(user)) {
+    const mine = usable.find((d) => d.id === String(user.teamId)) ?? null;
+    return { depts: mine ? [mine] : [], current: mine, isOrg: false };
+  }
+  const current = usable.find((d) => d.id === requested) ?? usable[0] ?? null;
+  return { depts: usable, current, isOrg: true };
+}
+
+/** 과 이름으로 찾기 (텔레그램 @과명) — "사진", "사진과" 모두 매칭 */
+export async function deptByName(name: string | null | undefined): Promise<Dept | null> {
+  const q = (name ?? "").trim().replace(/^@/, "");
+  if (!q) return null;
+  const all = await getDepts();
+  return all.find((d) => d.name === q) ?? all.find((d) => d.name.replace(/과$/, "") === q.replace(/과$/, "")) ?? null;
 }

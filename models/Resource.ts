@@ -10,7 +10,7 @@ const ResourceSchema = new Schema(
       default: "etc",
     }, // (레거시) 마이그레이션 후 categoryId 사용
     categoryId: { type: Schema.Types.ObjectId, ref: "ResourceCategory", default: null },
-    ownerTeamId: { type: Schema.Types.ObjectId, ref: "Team", default: null }, // 관리 팀 (null = 공용)
+    ownerTeamId: { type: Schema.Types.ObjectId, ref: "Team", default: null, index: true }, // 관리 과 (null = 공용 — 모든 과가 예약)
     managerId: { type: Schema.Types.ObjectId, ref: "User", default: null }, // 관리 담당자 (선택)
     isActive: { type: Boolean, default: true },
     // 장비 상태 — available 외에는 예약 불가 (비활성과 달리 목록에는 배지로 표시)

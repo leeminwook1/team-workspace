@@ -4,6 +4,8 @@ import { Team } from "@/models/Team";
 import { Category } from "@/models/Category";
 import { authOptions } from "@/lib/auth";
 import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
+import { ownOrSharedFilter } from "@/lib/scope";
+import { featuresFor } from "@/lib/dept";
 import { LazyCalendarView as CalendarView } from "@/components/LazyLoad";
 
 export const dynamic = "force-dynamic";
@@ -14,11 +16,12 @@ export default async function CalendarPage() {
 
   await connectDB();
   const [all, cats] = await Promise.all([
-    Team.find({ isActive: true }).sort({ createdAt: 1 }).lean(),
-    Category.find({ isActive: true }).sort({ createdAt: 1 }).lean(),
+    Team.find({ isActive: true }).sort({ order: 1, createdAt: 1 }).lean(),
+    Category.find({ isActive: true, ...ownOrSharedFilter(user, "teamId") }).sort({ createdAt: 1 }).lean(),
   ]);
+  const features = await featuresFor(user);
 
-  // 조회 권한: 전사 역할(admin/과장/부과장/서기) → 전체 / 그 외 → 소속 팀만
+  // 조회 권한: 부장단·관리자 → 전체 과 / 그 외 → 소속 과만
   const visible = canViewAllTeams(user)
     ? all
     : all.filter((t: any) => user.teamId && String(t._id) === user.teamId);
@@ -30,8 +33,10 @@ export default async function CalendarPage() {
         name: t.name,
         slug: t.slug,
         color: t.color,
+        pipeline: !!t.features?.pipeline, // 촬영 진행 기능을 쓰는 과
       }))}
-      categories={cats.map((c: any) => ({ id: String(c._id), name: c.name, color: c.color }))}
+      categories={cats.map((c: any) => ({ id: String(c._id), name: c.name, color: c.color, teamId: c.teamId ? String(c.teamId) : null }))}
+      pipelineEnabled={features.pipeline}
     />
   );
 }

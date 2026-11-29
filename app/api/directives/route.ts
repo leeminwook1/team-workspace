@@ -9,7 +9,7 @@ import { canCreateDirective, canUseDirectives } from "@/lib/permissions";
 import { directiveCreateSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
 import { notify } from "@/lib/notify";
-import { getDeptId } from "@/lib/dept";
+import { resolveDeptId } from "@/lib/dept";
 import { directiveScope } from "@/lib/directives";
 import { filterValidAssignees } from "@/lib/assignees";
 import { touchChanged } from "@/lib/changes";
@@ -87,8 +87,9 @@ export async function POST(req: Request) {
 
   const d = parsed.data;
   await connectDB();
-  const deptId = await getDeptId();
-  if (!deptId) return json({ error: "과 설정이 아직 없습니다." }, 500);
+  // 과장은 자기 과, 관리자는 고른 과
+  const deptId = await resolveDeptId(user, d.teamId);
+  if (!deptId) return json({ error: "어느 과에 보낼지 골라주세요." }, 400);
 
   // 받는 사람은 과의 활성 소속자만 (임의 userId 주입 차단)
   const valid = new Set(await filterValidAssignees(d.assignments.map((a) => a.userId), [deptId]));

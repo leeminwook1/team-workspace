@@ -5,6 +5,7 @@ import { canManageTeams, type SessionUser } from "@/lib/permissions";
 import { connectDB } from "@/lib/mongodb";
 import { Category } from "@/models/Category";
 import CategoryManager from "@/components/admin/CategoryManager";
+import { getDepts } from "@/lib/dept";
 
 export const dynamic = "force-dynamic";
 
@@ -13,11 +14,12 @@ export default async function AdminCategoriesPage() {
   if (!session || !canManageTeams(session.user as SessionUser)) redirect("/calendar");
 
   await connectDB();
-  const cats = await Category.find().sort({ createdAt: 1 }).lean();
+  const [cats, depts] = await Promise.all([Category.find().sort({ createdAt: 1 }).lean(), getDepts()]);
 
   return (
     <CategoryManager
-      initial={cats.map((c: any) => ({ id: String(c._id), name: c.name, color: c.color, isActive: c.isActive }))}
+      depts={depts.map((d) => ({ id: d.id, name: d.name, color: d.color }))}
+      initial={cats.map((c: any) => ({ id: String(c._id), name: c.name, color: c.color, isActive: c.isActive, teamId: c.teamId ? String(c.teamId) : null }))}
     />
   );
 }

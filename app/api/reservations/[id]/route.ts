@@ -28,7 +28,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (isNaN(startAt.getTime()) || isNaN(endAt.getTime())) return json({ error: "날짜 형식이 잘못됐습니다." }, 400);
   if (endAt <= startAt) return json({ error: "종료 시각이 시작 시각보다 빠릅니다." }, 400);
 
-  const teamId = String(r.teamId); // 사진과 전용 — 소속 변경 불가
+  const teamId = String(r.teamId); // 예약의 소속 과는 바꾸지 않는다
   if (!canReserve(user, teamId)) return json({ error: "예약을 수정할 권한이 없습니다." }, 403);
 
   // 겹침 검사 — 같은 자원의 다른 booked 예약과 겹치면 거절 (자기 자신 제외)

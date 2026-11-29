@@ -20,7 +20,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (r.status !== "booked") return json({ error: "취소된 예약은 반납할 수 없습니다." }, 400);
 
   const res: any = await Resource.findById(r.resourceId).select("name managerId").lean();
-  if (!canMarkReturned(user, String(r.reservedBy), res?.managerId ? String(res.managerId) : null)) {
+  if (!canMarkReturned(user, String(r.reservedBy), res?.managerId ? String(res.managerId) : null, r.teamId ? String(r.teamId) : null)) {
     return json({ error: "반납 처리 권한이 없습니다. (예약자·관리 담당자·과장단)" }, 403);
   }
 

@@ -8,6 +8,7 @@ const ResourceSetSchema = new Schema(
     resourceIds: [{ type: Schema.Types.ObjectId, ref: "Resource" }],
     note: { type: String, default: "", maxlength: 200 },
     order: { type: Number, default: 0 },
+    teamId: { type: Schema.Types.ObjectId, ref: "Team", default: null }, // 과 전용 세트 (null = 공용)
   },
   { timestamps: true }
 );

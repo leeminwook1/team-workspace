@@ -21,7 +21,7 @@ export async function GET(req: Request) {
     const a: any = await Assignment.findOne({ "references.pathname": p }).select("teamId").lean();
     if (a) teamId = String(a.teamId);
     else {
-      const s: any = await Submission.findOne({ "photos.pathname": p }).select("assignmentId").lean();
+      const s: any = await Submission.findOne({ $or: [{ "photos.pathname": p }, { "myRefs.pathname": p }] }).select("assignmentId").lean();
       if (s) {
         const sa: any = await Assignment.findById(s.assignmentId).select("teamId").lean();
         if (sa) teamId = String(sa.teamId);

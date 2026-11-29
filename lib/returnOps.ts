@@ -25,7 +25,7 @@ export async function returnReservations(user: SessionUser, ids: string[], check
     const name = res?.name ?? "장비";
     if (r.status === "returned") { skipped.push({ name, reason: "이미 반납됨" }); continue; }
     if (r.status !== "booked") { skipped.push({ name, reason: "취소된 예약" }); continue; }
-    if (!canMarkReturned(user, String(r.reservedBy), res?.managerId ? String(res.managerId) : null)) {
+    if (!canMarkReturned(user, String(r.reservedBy), res?.managerId ? String(res.managerId) : null, r.teamId ? String(r.teamId) : null)) {
       skipped.push({ name, reason: "권한 없음" });
       continue;
     }

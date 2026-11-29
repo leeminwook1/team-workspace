@@ -1,11 +1,10 @@
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
-import { Team } from "@/models/Team";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { canApproveUsers, canManageTeams } from "@/lib/permissions";
 import { userUpdateSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
-import { getDeptId } from "@/lib/dept";
+import { getDeptById } from "@/lib/dept";
 
 // PATCH /api/admin/users/:id — 활성 사용자의 팀·역할·전사역할·활성상태 변경 (설계 7장: 권한변경=Admin)
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -29,16 +28,17 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     return json({ error: "본인 계정은 비활성화할 수 없습니다." }, 400);
   }
 
-  if (d.role !== undefined) {
-    const isOrgRole = ["admin", "manager", "deputy", "secretary"].includes(d.role);
+  if (d.role !== undefined || d.teamId !== undefined) {
+    const role = d.role ?? target.role;
+    const isOrgRole = ["admin", "manager", "deputy", "secretary"].includes(role);
     if (isOrgRole) {
-      target.role = d.role;
+      target.role = role;
       target.teamId = null;
     } else {
-      // 과장·부과장·과원 — 소속은 항상 사진과
-      const tid = await getDeptId();
-      if (!tid) return json({ error: "과 설정이 아직 없습니다." }, 500);
-      target.role = d.role;
+      // 과장·부과장·과원 — 소속 과 필요 (바꾸지 않으면 기존 과 유지)
+      const tid = (await getDeptById(d.teamId ?? (target.teamId ? String(target.teamId) : null)))?.id;
+      if (!tid) return json({ error: "소속 과를 골라주세요." }, 400);
+      target.role = role;
       target.teamId = tid;
     }
   }

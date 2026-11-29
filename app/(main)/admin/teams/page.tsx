@@ -4,24 +4,30 @@ import { authOptions } from "@/lib/auth";
 import { canManageTeams, type SessionUser } from "@/lib/permissions";
 import { connectDB } from "@/lib/mongodb";
 import { Team } from "@/models/Team";
-import { getDeptId } from "@/lib/dept";
-import DeptSettings from "@/components/admin/DeptSettings";
+import { User } from "@/models/User";
+import { normalizeFeatures } from "@/lib/dept";
+import TeamManager from "@/components/admin/TeamManager";
 
 export const dynamic = "force-dynamic";
 
-// 과 설정 — 사진과 전용이라 팀 목록 대신 과 하나만 편집
+// 과 관리 — 과 추가·이름·색상·활성, 과별 기능(촬영 진행·과제·행사 포지션·촬영 통계), 단체방 브리핑
 export default async function AdminDeptPage() {
   const session = await getServerSession(authOptions);
   if (!session || !canManageTeams(session.user as SessionUser)) redirect("/calendar");
 
   await connectDB();
-  const id = await getDeptId();
-  const t: any = id ? await Team.findById(id).lean() : null;
-  if (!t) return <p className="muted-note">과 정보가 없습니다.</p>;
+  const [teams, counts] = await Promise.all([
+    Team.find().sort({ isActive: -1, order: 1, createdAt: 1 }).lean(),
+    User.aggregate([{ $match: { status: "active", teamId: { $ne: null } } }, { $group: { _id: "$teamId", n: { $sum: 1 } } }]),
+  ]);
+  const countBy = new Map(counts.map((c: any) => [String(c._id), c.n]));
 
   return (
-    <DeptSettings
-      dept={{ id: String(t._id), name: t.name, slug: t.slug, color: t.color, telegramChatId: t.telegramChatId ?? "" }}
+    <TeamManager
+      initialTeams={teams.map((t: any) => ({
+        id: String(t._id), name: t.name, slug: t.slug, color: t.color, isActive: !!t.isActive,
+        telegramChatId: t.telegramChatId ?? "", features: normalizeFeatures(t.features), members: countBy.get(String(t._id)) ?? 0,
+      }))}
     />
   );
 }

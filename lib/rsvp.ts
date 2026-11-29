@@ -3,7 +3,7 @@ import { Task } from "@/models/Task";
 import { notify } from "./notify";
 import { esc, editTelegramMessage, sendTelegramWithId, telegramEnabled, type TgButton } from "./telegram";
 
-// 모임 참석 확인 — 대상은 과원 전체(과장·부과장·과원). 응답: 참석·불참·미정.
+// 모임 참석 확인 — 대상은 그 일정 과의 과원 전체(과장·부과장·과원). 응답: 참석·불참·미정.
 // 텔레그램은 [참석][불참][미정] 버튼으로 바로 응답하고, 다시 눌러 바꿀 수 있다.
 
 export type RsvpStatus = "yes" | "no" | "maybe";
@@ -17,9 +17,10 @@ export function isMeetingCategory(name?: string | null) {
   return !!name && name.includes("모임");
 }
 
-/** 참석 확인 대상 = 활성 과원 전체 (부장단·시스템 관리자 제외) */
-export async function rsvpTargetIds(): Promise<string[]> {
-  const us: any[] = await User.find({ status: "active", role: { $in: ["leader", "vice_leader", "member"] } }).select("_id").lean();
+/** 참석 확인 대상 = 그 일정 과의 활성 과원 전체 (부장단·시스템 관리자 제외) */
+export async function rsvpTargetIds(teamIds: string[]): Promise<string[]> {
+  if (teamIds.length === 0) return [];
+  const us: any[] = await User.find({ status: "active", teamId: { $in: teamIds }, role: { $in: ["leader", "vice_leader", "member"] } }).select("_id").lean();
   return us.map((u) => String(u._id));
 }
 

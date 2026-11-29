@@ -3,6 +3,7 @@ import { Team } from "@/models/Team";
 import { requireActiveUser, json } from "@/lib/api";
 import { canManageTeams } from "@/lib/permissions";
 import { teamSchema } from "@/lib/validations";
+import { invalidateDepts } from "@/lib/dept";
 
 // GET /api/teams — 팀 목록 (로그인)
 export async function GET() {
@@ -10,7 +11,7 @@ export async function GET() {
   if (error) return error;
 
   await connectDB();
-  const teams = await Team.find({ isActive: true }).sort({ createdAt: 1 }).lean();
+  const teams = await Team.find({ isActive: true }).sort({ order: 1, createdAt: 1 }).lean();
   return json({
     teams: teams.map((t: any) => ({
       id: String(t._id),
@@ -36,6 +37,10 @@ export async function POST(req: Request) {
   const dup = await Team.findOne({ slug: parsed.data.slug }).lean();
   if (dup) return json({ error: "이미 존재하는 slug입니다." }, 409);
 
-  const team = await Team.create({ ...parsed.data, createdBy: user.id });
+  // 새 과는 기능을 명시적으로 저장 (features가 없으면 "이전 데이터 = 모두 켬"으로 취급되므로)
+  const features = parsed.data.features ?? { pipeline: false, assignments: false, eventPositions: false, stats: false };
+  const last: any = await Team.findOne().sort({ order: -1 }).select("order").lean();
+  const team = await Team.create({ ...parsed.data, features, order: parsed.data.order ?? (last?.order ?? 0) + 1, createdBy: user.id });
+  invalidateDepts();
   return json({ id: String(team._id) }, 201);
 }

@@ -5,19 +5,21 @@ import { requireActiveUser, json } from "@/lib/api";
 import { canManageTeams } from "@/lib/permissions";
 import { touchChanged } from "@/lib/changes";
 import { parseSetBody } from "@/lib/resourceSets";
+import { ownOrSharedFilter } from "@/lib/scope";
 
 
-// GET /api/resource-sets — 세트 목록 (로그인)
-export async function GET() {
-  const { error } = await requireActiveUser();
+// GET /api/resource-sets?team= — 세트 목록: 우리 과 세트 + 공용 (부장단·관리자는 전부, team을 주면 그 과 + 공용)
+export async function GET(req: Request) {
+  const { user, error } = await requireActiveUser();
   if (error) return error;
   await connectDB();
-  const sets: any[] = await ResourceSet.find().populate("resourceIds", "name isActive status").sort({ order: 1, name: 1 }).lean();
+  const sets: any[] = await ResourceSet.find(ownOrSharedFilter(user, "teamId", new URL(req.url).searchParams.get("team"))).populate("resourceIds", "name isActive status").sort({ order: 1, name: 1 }).lean();
   return json({
     sets: sets.map((s) => ({
       id: String(s._id),
       name: s.name,
       note: s.note ?? "",
+      teamId: s.teamId ? String(s.teamId) : null,
       resources: (s.resourceIds ?? []).filter(Boolean).map((r: any) => ({ id: String(r._id), name: r.name, isActive: r.isActive !== false, status: r.status ?? "available" })),
     })),
   });

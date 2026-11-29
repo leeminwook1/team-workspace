@@ -15,6 +15,8 @@ import GlobalSearch from "@/components/GlobalSearch";
 import NotificationBell from "@/components/NotificationBell";
 import ErrorReporter from "@/components/ErrorReporter";
 import { Icon } from "@/components/icons";
+import { featuresFor, getDeptById, APP_NAME } from "@/lib/dept";
+import { ownOrSharedFilter } from "@/lib/scope";
 
 export const dynamic = "force-dynamic";
 
@@ -30,12 +32,12 @@ async function pendingDirectiveCount(user: SessionUser): Promise<number> {
 }
 
 // 안 읽은 공지 개수 — 사이드바 뱃지용. 마지막 열람 이후 올라온 공지만. 실패해도 화면을 막지 않는다.
-async function unreadNoticeCount(userId: string): Promise<number> {
+async function unreadNoticeCount(user: SessionUser): Promise<number> {
   try {
     await connectDB();
-    const me: any = await User.findById(userId).select("lastNoticeReadAt").lean();
+    const me: any = await User.findById(user.id).select("lastNoticeReadAt").lean();
     const since = me?.lastNoticeReadAt ?? new Date(0);
-    return await Notice.countDocuments({ createdAt: { $gt: since } });
+    return await Notice.countDocuments({ createdAt: { $gt: since }, ...ownOrSharedFilter(user, "teamId") });
   } catch {
     return 0;
   }
@@ -48,22 +50,32 @@ export default async function MainLayout({ children }: { children: React.ReactNo
 
   const user = session.user as SessionUser & { name: string };
   const showAdmin = canApproveUsers(user) || canManageTeams(user);
-  const [todoBadge, noticeBadge] = await Promise.all([
+  const [todoBadge, noticeBadge, features, myDept] = await Promise.all([
     pendingDirectiveCount(user),
-    unreadNoticeCount(user.id),
+    unreadNoticeCount(user),
+    featuresFor(user),
+    getDeptById(user.teamId),
   ]);
+  // 브랜드 — 소속 과 이름 (부장단·관리자는 앱 이름)
+  const brandName = myDept?.name ?? APP_NAME;
+  const brand = (
+    <>
+      <span className="glyph">{brandName.slice(0, 1)}</span>
+      <span className="word">{brandName.endsWith("과") && brandName.length > 1 ? <>{brandName.slice(0, -1)}<b>과</b></> : brandName}</span>
+    </>
+  );
 
   const showTeamBoard = canViewAllTeams(user) || user.role === "leader" || user.role === "vice_leader";
   const navItems: NavItem[] = [
     { href: "/home", label: "홈", icon: "home" },
     { href: "/calendar", label: "달력", icon: "calendar" },
     { href: "/personal", label: "내 캘린더", icon: "userLine" },
-    { href: "/pipeline", label: "촬영 진행", icon: "check" },
+    ...(features.pipeline ? [{ href: "/pipeline", label: "촬영 진행", icon: "check" as const }] : []),
     ...(showTeamBoard ? [{ href: "/team", label: "과원 현황", icon: "users" as const }] : []),
     { href: "/resources", label: "자원 예약", icon: "resources" },
     { href: "/events", label: "행사 관리", icon: "board" },
-    { href: "/assignments", label: "과제", icon: "camera" },
-    ...(showTeamBoard ? [{ href: "/stats", label: "통계", icon: "chart" as const }] : []),
+    ...(features.assignments ? [{ href: "/assignments", label: "과제", icon: "camera" as const }] : []),
+    ...(showTeamBoard && features.stats ? [{ href: "/stats", label: "통계", icon: "chart" as const }] : []),
     ...(canUseDirectives(user) ? [{ href: "/directives", label: "TODO", icon: "inbox" as const, badge: todoBadge }] : []),
     { href: "/notices", label: "공지사항", icon: "megaphone", badge: noticeBadge },
     { href: "/feedback", label: "피드백", icon: "chat" },
@@ -78,8 +90,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
       <aside className="side">
         <div className="side-brand-row">
           <Link href="/home" className="brand" aria-label="홈으로">
-            <span className="glyph">사</span>
-            <span className="word">사진<b>과</b></span>
+            {brand}
           </Link>
           <div className="side-brand-actions">
             <ThemeToggle />
@@ -109,8 +120,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
       {/* ── 모바일 상단바 ── */}
       <header className="topbar-m">
         <Link href="/home" className="brand" aria-label="홈으로">
-          <span className="glyph">사</span>
-          <span className="word">사진<b>과</b></span>
+          {brand}
         </Link>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <GlobalSearch compact />

@@ -3,10 +3,11 @@ import { Task } from "@/models/Task";
 import { Category } from "@/models/Category";
 import { User } from "@/models/User";
 import { esc, sendTelegram, telegramEnabled } from "./telegram";
+import { getDepts, getDeptById } from "./dept";
 
 // 주간 촬영 보고 — 지난주 촬영 + 이번 주 촬영 예정 (날짜·시간·장소·촬영 인원)
 // "촬영" = 촬영 카테고리 일정 또는 촬영 진행 관리가 켜진 일정 (통계와 같은 기준). 주는 월~일(KST), 시작일 기준.
-// 쓰는 곳: 텔레그램 /주간보고, 매주 월요일 09시 크론 → 과장·부과장
+// 과별 — 촬영 진행 기능을 쓰는 과만. 쓰는 곳: 텔레그램 /주간보고, 매주 월요일 09시 크론 → 그 과 과장·부과장
 
 const KST = 9 * 3600_000;
 const DAY = 86_400_000;
@@ -27,9 +28,10 @@ export function weekStart(now = new Date()) {
 
 type Shoot = { title: string; startDate: Date; endDate: Date; allDay: boolean; location: string; status: string; people: string[] };
 
-async function loadShoots(from: Date, to: Date): Promise<Shoot[]> {
+async function loadShoots(teamId: string, from: Date, to: Date): Promise<Shoot[]> {
   const shootCats = (await Category.find({ name: /촬영/ }).select("_id").lean()).map((c: any) => c._id);
   const list: any[] = await Task.find({
+    teamIds: teamId,
     startDate: { $gte: from, $lt: to },
     $or: [{ categoryId: { $in: shootCats } }, { "pipeline.on": true }],
   }).select("title startDate endDate allDay location status assignees")
@@ -73,15 +75,16 @@ function section(title: string, from: Date, shoots: Shoot[]) {
 }
 
 /** 텔레그램 HTML 본문 */
-export async function buildWeeklyReport(now = new Date()) {
+export async function buildWeeklyReport(teamId: string, now = new Date()) {
   await connectDB();
+  const dept = await getDeptById(teamId);
   const thisMon = weekStart(now);
   const lastMon = new Date(thisMon.getTime() - 7 * DAY);
   const nextMon = new Date(thisMon.getTime() + 7 * DAY);
-  const [last, cur] = await Promise.all([loadShoots(lastMon, thisMon), loadShoots(thisMon, nextMon)]);
+  const [last, cur] = await Promise.all([loadShoots(teamId, lastMon, thisMon), loadShoots(teamId, thisMon, nextMon)]);
 
   const text = [
-    `📋 <b>주간 촬영 보고</b> — ${md(now)} 기준`,
+    `📋 <b>${esc(dept?.name ?? "")} 주간 촬영 보고</b> — ${md(now)} 기준`,
     section("지난주 촬영", lastMon, last),
     section("이번 주 촬영 예정", thisMon, cur),
   ].join("\n\n━━━━━━━━━━━━\n\n");
@@ -93,13 +96,15 @@ export async function buildWeeklyReport(now = new Date()) {
 export async function sendWeeklyReports(now = new Date()) {
   if (!telegramEnabled()) return 0;
   await connectDB();
-  const leaders: any[] = await User.find({
-    status: "active", role: { $in: ["leader", "vice_leader"] }, telegramChatId: { $nin: ["", null] },
-    "notifyPrefs.weekly": { $ne: false },
-  }).select("telegramChatId").lean();
-  if (leaders.length === 0) return 0;
-  const text = await buildWeeklyReport(now);
   let sent = 0;
-  for (const u of leaders) if (await sendTelegram(u.telegramChatId, text, { html: true })) sent += 1;
+  for (const dept of (await getDepts()).filter((d) => d.features.pipeline)) {
+    const leaders: any[] = await User.find({
+      status: "active", teamId: dept.id, role: { $in: ["leader", "vice_leader"] }, telegramChatId: { $nin: ["", null] },
+      "notifyPrefs.weekly": { $ne: false },
+    }).select("telegramChatId").lean();
+    if (leaders.length === 0) continue;
+    const text = await buildWeeklyReport(dept.id, now);
+    for (const u of leaders) if (await sendTelegram(u.telegramChatId, text, { html: true })) sent += 1;
+  }
   return sent;
 }

@@ -1,14 +1,12 @@
-import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
-import { Team } from "@/models/Team";
 import { requireActiveUser, json, badId } from "@/lib/api";
-import { canApproveUsers } from "@/lib/permissions";
+import { canApproveUsers, canApproveInto } from "@/lib/permissions";
 import { approveSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
 import { notify } from "@/lib/notify";
 import { ROLE_LABEL } from "@/lib/permissions";
-import { getDeptId } from "@/lib/dept";
+import { getDeptById, getDepts } from "@/lib/dept";
 
 // POST /api/admin/users/:id/approve — 승인 + 팀·역할 배정 (설계 5.3)
 export async function POST(req: Request, { params }: { params: { id: string } }) {
@@ -28,20 +26,24 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (isOrgRole && user.role !== "admin") {
     return json({ error: "부장단 직급은 시스템 관리자만 부여할 수 있습니다." }, 403);
   }
-  const teamId = await getDeptId(); // 과장·부과장·과원은 항상 사진과 소속
 
   await connectDB();
   const target: any = await User.findById(params.id);
   if (!target) return json({ error: "사용자를 찾을 수 없습니다." }, 404);
   if (target.status !== "pending") return json({ error: "승인 대기 상태가 아닙니다." }, 400);
 
-  // 팀 소속 역할이면 실제 존재하는 팀인지 검증 — 없는 팀에 배정돼 팀 스코프 쿼리에서 사라지는 것 방지
-  if (!isOrgRole && !teamId) {
-    return json({ error: "과 설정이 아직 없습니다." }, 500);
+  // 소속 과 — 승인 화면에서 고른 과 → 신청한 과 → (과가 하나뿐이면) 그 과. 활성 과만
+  const depts = await getDepts();
+  const teamId = isOrgRole ? null
+    : (await getDeptById(parsed.data.teamId))?.id ?? (await getDeptById(target.teamId ? String(target.teamId) : null))?.id ?? (depts.length === 1 ? depts[0].id : null);
+  if (!isOrgRole && !teamId) return json({ error: "소속 과를 골라주세요." }, 400);
+  // 과장은 자기 과 신청자만, 자기 과로만 승인
+  if (!canApproveInto(user, String(target.teamId ?? "")) || !canApproveInto(user, teamId)) {
+    return json({ error: "다른 과 신청자는 승인할 수 없어요." }, 403);
   }
 
   target.role = role;
-  target.teamId = isOrgRole ? null : teamId;
+  target.teamId = teamId;
   target.status = "active";
   await target.save();
 

@@ -43,7 +43,11 @@ function alertOf(it: Item): { text: string; tone: "late" | "soon" } | null {
   return null;
 }
 
-export default function PipelineBoard() {
+type DeptOpt = { id: string; name: string; color: string };
+
+export default function PipelineBoard({ depts = [] }: { depts?: DeptOpt[] }) {
+  // 부장단·관리자 — 과 선택 ("" = 전체 과)
+  const [team, setTeam] = useState("");
   const { data: session } = useSession();
   const me = session?.user?.id;
   const [items, setItems] = useState<Item[]>([]);
@@ -55,7 +59,7 @@ export default function PipelineBoard() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/pipeline");
+      const res = await fetch(`/api/pipeline${team ? `?team=${team}` : ""}`);
       if (!res.ok) throw new Error();
       setItems((await res.json()).items ?? []);
       setLoadErr(false);
@@ -64,7 +68,7 @@ export default function PipelineBoard() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [team]);
   useEffect(() => { load(); }, [load]);
   useAutoRefresh(load, ["task"]);
 
@@ -141,6 +145,16 @@ export default function PipelineBoard() {
           <Icon name="userLine" size={13} /> 내 담당만
         </button>
       </div>
+      {depts.length > 1 && (
+        <div className="dept-tabs" role="tablist" aria-label="과 선택">
+          <button className={`chip chip-btn${team === "" ? " sel" : ""}`} onClick={() => setTeam("")}>전체 과</button>
+          {depts.map((d) => (
+            <button key={d.id} className={`chip chip-btn${team === d.id ? " sel" : ""}`} onClick={() => setTeam(d.id)}>
+              <span className="dot" style={{ background: d.color }} />{d.name}
+            </button>
+          ))}
+        </div>
+      )}
       {lateCount > 0 && <p className="pl-alert">⚠️ 보고 마감이 지난 촬영이 <b>{lateCount}건</b> 있어요.</p>}
       {err && <p className="err-msg">{err}</p>}
 

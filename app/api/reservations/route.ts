@@ -9,9 +9,10 @@ import { reservationSchema } from "@/lib/validations";
 import { postCreateGuard } from "@/lib/taskReservations";
 import { logActivity, reservationLabel } from "@/lib/activity";
 import { Resource } from "@/models/Resource";
-import { getDeptId } from "@/lib/dept";
+import { resolveDeptId } from "@/lib/dept";
+import { foreignResources, foreignMessage } from "@/lib/resourceAccess";
 
-// GET /api/reservations?resource=&from=&to= — 예약 조회 (로그인)
+// GET /api/reservations?resource=&from=&to= — 예약 조회 (예약 현황은 모든 과가 같이 본다)
 export async function GET(req: Request) {
   const { error } = await requireActiveUser();
   if (error) return error;
@@ -71,9 +72,9 @@ export async function POST(req: Request) {
   if (!parsed.success) return json({ error: parsed.error.issues[0].message }, 400);
 
   const d = parsed.data;
-  // 사진과 전용 — 예약 소속은 항상 과
-  const deptId = await getDeptId();
-  if (!deptId) return json({ error: "과 설정이 아직 없습니다. 관리자에게 문의해주세요." }, 500);
+  // 예약 소속 과 — 과원은 자기 과, 부장단·관리자는 고른 과
+  const deptId = await resolveDeptId(user, d.teamId);
+  if (!deptId) return json({ error: "어느 과 예약인지 골라주세요." }, 400);
   d.teamId = deptId;
   if (!canReserve(user, deptId)) {
     return json({ error: "예약 권한이 없습니다." }, 403);
@@ -87,6 +88,8 @@ export async function POST(req: Request) {
   // 장비 상태 확인 — 수리중/고장 장비는 예약 불가
   const resDoc: any = await Resource.findById(d.resourceId).select("name status isActive").lean();
   if (!resDoc || !resDoc.isActive) return json({ error: "예약할 수 없는 장비입니다." }, 400);
+  const foreign = await foreignResources([d.resourceId], deptId);
+  if (foreign.length) return json({ error: foreignMessage(foreign) }, 403);
   if (resDoc.status && resDoc.status !== "available") {
     const label = resDoc.status === "maintenance" ? "수리·점검 중" : "고장";
     return json({ error: `${resDoc.name}은(는) 현재 ${label}이라 예약할 수 없어요.` }, 409);

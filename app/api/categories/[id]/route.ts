@@ -21,6 +21,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (typeof body.name === "string" && body.name.trim()) c.name = body.name.trim();
   if (typeof body.color === "string" && /^#[0-9a-fA-F]{6}$/.test(body.color)) c.color = body.color;
   if (typeof body.isActive === "boolean") c.isActive = body.isActive;
+  if (body.teamId !== undefined) c.teamId = typeof body.teamId === "string" && /^[0-9a-f]{24}$/i.test(body.teamId) ? body.teamId : null; // 과 전용 / 전체 공통
   await c.save();
 
   return json({ id: String(c._id) });

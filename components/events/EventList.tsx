@@ -36,7 +36,7 @@ function fmtDate(iso: string | null) {
   return iso ? new Date(iso).toLocaleDateString("ko-KR", { month: "long", day: "numeric" }) : "";
 }
 
-export default function EventList({ teams, canManage }: { teams: Team[]; canManage: boolean }) {
+export default function EventList({ teams, canManage, multiDept = false }: { teams: Team[]; canManage: boolean; multiDept?: boolean }) {
   const [events, setEvents] = useState<EventSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
@@ -93,6 +93,7 @@ export default function EventList({ teams, canManage }: { teams: Team[]; canMana
             return (
               <Link href={`/events/${ev.id}`} key={ev.id} className="ev-item">
                 <div className="ev-item-top">
+                  {multiDept && ev.teams?.[0] && <span className="dept-badge"><span className="dot" style={{ background: ev.teams[0].color }} />{ev.teams[0].name}</span>}
                   {dday && <span className={`kb-dday ${dday.tone}`}>{dday.label}</span>}
                   {ev.myPositions.length > 0 && <span className="ev-mypos">🎯 내 포지션 · {ev.myPositions.join(", ")}</span>}
                 </div>
@@ -163,11 +164,13 @@ export function EventFormModal({
   const [description, setDescription] = useState(ev?.description ?? "");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  void teams;
+  // 행사 과 — 새 행사만 고른다 (과장·부과장은 자기 과 하나)
+  const [teamId, setTeamId] = useState(teams.length === 1 ? teams[0].id : "");
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setErr("");
+    if (!isEdit && teams.length > 1 && !teamId) { setErr("어느 과 행사인지 골라주세요."); return; }
     setBusy(true);
     // 네트워크 오류·비정상(비-JSON) 응답에도 항상 로딩을 풀고 오류를 표시한다.
     try {
@@ -177,6 +180,7 @@ export function EventFormModal({
         body: JSON.stringify({
           title, eventDate: eventDate || null, location, meetTime, meetPlace, description,
           brief: { dress, caution, delivery, contact },
+          ...(isEdit ? {} : { teamIds: teamId ? [teamId] : [] }),
         }),
       });
       const data = await res.json().catch(() => ({} as any));
@@ -195,6 +199,18 @@ export function EventFormModal({
         <ModalClose onClose={onClose} />
         <h2>{isEdit ? "행사 수정" : "행사 추가"}</h2>
         <form onSubmit={save}>
+          {!isEdit && teams.length > 1 && (
+            <div className="field">
+              <label>과</label>
+              <div className="tf-chips" role="radiogroup" aria-label="과">
+                {teams.map((t) => (
+                  <button type="button" role="radio" key={t.id} aria-checked={teamId === t.id} className={`chip chip-btn${teamId === t.id ? " sel" : ""}`} onClick={() => setTeamId(t.id)}>
+                    <span className="dot" style={{ background: t.color }} />{t.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="field">
             <label>행사명</label>
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 2026 연말 행사" required />

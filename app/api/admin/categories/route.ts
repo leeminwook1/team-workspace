@@ -12,6 +12,6 @@ export async function GET() {
   await connectDB();
   const cats = await Category.find().sort({ createdAt: 1 }).lean();
   return json({
-    categories: cats.map((c: any) => ({ id: String(c._id), name: c.name, color: c.color, isActive: c.isActive })),
+    categories: cats.map((c: any) => ({ id: String(c._id), name: c.name, color: c.color, isActive: c.isActive, teamId: c.teamId ? String(c.teamId) : null })),
   });
 }

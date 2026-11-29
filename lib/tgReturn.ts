@@ -26,10 +26,10 @@ const flip = (b: string, i: number) => b.slice(0, i) + (b[i] === "1" ? "0" : "1"
 async function loadTarget(user: SessionUser, target: string): Promise<{ id: string; name: string }[]> {
   if (target.startsWith("t")) return myTaskReservations(user, target.slice(1));
   if (target.startsWith("r")) {
-    const r: any = await Reservation.findById(target.slice(1)).select("resourceId reservedBy status").lean();
+    const r: any = await Reservation.findById(target.slice(1)).select("resourceId reservedBy status teamId").lean();
     if (!r || r.status !== "booked") return [];
     const res: any = await Resource.findById(r.resourceId).select("name managerId").lean();
-    if (!canMarkReturned(user, String(r.reservedBy), res?.managerId ? String(res.managerId) : null)) return [];
+    if (!canMarkReturned(user, String(r.reservedBy), res?.managerId ? String(res.managerId) : null, r.teamId ? String(r.teamId) : null)) return [];
     return [{ id: String(r._id), name: res?.name ?? "장비" }];
   }
   return [];

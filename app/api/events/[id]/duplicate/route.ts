@@ -1,7 +1,7 @@
 import { connectDB } from "@/lib/mongodb";
 import { Event } from "@/models/Event";
 import { requireActiveUser, json, badId } from "@/lib/api";
-import { canManageEvents } from "@/lib/permissions";
+import { canManageEventDoc } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity";
 
 // POST /api/events/:id/duplicate — 행사 복제 (템플릿 재사용)
@@ -11,11 +11,11 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
   { const bad = badId(params.id); if (bad) return bad; }
   const { user, error } = await requireActiveUser();
   if (error) return error;
-  if (!canManageEvents(user)) return json({ error: "행사를 복제할 권한이 없습니다." }, 403);
 
   await connectDB();
   const src: any = await Event.findById(params.id).lean();
   if (!src) return json({ error: "행사를 찾을 수 없습니다." }, 404);
+  if (!canManageEventDoc(user, (src.teamIds ?? []).map(String))) return json({ error: "행사를 복제할 권한이 없습니다." }, 403);
 
   const title = `${src.title} (복사)`;
   const items = (src.items ?? []).map((it: any) => ({

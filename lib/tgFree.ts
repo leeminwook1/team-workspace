@@ -7,7 +7,9 @@ import { canReserve, type SessionUser } from "./permissions";
 import { findConflicts, findUnavailableResources, postCreateGuard } from "./taskReservations";
 import { logActivity, reservationLabel } from "./activity";
 import { touchChanged } from "./changes";
-import { getDeptId } from "./dept";
+import { resolveDeptId } from "./dept";
+import { resourceScope, foreignResources } from "./resourceAccess";
+import { ownOrSharedFilter } from "./scope";
 import { parseDateToken, parseTimeToken, kstDate, fmtT, type TgReply } from "./telegramCommands";
 
 // /빈장비 [날짜] [시간] — 그 시간에 빌릴 수 있는 장비(분류별)와 세트, 세트는 [예약] 버튼으로 바로 예약
@@ -26,7 +28,7 @@ export async function listFree(user: SessionUser, args: string): Promise<TgReply
   const startAt = time ? kstDate(date.start, time.sh, time.sm) : kstDate(date.start, 0, 0);
   const endAt = time ? kstDate(date.start, time.eh, time.em) : kstDate(date.end, 24, 0);
 
-  const all: any[] = await Resource.find({ isActive: true }).populate("categoryId", "name order").select("name status categoryId").lean();
+  const all: any[] = await Resource.find({ isActive: true, ...resourceScope(user) }).populate("categoryId", "name order").select("name status categoryId").lean();
   const busy: any[] = await Reservation.find({ status: "booked", startAt: { $lt: endAt }, endAt: { $gt: startAt } }).select("resourceId").lean();
   const busySet = new Set(busy.map((r) => String(r.resourceId)));
   const free = all.filter((r) => (r.status ?? "available") === "available" && !busySet.has(String(r._id)));
@@ -45,7 +47,7 @@ export async function listFree(user: SessionUser, args: string): Promise<TgReply
     .map(([g, v]) => `<b>${esc(g)}</b> ${v.names.length} — ${esc(v.names.sort((a, b) => a.localeCompare(b, "ko")).join(", "))}`);
 
   // 세트 — 전부 비어 있으면 [예약] 버튼, 일부만이면 표시만
-  const sets: any[] = await ResourceSet.find().select("name resourceIds").sort({ order: 1, name: 1 }).lean();
+  const sets: any[] = await ResourceSet.find(ownOrSharedFilter(user, "teamId")).select("name resourceIds").sort({ order: 1, name: 1 }).lean();
   const setLines: string[] = [];
   const buttons: TgButton[][] = [];
   const sMin = Math.floor(startAt.getTime() / 60_000), eMin = Math.floor(endAt.getTime() / 60_000);
@@ -78,13 +80,14 @@ export async function listFree(user: SessionUser, args: string): Promise<TgReply
 export async function handleBookSetCallback(p: { user: SessionUser; chatId: string; messageId: number; callbackId: string; data: string; messageText: string }) {
   const [, setId, sMin, eMin] = p.data.split(":");
   const startAt = new Date(Number(sMin) * 60_000), endAt = new Date(Number(eMin) * 60_000);
-  const set: any = await ResourceSet.findById(setId).select("name resourceIds").lean();
+  const set: any = await ResourceSet.findById(setId).select("name resourceIds teamId").lean();
   if (!set || isNaN(startAt.getTime()) || !(endAt > startAt)) { await answerCallback(p.callbackId, "세트를 찾을 수 없어요."); return; }
-  const teamId = await getDeptId();
+  const teamId = await resolveDeptId(p.user, set?.teamId ? String(set.teamId) : null);
   if (!teamId || !canReserve(p.user, teamId)) { await answerCallback(p.callbackId, "예약 권한이 없어요."); return; }
   if (endAt.getTime() < Date.now()) { await answerCallback(p.callbackId, "이미 지난 시간이에요."); return; }
 
   const ids: string[] = (set.resourceIds ?? []).map(String);
+  if ((await foreignResources(ids, teamId)).length) { await answerCallback(p.callbackId, "다른 과 전용 장비가 들어 있는 세트예요."); return; }
   const unavailable = await findUnavailableResources(ids);
   const conflicts = await findConflicts(ids, { startAt, endAt });
   if (unavailable.length || conflicts.length) {

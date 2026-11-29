@@ -1,6 +1,7 @@
 import { Schema, models, model } from "mongoose";
 
-// 설계 4.2 — 팀은 DB로 관리 (하드코딩 금지, 확장 가능)
+// 과(=팀) — DB로 관리. 과마다 쓰는 기능을 켜고 끈다 (features).
+// features가 없는 과는 기본 기능만 쓴다 (사진과는 scripts/migrate-multi-dept.ts 로 켠다) — lib/dept.ts
 const TeamSchema = new Schema(
   {
     name: { type: String, required: true, trim: true },
@@ -10,6 +11,18 @@ const TeamSchema = new Schema(
     // 팀 텔레그램 그룹방 챗 ID — 등록하면 매일 아침 팀 브리핑 발송 (봇을 그룹에 초대 후 /챗아이디로 확인)
     telegramChatId: { type: String, default: "" },
     isActive: { type: Boolean, default: true },
+    // 과별 기능 — 사진과 맞춤 기능을 다른 과에서는 끌 수 있다
+    features: {
+      type: {
+        _id: false,
+        pipeline: { type: Boolean, default: false }, // 촬영 진행 (촬영→백업→셀렉→보정→보고)
+        assignments: { type: Boolean, default: false }, // 과제·베스트 컷
+        eventPositions: { type: Boolean, default: false }, // 행사 포지션 배치
+        stats: { type: Boolean, default: false }, // 촬영 통계
+      },
+      default: undefined,
+    },
+    order: { type: Number, default: 0 }, // 표시 순서
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }

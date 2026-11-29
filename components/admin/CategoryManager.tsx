@@ -6,12 +6,25 @@ import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { ColorPicker, PRESET_COLORS } from "@/components/admin/ColorPicker";
 
-type CatRow = { id: string; name: string; color: string; isActive: boolean };
+type CatRow = { id: string; name: string; color: string; isActive: boolean; teamId: string | null };
+type Dept = { id: string; name: string; color: string };
 
-export default function CategoryManager({ initial }: { initial: CatRow[] }) {
+/** 분류 대상 — 전체 공통 또는 과 전용 */
+function ScopeSelect({ value, onChange, depts }: { value: string; onChange: (v: string) => void; depts: Dept[] }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">전체 과 공통</option>
+      {depts.map((d) => <option key={d.id} value={d.id}>{d.name} 전용</option>)}
+    </select>
+  );
+}
+
+export default function CategoryManager({ initial, depts = [] }: { initial: CatRow[]; depts?: Dept[] }) {
   const router = useRouter();
   const confirm = useConfirm();
-  const [form, setForm] = useState({ name: "", color: PRESET_COLORS[0] });
+  const [form, setForm] = useState({ name: "", color: PRESET_COLORS[0], teamId: "" });
+  const [scope, setScope] = useState("all"); // all | common | 과 id
+  const shown = initial.filter((c) => scope === "all" || (scope === "common" ? !c.teamId : c.teamId === scope));
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState<CatRow | null>(null);
@@ -21,11 +34,11 @@ export default function CategoryManager({ initial }: { initial: CatRow[] }) {
     setErr(""); setLoading(true);
     try {
       const res = await fetch("/api/categories", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, teamId: form.teamId || null }),
       });
       const data = await res.json().catch(() => ({} as any));
       if (!res.ok) { setErr(data.error ?? "등록 실패"); return; }
-      setForm({ name: "", color: PRESET_COLORS[0] });
+      setForm({ ...form, name: "", color: PRESET_COLORS[0] });
       router.refresh();
     } catch {
       setErr("네트워크 오류로 등록하지 못했어요.");
@@ -64,18 +77,34 @@ export default function CategoryManager({ initial }: { initial: CatRow[] }) {
             <label>색상</label>
             <ColorPicker value={form.color} onChange={(c) => setForm({ ...form, color: c })} />
           </div>
+          {depts.length > 1 && (
+            <div className="field">
+              <label>쓰는 과</label>
+              <ScopeSelect value={form.teamId} onChange={(v) => setForm({ ...form, teamId: v })} depts={depts} />
+            </div>
+          )}
           {err && <p className="err-msg">{err}</p>}
           <button className="btn btn-primary" disabled={loading}>{loading ? "등록 중…" : "카테고리 추가"}</button>
         </form>
       </div>
 
-      <div className="admin-section-title">카테고리 {initial.length}개</div>
+      <div className="admin-section-title">카테고리 {shown.length}개</div>
+      {depts.length > 1 && (
+        <div className="dept-tabs">
+          {[{ id: "all", name: "전체" }, { id: "common", name: "공통" }, ...depts].map((d) => (
+            <button key={d.id} type="button" className={`chip chip-btn${scope === d.id ? " sel" : ""}`} onClick={() => setScope(d.id)}>{d.name}</button>
+          ))}
+        </div>
+      )}
       <div className="admin-list">
-        {initial.map((c) => (
+        {shown.map((c) => (
           <div className={`admin-item${c.isActive ? "" : " off"}`} key={c.id}>
             <div className="admin-item-main">
               <span className="dot" style={{ background: c.color, width: 12, height: 12 }} />
               <span className="admin-item-title">{c.name}</span>
+              {depts.length > 1 && (c.teamId
+                ? <span className="dept-badge">{depts.find((d) => d.id === c.teamId)?.name ?? "?"}</span>
+                : <span className="dept-badge">공통</span>)}
               {!c.isActive && <span className="status-pill pill-off">비활성</span>}
             </div>
             <div className="admin-item-actions">
@@ -89,12 +118,13 @@ export default function CategoryManager({ initial }: { initial: CatRow[] }) {
         )}
       </div>
 
-      {editing && <EditModal cat={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); router.refresh(); }} />}
+      {editing && <EditModal cat={editing} depts={depts} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); router.refresh(); }} />}
     </div>
   );
 }
 
-function EditModal({ cat, onClose, onSaved }: { cat: CatRow; onClose: () => void; onSaved: () => void }) {
+function EditModal({ cat, depts, onClose, onSaved }: { cat: CatRow; depts: Dept[]; onClose: () => void; onSaved: () => void }) {
+  const [teamId, setTeamId] = useState(cat.teamId ?? "");
   const [name, setName] = useState(cat.name);
   const [color, setColor] = useState(cat.color);
   const [active, setActive] = useState(cat.isActive);
@@ -107,7 +137,7 @@ function EditModal({ cat, onClose, onSaved }: { cat: CatRow; onClose: () => void
     try {
       const res = await fetch(`/api/categories/${cat.id}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, color, isActive: active }),
+        body: JSON.stringify({ name, color, isActive: active, teamId: teamId || null }),
       });
       const data = await res.json().catch(() => ({} as any));
       if (!res.ok) { setErr(data.error ?? "저장 실패"); return; }
@@ -133,6 +163,12 @@ function EditModal({ cat, onClose, onSaved }: { cat: CatRow; onClose: () => void
             <label>색상</label>
             <ColorPicker value={color} onChange={setColor} />
           </div>
+          {depts.length > 1 && (
+            <div className="field">
+              <label>쓰는 과</label>
+              <ScopeSelect value={teamId} onChange={setTeamId} depts={depts} />
+            </div>
+          )}
           <div className="field">
             <div className="switch-row">
               <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>활성 (달력·업무에서 선택 가능)</span>

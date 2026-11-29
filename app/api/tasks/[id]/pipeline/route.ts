@@ -4,6 +4,7 @@ import { requireActiveUser, json, badId } from "@/lib/api";
 import { canEditTaskDoc, canChangeStatusAny } from "@/lib/permissions";
 import { touchChanged } from "@/lib/changes";
 import { applyPipelineStep } from "@/lib/pipelineOps";
+import { deptHas } from "@/lib/dept";
 import { STEP_KEYS, serializePipeline, defaultReportDue, type StepKey } from "@/lib/pipeline";
 
 // PATCH /api/tasks/:id/pipeline — 촬영 진행 관리
@@ -32,6 +33,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (body.on !== undefined || body.reportDue !== undefined) {
     if (!canEdit) return json({ error: "진행 관리를 바꿀 권한이 없습니다." }, 403);
     if (typeof body.on === "boolean") {
+      if (body.on && !(await deptHas(teamIds[0], "pipeline"))) return json({ error: "이 과는 촬영 진행 기능을 쓰지 않아요." }, 409);
       task.pipeline.on = body.on;
       if (body.on && !task.pipeline.reportDue) task.pipeline.reportDue = defaultReportDue(task.endDate);
     }

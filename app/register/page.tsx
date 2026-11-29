@@ -27,7 +27,7 @@ export default function RegisterPage() {
       .then((d) => {
         if (d?.teams) {
           setTeams(d.teams);
-          if (d.teams[0]) setTeamId(d.teams[0].id);
+          if (d.teams.length === 1) setTeamId(d.teams[0].id); // 여러 과면 직접 고르게
         }
       })
       .catch(() => {});
@@ -36,6 +36,7 @@ export default function RegisterPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErr("");
+    if (teams.length > 1 && !teamId) { setErr("소속 과를 골라주세요."); return; }
     setLoading(true);
     const res = await fetch("/api/register", {
       method: "POST",
@@ -58,7 +59,7 @@ export default function RegisterPage() {
           <div className="icon-badge ok"><Icon name="check" size={30} strokeWidth={2.4} /></div>
           <h1>가입 신청 완료</h1>
           <p className="sub">
-            선택하신 직급으로 사진과 관리자가 승인하면
+            소속 과의 과장 또는 관리자가 승인하면
             <br />
             로그인 후 이용할 수 있습니다.
           </p>
@@ -72,11 +73,11 @@ export default function RegisterPage() {
     <div className="auth-wrap">
       <div className="card auth-card">
         <div className="brand" style={{ marginBottom: 22 }}>
-          <span className="glyph">사</span>
-          <span className="word">사진<b>과</b></span>
+          <span className="glyph">C</span>
+          <span className="word">C<b>HQ</b></span>
         </div>
         <h1>가입 신청</h1>
-        <p className="sub">사진과 구성원이라면 누구나 — 승인 후 이용할 수 있어요.</p>
+        <p className="sub">문화부 구성원이라면 누구나 — 소속 과를 고르고 승인 후 이용할 수 있어요.</p>
         <form onSubmit={onSubmit}>
           <div className="field">
             <label htmlFor="name">이름</label>
@@ -99,6 +100,19 @@ export default function RegisterPage() {
               onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={8}
             />
           </div>
+          {teams.length > 1 && (
+            <div className="field">
+              <label>소속 과</label>
+              <div className="tf-chips" role="radiogroup" aria-label="소속 과">
+                {teams.map((t) => (
+                  <button type="button" key={t.id} role="radio" aria-checked={teamId === t.id}
+                    className={`chip chip-btn${teamId === t.id ? " sel" : ""}`} onClick={() => setTeamId(t.id)}>
+                    <span className="dot" style={{ background: t.color }} />{t.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="field">
             <label htmlFor="role">직급 (부장단은 승인 시 관리자가 지정해요)</label>
             <select id="role" value={role} onChange={(e) => setRole(e.target.value)}>

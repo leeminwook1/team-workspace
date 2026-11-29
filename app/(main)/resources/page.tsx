@@ -17,13 +17,14 @@ export default async function ResourcesPage() {
 
   await ensureResourceCategories();
   const [resources, teams, meDoc] = await Promise.all([
+    // 예약 현황은 모든 과가 같이 본다 (다른 과 전용 장비는 화면에서 예약만 막음)
     Resource.find({ isActive: true })
       .populate("categoryId", "name color order")
       .populate("ownerTeamId", "name color")
       .populate("managerId", "name")
       .sort({ name: 1 })
       .lean(),
-    Team.find({ isActive: true }).sort({ createdAt: 1 }).lean(),
+    Team.find({ isActive: true }).sort({ order: 1, createdAt: 1 }).lean(),
     User.findById((session.user as any).id).select("favResources").lean(),
   ]);
 
@@ -37,7 +38,7 @@ export default async function ResourcesPage() {
           category: r.categoryId?.name
             ? { id: String(r.categoryId._id ?? r.categoryId), name: r.categoryId.name, color: r.categoryId.color || "#8b95a1", order: r.categoryId.order ?? 0 }
             : null,
-          ownerTeam: r.ownerTeamId?.name ? { name: r.ownerTeamId.name, color: r.ownerTeamId.color } : null,
+          ownerTeam: r.ownerTeamId?.name ? { id: String(r.ownerTeamId._id), name: r.ownerTeamId.name, color: r.ownerTeamId.color } : null,
           manager: r.managerId?.name ? { id: String(r.managerId._id), name: r.managerId.name } : null,
           status: r.status ?? "available",
         }))}

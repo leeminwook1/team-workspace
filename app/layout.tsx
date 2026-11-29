@@ -3,8 +3,8 @@ import "./globals.css";
 import Providers from "./providers";
 
 export const metadata: Metadata = {
-  title: "사진과 — 업무일정",
-  description: "사진과의 촬영 일정·장비·진행 상황을 한곳에서 관리합니다.",
+  title: "CHQ — 문화부 업무일정",
+  description: "문화부 각 과의 일정·장비·진행 상황을 한곳에서 관리합니다.",
   // PWA — 홈 화면에 추가하면 앱처럼(주소창 없이) 실행
   manifest: "/manifest.webmanifest",
   icons: {
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     ],
     apple: "/apple-touch-icon.png",
   },
-  appleWebApp: { capable: true, title: "사진과", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "CHQ", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

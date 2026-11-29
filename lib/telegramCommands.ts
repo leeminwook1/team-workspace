@@ -21,7 +21,8 @@ import { esc, answerCallback, editTelegramMessage, type TgButton } from "./teleg
 import { findSimilarTasks } from "./similarTasks";
 import { buildWeeklyReport } from "./weeklyReport";
 import { defaultReportDue } from "./pipeline";
-import { getDeptId, DEPT_NAME } from "@/lib/dept";
+import { resolveDeptId, deptByName, getDeptById, deptHas, getDepts } from "@/lib/dept";
+import { ownOrSharedFilter } from "@/lib/scope";
 
 // 명령 응답 — 문자열(플레인) 또는 서식·버튼 포함 객체. warn = 등록 안 됨(중복 경고 등)
 export type TgReply = string | { text: string; html?: boolean; buttons?: TgButton[][]; warn?: boolean };
@@ -36,10 +37,10 @@ const HELP = `📖 사용법
 /일정 제목 날짜 [시간] [옵션] [담당:이름] [장비:이름]
   · 날짜: 7/20, 오늘, 내일, 모레, 금요일, 다음주 화요일, 7/20-7/22(기간)
   · 시간: 14-16, 14:00-16:00, 14시-16시 (없으면 종일)
-  · 옵션: #카테고리 !긴급 !높음 장소:내용
+  · 옵션: #카테고리 !긴급 !높음 장소:내용 @과명(부장단만 — 어느 과 일정인지)
   · 담당: 장비: 는 맨 뒤에 — 쉼표로 여러 명·여러 개
   · 줄을 바꿔 여러 개 적으면 한 번에 등록 (최대 30건)
-  · 비슷한 일정이 이미 있으면 알려줘요 — 같은 일정이면 버튼으로 팀만 추가,
+  · 우리 과에 비슷한 일정이 이미 있으면 알려줘요 —
     다른 일정이면 제목 앞에 ! 를 붙여 등록 (예: /일정 !국화축제 …)
   예) /일정 노방활동 금요일 14-16 #촬영 담당:이민욱 장비:캐논 R6(7-1)
 
@@ -59,7 +60,7 @@ const HELP = `📖 사용법
 /빈장비 [날짜] [시간] — 그 시간에 빌릴 수 있는 장비·세트 (세트는 버튼으로 바로 예약)
   예) /빈장비 내일 14-16
 /내예약 — 내 장비 예약 (반납·취소 버튼)
-/연동 123456 — 계정 연결 (코드는 사진과 워크스페이스 설정에서 발급)
+/연동 123456 — 계정 연결 (코드는 CHQ 설정에서 발급)
 /챗아이디 — 이 대화방 챗 ID (팀 그룹방 브리핑 등록용)
 
 ✍️ / 없이 그냥 써도 돼요 (1:1 대화방): "내일 오후 3시~5시 촬영 연습" → 개인·과 일정·촬영 중 골라 등록
@@ -154,10 +155,10 @@ export function whenLabel(startDate: Date, endDate: Date, allDay: boolean) {
   return { when: a === b ? a : `${a}~${b}`, timeStr: allDay ? "종일" : `${fmtT(startDate)}-${fmtT(endDate)}` };
 }
 
-// 장비 이름 매칭 (부분 일치, 대소문자 무시) — /일정 장비: 와 /예약 이 공유
-async function matchResources(names: string[]): Promise<{ picked: { id: string; name: string }[] } | { error: string }> {
-  const all: any[] = await Resource.find({ isActive: true }).select("name").lean();
-  const sets: any[] = await ResourceSet.find().select("name resourceIds").lean();
+// 장비 이름 매칭 (부분 일치, 대소문자 무시) — /일정 장비: 와 /예약 이 공유. 그 과 장비 + 공용만
+async function matchResources(names: string[], teamId: string): Promise<{ picked: { id: string; name: string }[] } | { error: string }> {
+  const all: any[] = await Resource.find({ isActive: true, ownerTeamId: { $in: [teamId, null] } }).select("name").lean();
+  const sets: any[] = await ResourceSet.find({ teamId: { $in: [teamId, null] } }).select("name resourceIds").lean();
   const picked: { id: string; name: string }[] = [];
   for (const raw of names) {
     // 장비 세트 이름이면 구성 장비로 펼친다 ("세트 1번" 또는 "세트:세트 1번")
@@ -234,7 +235,7 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
     return linkAccount(chatId, rest[0] ?? "");
   }
   if (cmd === "/start") {
-    return "👋 사진과 알림봇입니다.\n\n사진과 워크스페이스 설정(내 계정) → 텔레그램 알림에서 [연동 코드 발급] 후\n/연동 123456 형식으로 보내면 계정이 연결돼요.\n\n명령어 안내는 /도움말";
+    return "👋 CHQ 알림봇입니다.\n\nCHQ 설정(내 계정) → 텔레그램 알림에서 [연동 코드 발급] 후\n/연동 123456 형식으로 보내면 계정이 연결돼요.\n\n명령어 안내는 /도움말";
   }
   if (cmd === "/도움말" || cmd === "/help") return HELP;
   if (cmd === "/챗아이디" || cmd === "/chatid") {
@@ -246,7 +247,7 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
   const personalId = fromId ?? chatId;
   const userDoc: any = await User.findOne({ telegramChatId: personalId, status: "active" }).sort({ updatedAt: -1 }).lean();
   if (!userDoc) {
-    return "❌ 아직 계정이 연결되지 않았어요.\n사진과 워크스페이스 설정 → 텔레그램 알림에서 [연동 코드 발급] 후 봇과의 1:1 대화방에서 /연동 123456 을 보내주세요.";
+    return "❌ 아직 계정이 연결되지 않았어요.\nCHQ 설정 → 텔레그램 알림에서 [연동 코드 발급] 후 봇과의 1:1 대화방에서 /연동 123456 을 보내주세요.";
   }
   const user = toSessionUser(userDoc);
 
@@ -258,7 +259,13 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
       case "/오늘": case "/today": return await listDay(user, 0);
       case "/내일": case "/tomorrow": return await listDay(user, 1);
       case "/이번주": case "/week": return await listWeek(user);
-      case "/주간보고": case "/weekly": return { text: await buildWeeklyReport(), html: true };
+      case "/주간보고": case "/weekly": {
+        // 우리 과 (부장단·관리자는 @과명, 없으면 촬영 진행을 쓰는 첫 과)
+        const want = (await deptByName(args))?.id ?? user.teamId ?? (await getDepts()).find((d) => d.features.pipeline)?.id;
+        if (!want || !(await deptHas(want, "pipeline"))) return "주간 촬영 보고는 촬영 진행을 쓰는 과만 볼 수 있어요.";
+        if (user.teamId && want !== user.teamId && !["admin", "manager", "deputy", "secretary"].includes(user.role)) return "다른 과 보고는 볼 수 없어요.";
+        return { text: await buildWeeklyReport(want), html: true };
+      }
       case "/내일정": case "/mytasks": return await listMyTasks(user);
       case "/완료": case "/complete": return await completeMyTask(user, args);
       case "/검색": case "/find": return await searchTasks(user, args);
@@ -277,7 +284,7 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
 
 // ── /연동 ──
 async function linkAccount(chatId: string, code: string): Promise<string> {
-  if (!/^\d{6}$/.test(code)) return "사용법: /연동 123456\n코드는 사진과 워크스페이스 설정 → 텔레그램 알림에서 발급해요.";
+  if (!/^\d{6}$/.test(code)) return "사용법: /연동 123456\n코드는 CHQ 설정 → 텔레그램 알림에서 발급해요.";
   // 무차별 대입 방어 — 같은 챗에서 10분 내 5회 초과 시 차단
   const rl = await rateLimit(`tglink:${chatId}`, 5, 10 * 60 * 1000);
   if (!rl.ok) return `❌ 시도 횟수를 초과했어요. ${Math.ceil(rl.retryAfterSec / 60)}분 후 다시 시도해주세요.`;
@@ -400,12 +407,12 @@ async function createTask(user: SessionUser, args: string): Promise<TgReply> {
   if (!title) return "❌ 제목이 없어요.\n예) /일정 주간회의 내일 14:00-15:00";
   if (!date) return "❌ 날짜를 못 찾았어요. 7/20, 2026-07-20, 오늘, 내일 형식으로 써주세요.";
   if (time && time.eh * 60 + time.em <= time.sh * 60 + time.sm) return "❌ 종료 시각이 시작보다 빨라요.";
-  void teamName; // 사진과 전용 — 소속은 항상 과 (@팀 옵션은 무시)
+  // @과명 — 부장단·관리자가 어느 과 일정인지 지정 (과원은 무시하고 자기 과)
 
   // 카테고리
   let categoryId: string | null = null;
   if (catName) {
-    const cat: any = await Category.findOne({ name: catName, isActive: true }).lean();
+    const cat: any = await Category.findOne({ name: catName, isActive: true, ...ownOrSharedFilter(user, "teamId") }).lean();
     if (!cat) return `❌ "#${catName}" 카테고리를 찾을 수 없어요.`;
     categoryId = String(cat._id);
   }
@@ -417,7 +424,7 @@ async function createTask(user: SessionUser, args: string): Promise<TgReply> {
   const endDate = allDay ? new Date(ymd(date.end)) : kstDate(date.end, time!.eh, time!.em);
 
   return createTaskCore(user, {
-    title, startDate, endDate, allDay, priority, location, categoryId, catLabel: catName,
+    title, startDate, endDate, allDay, priority, location, categoryId, catLabel: catName, teamName,
     assigneeNames, equipNames, force,
   });
 }
@@ -426,7 +433,7 @@ async function createTask(user: SessionUser, args: string): Promise<TgReply> {
 export async function createTaskCore(user: SessionUser, f: {
   title: string; startDate: Date; endDate: Date; allDay: boolean;
   priority?: string; location?: string; categoryId?: string | null; catLabel?: string;
-  assigneeNames?: string[]; equipNames?: string[]; force?: boolean; pipelineOn?: boolean;
+  assigneeNames?: string[]; equipNames?: string[]; force?: boolean; pipelineOn?: boolean; teamName?: string;
 }): Promise<TgReply> {
   const { title, startDate, endDate, allDay, force } = f;
   const priority = f.priority ?? "normal";
@@ -436,9 +443,13 @@ export async function createTaskCore(user: SessionUser, f: {
   const equipNames = f.equipNames ?? [];
   const assigneeNames = f.assigneeNames ?? [];
 
-  const teamId = await getDeptId();
-  const teamLabel = DEPT_NAME;
-  if (!teamId) return "❌ 과 설정이 아직 없어요. 관리자에게 문의해주세요.";
+  const teamId = await resolveDeptId(user, (await deptByName(f.teamName))?.id ?? null);
+  if (!teamId) {
+    const names = (await getDepts()).map((d) => `@${d.name}`).join(" ");
+    return `❌ 어느 과 일정인지 적어주세요.\n예) /일정 ${esc(title)} 내일 ${names.split(" ")[0] ?? "@과명"}\n과: ${esc(names)}`;
+  }
+  const teamLabel = (await getDeptById(teamId))?.name ?? "우리 과";
+  if (f.pipelineOn && !(await deptHas(teamId, "pipeline"))) f.pipelineOn = false; // 촬영 진행을 쓰지 않는 과
   if (!canCreateTaskInAll(user, [teamId])) return "❌ 일정을 등록할 권한이 없어요.";
 
   // 담당자 — 이름으로 매칭 (여러 명 쉼표 구분)
@@ -454,7 +465,7 @@ export async function createTaskCore(user: SessionUser, f: {
   if (!force) {
     const dupFrom = allDay ? new Date(startDate.getTime() - 1) : startDate;
     const dupTo = allDay ? new Date(endDate.getTime() + 86_400_000) : endDate;
-    const dups = await findSimilarTasks(title, dupFrom, dupTo, 2);
+    const dups = await findSimilarTasks(title, dupFrom, dupTo, 2, [teamId]);
     if (dups.length > 0) {
       const fmtRange = (s: { startDate: Date; endDate: Date }) => {
         const md = (d: Date) => { const k = new Date(new Date(d).getTime() + KST); return `${k.getUTCMonth() + 1}/${k.getUTCDate()}`; };
@@ -480,7 +491,7 @@ export async function createTaskCore(user: SessionUser, f: {
   let equipment: { id: string; name: string }[] = [];
   const window = taskWindow({ startDate, endDate, allDay });
   if (equipNames.length > 0) {
-    const m = await matchResources(equipNames);
+    const m = await matchResources(equipNames, teamId);
     if ("error" in m) return m.error;
     equipment = m.picked;
     const unavailable = await findUnavailableResources(equipment.map((p) => p.id));
@@ -584,7 +595,7 @@ async function createReservation(user: SessionUser, args: string): Promise<TgRep
   const now = new Date();
   let tokens = args.split(/\s+/);
 
-  // 사진과 전용 — @팀 옵션은 무시
+  // 예약은 자기 과로 (부장단·관리자는 웹에서)
   tokens = tokens.filter((t) => !t.startsWith("@"));
 
   // 첫 날짜 토큰을 경계로: 앞 = 장비명들, 뒤 = 시간
@@ -600,11 +611,11 @@ async function createReservation(user: SessionUser, args: string): Promise<TgRep
   const names = tokens.slice(0, dateIdx).join(" ").split(",").map((s) => s.trim()).filter(Boolean);
   if (names.length === 0) return "❌ 장비 이름이 없어요.";
 
-  const teamId = await getDeptId();
-  if (!teamId) return "❌ 과 설정이 아직 없어요. 관리자에게 문의해주세요.";
+  const teamId = await resolveDeptId(user, null);
+  if (!teamId) return "❌ 부장단·관리자 계정은 과를 골라야 해서 웹에서 예약해주세요.";
   if (!canReserve(user, teamId)) return "❌ 예약 권한이 없어요.";
 
-  const m = await matchResources(names);
+  const m = await matchResources(names, teamId);
   if ("error" in m) return m.error;
   const picked = m.picked;
 
@@ -981,7 +992,7 @@ export async function handleTelegramCallback(p: {
   }
 }
 
-// ── /예약현황 ──
+// ── /예약현황 — 모든 과의 장비 예약 (과 이름과 함께 보여줌) ──
 async function listReservations(dateArg: string): Promise<TgReply> {
   const d = parseOneDate(dateArg, new Date());
   if (!d) return "사용법: /예약현황 7/20 (생략하면 오늘)";

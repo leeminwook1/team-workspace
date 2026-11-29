@@ -5,11 +5,13 @@ import { authOptions } from "@/lib/auth";
 import { BOARD_ROLES, type SessionUser } from "@/lib/permissions";
 import { computeStats, RANGE_LABEL, type StatsRange } from "@/lib/stats";
 import { MonthlyBars, HBars } from "@/components/stats/Charts";
+import { pickDept } from "@/lib/dept";
+import { DeptTabs } from "@/components/DeptTabs";
 
 export const dynamic = "force-dynamic";
 
 // 통계 — 과장·부과장·부장단·관리자
-export default async function StatsPage({ searchParams }: { searchParams: { range?: string } }) {
+export default async function StatsPage({ searchParams }: { searchParams: { range?: string; team?: string } }) {
   const session = await getServerSession(authOptions);
   if (!session) redirect("/login");
   const user = session.user as SessionUser;
@@ -17,7 +19,10 @@ export default async function StatsPage({ searchParams }: { searchParams: { rang
   if (!allowed) redirect("/home");
 
   const range: StatsRange = (["3m", "6m", "12m"] as const).includes(searchParams.range as any) ? (searchParams.range as StatsRange) : "6m";
-  const s = await computeStats(range);
+  const { depts, current } = await pickDept(user, searchParams.team, "stats");
+  if (!current) redirect("/home"); // 촬영 통계를 쓰지 않는 과
+  const s = await computeStats(range, current.id);
+  const q = (r: string, t: string | null) => `/stats?range=${r}${t ? `&team=${t}` : ""}`;
   const t = s.totals;
 
   const tile = (label: string, value: string, sub?: string, tone?: "warn") => (
@@ -33,14 +38,15 @@ export default async function StatsPage({ searchParams }: { searchParams: { rang
       <div className="page-head">
         <div>
           <h1 className="page-title">통계</h1>
-          <p className="page-sub">사진과의 촬영량·담당·장비 사용을 한눈에 봐요. 촬영 카테고리이거나 촬영 진행 관리가 켜진 일정이 기준이에요.</p>
+          <p className="page-sub">{current.name}의 촬영량·담당·장비 사용을 한눈에 봐요. 촬영 카테고리이거나 촬영 진행 관리가 켜진 일정이 기준이에요.</p>
         </div>
         <div className="seg" role="tablist" aria-label="기간">
           {(Object.keys(RANGE_LABEL) as StatsRange[]).map((r) => (
-            <Link key={r} href={`/stats?range=${r}`} className={`seg-link${r === range ? " on" : ""}`}>{RANGE_LABEL[r]}</Link>
+            <Link key={r} href={q(r, depts.length > 1 ? current.id : null)} className={`seg-link${r === range ? " on" : ""}`}>{RANGE_LABEL[r]}</Link>
           ))}
         </div>
       </div>
+      <DeptTabs depts={depts} current={current.id} href={(t) => q(range, t)} />
 
       <div className="st-tiles">
         {tile("촬영", `${t.shoots}건`, s.rangeLabel)}

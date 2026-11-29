@@ -19,7 +19,7 @@ type Assignment = {
   dueDate: string | null; closed: boolean; createdAt: string;
 };
 type Sub = {
-  id: string; user: Person | null; photos: Photo[]; note: string;
+  id: string; user: Person | null; photos: Photo[]; myRefs?: Photo[]; note: string; // myRefs: 제출자가 참고한 레퍼런스
   feedback: string; feedbackBy: string | null; feedbackAt: string | null; updatedAt: string;
 };
 type Data = { assignment: Assignment; submissions: Sub[]; pending: Person[]; canManage: boolean; canSubmit: boolean };
@@ -177,6 +177,10 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
             <SubmissionCard
               key={s.id} s={s} assignmentId={a.id} canManage={canManage}
               onOpen={(i) => setLightbox({ photos: s.photos.map((p) => ({ ...p, who: s.user?.name })), index: i })}
+              onOpenRef={(p) => {
+                const refs = s.myRefs ?? [];
+                setLightbox({ photos: refs.map((r) => ({ ...r, who: `${s.user?.name ?? "?"} · 참고한 레퍼런스` })), index: Math.max(0, refs.findIndex((r) => r.pathname === p.pathname)) });
+              }}
               onChanged={load}
             />
           ))}
@@ -228,20 +232,27 @@ function MySubmission({ assignmentId, mine, closed, onSaved }: {
   const [editing, setEditing] = useState(!mine);
   const [photos, setPhotos] = useState<Photo[]>(mine?.photos ?? []);
   const [note, setNote] = useState(mine?.note ?? "");
+  // 다른 레퍼런스를 보고 찍었을 때 — 체크하면 참고한 사진을 올린다
+  const [useOwnRef, setUseOwnRef] = useState((mine?.myRefs ?? []).length > 0);
+  const [myRefs, setMyRefs] = useState<Photo[]>(mine?.myRefs ?? []);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
   // 다른 기기에서 저장했거나 피드백이 갱신되면 보기 모드 내용 동기화
   useEffect(() => {
-    if (!editing) { setPhotos(mine?.photos ?? []); setNote(mine?.note ?? ""); }
+    if (!editing) {
+      setPhotos(mine?.photos ?? []); setNote(mine?.note ?? "");
+      setMyRefs(mine?.myRefs ?? []); setUseOwnRef((mine?.myRefs ?? []).length > 0);
+    }
   }, [mine, editing]);
 
   async function save() {
     setErr("");
     if (photos.length === 0) { setErr("사진을 1장 이상 올려주세요."); return; }
+    if (useOwnRef && myRefs.length === 0) { setErr("참고한 레퍼런스 사진을 올리거나 체크를 풀어주세요."); return; }
     setBusy(true);
     const res = await fetch(`/api/assignments/${assignmentId}/submission`, {
-      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ photos, note }),
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ photos, note, myRefs: useOwnRef ? myRefs : [] }),
     });
     const d = await res.json().catch(() => ({} as any));
     setBusy(false);
@@ -254,7 +265,7 @@ function MySubmission({ assignmentId, mine, closed, onSaved }: {
     const ok = await confirm({ title: "제출 취소", message: "제출한 사진과 설명이 모두 삭제돼요.", confirmText: "제출 취소", danger: true });
     if (!ok) return;
     const res = await fetch(`/api/assignments/${assignmentId}/submission`, { method: "DELETE" });
-    if (res.ok) { setPhotos([]); setNote(""); setEditing(true); onSaved(); }
+    if (res.ok) { setPhotos([]); setNote(""); setMyRefs([]); setUseOwnRef(false); setEditing(true); onSaved(); }
   }
 
   if (closed && !mine) {
@@ -265,6 +276,12 @@ function MySubmission({ assignmentId, mine, closed, onSaved }: {
     <section className={`card asg-mine${mine && !editing ? " done" : ""}`}>
       <div className="asg-mine-head">
         <h2>{mine ? (editing ? "내 제출 수정" : "✅ 제출 완료") : "내 과제 제출"}</h2>
+        {editing && (
+          <label className="asg-ownref-check" title="과제 레퍼런스가 아닌 다른 사진을 보고 찍었다면 체크하고 그 사진을 올려주세요">
+            <input type="checkbox" checked={useOwnRef} onChange={(e) => setUseOwnRef(e.target.checked)} />
+            다른 레퍼런스 참고
+          </label>
+        )}
         {mine && !editing && !closed && (
           <div style={{ display: "flex", gap: 6 }}>
             <button className="btn btn-line btn-sm" onClick={() => setEditing(true)}>수정</button>
@@ -275,6 +292,13 @@ function MySubmission({ assignmentId, mine, closed, onSaved }: {
 
       {editing ? (
         <>
+          {useOwnRef && (
+            <div className="asg-ownref">
+              <div className="asg-ownref-label">📌 참고한 레퍼런스 <em>과제 레퍼런스 대신 보고 찍은 사진</em></div>
+              <PhotoUploader value={myRefs} onChange={setMyRefs} captionPlaceholder="어디서 본 사진인지 (선택)" />
+            </div>
+          )}
+          {useOwnRef && <div className="asg-ownref-label" style={{ marginTop: 14 }}>📸 내가 찍은 사진</div>}
           <PhotoUploader value={photos} onChange={setPhotos} captionPlaceholder="이 컷의 의도·설정 (선택)" />
           <div className="field" style={{ marginTop: 12 }}>
             <label>촬영 노트</label>
@@ -291,7 +315,7 @@ function MySubmission({ assignmentId, mine, closed, onSaved }: {
         </>
       ) : mine && (
         <>
-          <p className="asg-mine-sum">사진 {mine.photos.length}장 · {relTime(mine.updatedAt)} 저장</p>
+          <p className="asg-mine-sum">사진 {mine.photos.length}장{(mine.myRefs ?? []).length > 0 && ` · 참고 레퍼런스 ${mine.myRefs!.length}장`} · {relTime(mine.updatedAt)} 저장</p>
           {mine.feedback && (
             <div className="asg-feedback"><b>💬 {mine.feedbackBy ?? "과장"}</b> {mine.feedback}</div>
           )}
@@ -302,8 +326,8 @@ function MySubmission({ assignmentId, mine, closed, onSaved }: {
 }
 
 /* ── 제출물 카드 (사람별 보기) ── */
-function SubmissionCard({ s, assignmentId, canManage, onOpen, onChanged }: {
-  s: Sub; assignmentId: string; canManage: boolean; onOpen: (i: number) => void; onChanged: () => void;
+function SubmissionCard({ s, assignmentId, canManage, onOpen, onOpenRef, onChanged }: {
+  s: Sub; assignmentId: string; canManage: boolean; onOpen: (i: number) => void; onOpenRef: (p: Photo) => void; onChanged: () => void;
 }) {
   return (
     <div className="card asg-sub">
@@ -313,6 +337,17 @@ function SubmissionCard({ s, assignmentId, canManage, onOpen, onChanged }: {
         <span className="asg-sub-meta">사진 {s.photos.length}장 · {relTime(s.updatedAt)}</span>
       </div>
       {s.note && <p className="asg-sub-note">{s.note}</p>}
+      {(s.myRefs ?? []).length > 0 && (
+        <div className="asg-sub-refs">
+          <span className="asg-sub-refs-label">📌 참고한 레퍼런스</span>
+          {s.myRefs!.map((p) => (
+            <button key={p.pathname} className="asg-sub-ref" onClick={() => onOpenRef(p)} title={p.caption || "참고한 레퍼런스"}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photoUrl(p.pathname)} alt={p.caption || "참고한 레퍼런스"} loading="lazy" />
+            </button>
+          ))}
+        </div>
+      )}
       <div className="asg-sub-grid">
         {s.photos.map((p, i) => (
           <div className="asg-sub-photo-wrap" key={p.pathname}>
@@ -454,6 +489,9 @@ function ReviewMode({ assignment: a, submissions, canManage, onClose, onChanged 
 
   if (!cur) return null;
   const sectionTotal = cur.kind === "ref" ? a.references.length : sub?.photos.length ?? 0;
+  // 비교할 레퍼런스 — 제출자가 따로 참고한 사진이 있으면 그것, 없으면 과제 레퍼런스
+  const ownRefs = sub?.myRefs ?? [];
+  const compareRefs = ownRefs.length > 0 ? ownRefs : a.references;
 
   return createPortal(
     <div className="rv">
@@ -464,8 +502,10 @@ function ReviewMode({ assignment: a, submissions, canManage, onClose, onChanged 
           <span className="rv-count">{cur.photoIdx + 1} / {sectionTotal}</span>
         </span>
         <div className="rv-top-actions">
-          {a.references.length > 0 && cur.kind === "sub" && (
-            <button className={`rv-btn${showRef ? " on" : ""}`} onClick={() => setShowRef((v) => !v)}>레퍼런스 비교 (R)</button>
+          {compareRefs.length > 0 && cur.kind === "sub" && (
+            <button className={`rv-btn${showRef ? " on" : ""}`} onClick={() => setShowRef((v) => !v)}>
+              {ownRefs.length > 0 ? "참고한 레퍼런스 비교 (R)" : "레퍼런스 비교 (R)"}
+            </button>
           )}
           <button className="rv-btn" onClick={onClose}>닫기 (Esc)</button>
         </div>
@@ -475,7 +515,7 @@ function ReviewMode({ assignment: a, submissions, canManage, onClose, onChanged 
         <div className="rv-stage">
           {showRef && cur.kind === "sub" && (
             <div className="rv-refs">
-              {a.references.map((p) => (
+              {compareRefs.map((p) => (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img key={p.pathname} src={photoUrl(p.pathname)} alt="레퍼런스" />
               ))}
@@ -495,6 +535,7 @@ function ReviewMode({ assignment: a, submissions, canManage, onClose, onChanged 
             </>
           ) : sub && (
             <>
+              {ownRefs.length > 0 && <p className="rv-text">📌 과제 레퍼런스 대신 <b>다른 사진 {ownRefs.length}장</b>을 참고했어요 (R로 비교)</p>}
               {sub.note && (<><div className="rv-label">촬영 노트</div><p className="rv-text">{sub.note}</p></>)}
               <div className="rv-label">피드백</div>
               <FeedbackBox s={sub} assignmentId={a.id} canManage={canManage} onChanged={onChanged} dark />

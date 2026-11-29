@@ -1,11 +1,10 @@
 import bcrypt from "bcryptjs";
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
-import { Team } from "@/models/Team";
 import { registerSchema } from "@/lib/validations";
 import { json } from "@/lib/api";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
-import { getDeptId } from "@/lib/dept";
+import { getDeptById, getDepts } from "@/lib/dept";
 
 // 설계 5.3 — 자유가입 + 관리자 승인제: 가입 즉시 status "pending"
 // 신청자가 희망 팀·역할을 함께 제출하면 승인 화면에 미리 선택되어 표시된다.
@@ -27,9 +26,10 @@ export async function POST(req: Request) {
   const exists = await User.findOne({ email: email.toLowerCase() }).lean();
   if (exists) return json({ error: "이미 가입 신청된 이메일입니다." }, 409);
 
-  // 사진과 전용 — 신청자는 항상 과 소속 (희망 직급은 승인 화면에 미리 선택됨)
-  void teamId;
-  const validTeamId = await getDeptId();
+  // 희망 과 — 활성 과만. 과가 하나뿐이면 그 과로 (희망 과·직급은 승인 화면에 미리 선택됨)
+  const depts = await getDepts();
+  const validTeamId = (await getDeptById(teamId))?.id ?? (depts.length === 1 ? depts[0].id : null);
+  if (!validTeamId) return json({ error: "소속 과를 골라주세요." }, 400);
 
   const passwordHash = await bcrypt.hash(password, 10);
   await User.create({ name, email, passwordHash, status: "pending", role, teamId: validTeamId });

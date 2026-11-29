@@ -2,7 +2,10 @@ import { connectDB } from "@/lib/mongodb";
 import { Notice } from "@/models/Notice";
 import { User } from "@/models/User";
 import { requireActiveUser, json, limitWrites } from "@/lib/api";
-import { canCreateNotice } from "@/lib/permissions";
+import { canCreateNotice, canPostNoticeTo, canViewAllTeams } from "@/lib/permissions";
+import { ownOrSharedFilter } from "@/lib/scope";
+import { getDeptById } from "@/lib/dept";
+import "@/models/Team";
 import { noticeCreateSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
 import { touchChanged } from "@/lib/changes";
@@ -14,6 +17,7 @@ function serialize(n: any, lastReadAt: Date | null) {
     title: n.title,
     body: n.body ?? "",
     pinned: !!n.pinned,
+    team: n.teamId?.name ? { id: String(n.teamId._id), name: n.teamId.name, color: n.teamId.color } : null, // null = 전체 공지
     createdBy: n.createdBy?.name
       ? { id: String(n.createdBy._id ?? n.createdBy), name: n.createdBy.name }
       : (n.createdBy ? { id: String(n.createdBy), name: "" } : null),
@@ -24,21 +28,21 @@ function serialize(n: any, lastReadAt: Date | null) {
   };
 }
 
-// GET /api/notices — 전체 공지 (고정 우선, 최신순). 부작용 없는 순수 조회.
+// GET /api/notices — 우리 과 공지 + 전체 공지 (부장단·관리자는 전부). 고정 우선, 최신순. 부작용 없는 순수 조회.
 export async function GET() {
   const { user, error } = await requireActiveUser();
   if (error) return error;
 
   await connectDB();
   const [list, me] = await Promise.all([
-    Notice.find({}).populate("createdBy", "name").sort({ pinned: -1, createdAt: -1 }).limit(100).lean(),
+    Notice.find(ownOrSharedFilter(user, "teamId")).populate("createdBy", "name").populate("teamId", "name color").sort({ pinned: -1, createdAt: -1 }).limit(100).lean(),
     User.findById(user.id).select("lastNoticeReadAt").lean() as any,
   ]);
   const lastReadAt = me?.lastNoticeReadAt ?? null;
   return json({ notices: list.map((n) => serialize(n, lastReadAt)) });
 }
 
-// POST /api/notices — 공지 올리기 (전사 역할)
+// POST /api/notices — 공지 올리기 (과장: 자기 과 / 부장단·관리자: 고른 과 또는 전체)
 export async function POST(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
@@ -53,18 +57,21 @@ export async function POST(req: Request) {
 
   await connectDB();
   const d = parsed.data;
+  // 과장은 항상 자기 과로. 부장단·관리자는 고른 과(없으면 전체)
+  const teamId = canViewAllTeams(user) ? (d.teamId && (await getDeptById(d.teamId)) ? d.teamId : null) : user.teamId;
+  if (!canPostNoticeTo(user, teamId)) return json({ error: "이 대상으로 공지를 올릴 권한이 없습니다." }, 403);
   const created = await Notice.create({
-    title: d.title, body: d.body, pinned: d.pinned,
+    title: d.title, body: d.body, pinned: d.pinned, teamId,
     createdBy: user.id,
   });
   await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetTitle: `공지: ${created.title}` });
   await touchChanged("notice");
 
-  // 전체 활성 사용자에게 알림 (작성자 제외)
-  const users: any[] = await User.find({ status: "active" }).select("_id").lean();
+  // 대상 과 구성원(전체 공지면 전원)에게 알림 (작성자 제외)
+  const users: any[] = await User.find({ status: "active", ...(teamId ? { teamId } : {}) }).select("_id").lean();
   await notify(users.map((u) => String(u._id)).filter((id) => id !== user.id), {
     type: "notice",
-    title: "📢 새 공지가 올라왔어요",
+    title: teamId ? "📢 새 공지가 올라왔어요" : "📢 전체 공지가 올라왔어요",
     body: created.title,
     link: "/notices",
   });

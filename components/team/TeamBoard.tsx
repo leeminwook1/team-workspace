@@ -181,11 +181,11 @@ export default function TeamBoard({
         <div>
           <h1 className="page-title">
             <span className="dot" style={{ background: teamColor, width: 12, height: 12, marginRight: 8 }} />
-            과원 현황
+            {teams.length > 1 ? `${teamName} 과원 현황` : "과원 현황"}
           </h1>
           <p className="page-sub">과원들의 개인 일정과 부재를 한눈에 겹쳐서 확인하세요.</p>
         </div>
-        {teams.length > 0 && (
+        {teams.length > 1 && (
           <select className="pc-viewer" value={teamId} onChange={(e) => router.push(`/team?team=${e.target.value}`)} aria-label="팀 선택">
             {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>

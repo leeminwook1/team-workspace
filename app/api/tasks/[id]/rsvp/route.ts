@@ -55,7 +55,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!task) return json({ error: "일정을 찾을 수 없습니다." }, 404);
   if (!task.rsvp?.on) return json({ error: "참석 확인을 받지 않는 일정이에요." }, 409);
   const isTarget = (task.rsvp.targets ?? []).some((x: any) => String(x) === user.id);
-  if (!isTarget && !isTeamRole(user.role)) return json({ error: "참석 확인 대상이 아니에요." }, 403);
+  const sameDept = isTeamRole(user.role) && (task.teamIds ?? []).some((t: any) => String(t) === String(user.teamId));
+  if (!isTarget && !sameDept) return json({ error: "참석 확인 대상이 아니에요." }, 403);
 
   applyResponse(task, user.id, status, reason);
   await task.save();
@@ -84,7 +85,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (body.on === true && !task.rsvp?.on) {
     // 켜면 과원 전체를 대상으로 잡고 요청을 보낸다 (본인은 화면에서 바로 응답).
     // 다시 켜는 경우 기존 대상·응답은 유지하고, 새 과원을 더해 아직 답하지 않은 사람에게만 보낸다.
-    const current = await rsvpTargetIds();
+    const current = await rsvpTargetIds((task.teamIds ?? []).map(String));
     const prev: string[] = (task.rsvp.targets ?? []).map(String);
     const targets = Array.from(new Set([...prev, ...current]));
     const answered = new Set((task.rsvp.responses ?? []).map((r: any) => String(r.userId)));

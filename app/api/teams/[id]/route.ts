@@ -5,6 +5,7 @@ import { Task } from "@/models/Task";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { canManageTeams } from "@/lib/permissions";
 import { teamSchema } from "@/lib/validations";
+import { invalidateDepts } from "@/lib/dept";
 
 // PATCH /api/teams/:id — 팀 수정 (이름·색상·설명·활성화, Admin만)
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -29,6 +30,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   Object.assign(team, parsed.data);
   if (typeof body?.isActive === "boolean") team.isActive = body.isActive;
   await team.save();
+  invalidateDepts();
 
   return json({ id: String(team._id) });
 }
@@ -54,5 +56,6 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   }
 
   await Team.deleteOne({ _id: params.id });
+  invalidateDepts();
   return json({ deleted: true });
 }

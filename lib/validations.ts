@@ -21,7 +21,7 @@ export const registerSchema = z.object({
   name: z.string().min(2, "이름은 2자 이상").max(30),
   email: z.string().email("올바른 이메일을 입력하세요"),
   password: z.string().min(8, "비밀번호는 8자 이상").max(100),
-  // 신청자가 희망 직급을 선택 (과장·부과장·과원만 — 부장단은 관리자가 승인 시 부여). 소속은 항상 사진과.
+  // 신청자가 희망 과·직급을 선택 (과장·부과장·과원만 — 부장단은 관리자가 승인 시 부여).
   teamId: z.string().min(1).nullable().optional().default(null),
   role: z.enum(["member", "vice_leader", "leader"]).optional().default("member"),
 });
@@ -29,7 +29,7 @@ export const registerSchema = z.object({
 export const taskCreateSchema = z.object({
   title: z.string().min(1, "제목을 입력하세요").max(120),
   description: z.string().max(2000).optional().default(""),
-  teamIds: z.array(objectId).optional().default([]), // 사진과 전용 — 서버가 과 id로 채움
+  teamIds: z.array(objectId).optional().default([]), // 부장단·관리자가 고른 과 (과원은 서버가 자기 과로)
   categoryId: objectId.nullable().optional(),
   assignees: z.array(objectId).optional().default([]),
   startDate: z.string().min(1), // ISO date 또는 datetime
@@ -87,7 +87,7 @@ const hhmm = z.string().regex(/^(\d{2}:\d{2})?$/, "집합 시간 형식이 잘�
 export const eventCreateSchema = z.object({
   title: z.string().min(1, "행사명을 입력하세요").max(200),
   description: z.string().max(2000).optional().default(""), // 자유 메모
-  teamIds: z.array(objectId).optional().default([]), // 사진과 전용 — 서버가 과 id로 채움
+  teamIds: z.array(objectId).optional().default([]), // 부장단·관리자가 고른 과 (과원은 서버가 자기 과로)
   managerId: objectId.nullable().optional(), // (사용 안 함)
   eventDate: z.string().nullable().optional(),
   location: z.string().max(120).optional().default(""),
@@ -131,7 +131,7 @@ const directiveTargetSchema = z.object({
 export const directiveCreateSchema = z.object({
   title: z.string().min(1, "TODO 제목을 입력하세요").max(200),
   body: z.string().max(2000).optional().default(""),
-  teamId: z.string().optional(), // 사진과 전용 — 서버가 과 id로 채움
+  teamId: z.string().optional(), // 관리자가 고른 과 (과장은 서버가 자기 과로)
   dueDate: z.string().nullable().optional(), // ISO date 또는 null
   priority: z.enum(["low", "normal", "high", "urgent"]).optional().default("normal"),
   assignments: z.array(directiveTargetSchema).min(1, "받을 과원을 1명 이상 골라주세요").max(100),
@@ -158,6 +158,7 @@ export const noticeCreateSchema = z.object({
   title: z.string().min(1, "공지 제목을 입력하세요").max(200),
   body: z.string().max(5000).optional().default(""),
   pinned: z.boolean().optional().default(false),
+  teamId: objectId.nullable().optional().default(null), // 대상 과 (null = 전체 공지 — 부장단·관리자만)
 });
 export const noticeUpdateSchema = z.object({
   title: z.string().min(1).max(200).optional(),
@@ -229,11 +230,16 @@ export const teamSchema = z.object({
   description: z.string().max(200).optional().default(""),
   // 팀 텔레그램 그룹방 챗 ID (음수 허용, 빈 문자열 = 브리핑 끔)
   telegramChatId: z.string().max(32).regex(/^-?\d*$/, "챗 ID는 숫자만 입력하세요").optional(),
+  // 과별 기능 켜기/끄기
+  features: z.object({
+    pipeline: z.boolean(), assignments: z.boolean(), eventPositions: z.boolean(), stats: z.boolean(),
+  }).optional(),
+  order: z.number().int().min(0).max(999).optional(),
 });
 
 const roleEnum = z.enum(["admin", "manager", "deputy", "secretary", "leader", "vice_leader", "member"]);
 
-// 직급 지정 — 과장·부과장·과원이면 서버가 사진과로 소속을 채운다 (teamId는 하위 호환용)
+// 직급·소속 과 지정 — 과장·부과장·과원이면 teamId(활성 과) 필요, 부장단·관리자는 소속 없음
 export const approveSchema = z.object({
   role: roleEnum,
   teamId: z.string().nullable().optional(),
@@ -275,12 +281,13 @@ export const resourceCategorySchema = z.object({
 
 export const categorySchema = z.object({
   name: z.string().min(1, "카테고리 이름을 입력하세요").max(30),
+  teamId: objectId.nullable().optional().default(null), // 과 전용 분류 (null = 전체 공통)
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "색상 형식: #RRGGBB"),
 });
 
 export const reservationSchema = z.object({
   resourceId: z.string().min(1),
-  teamId: z.string().optional(), // 사진과 전용 — 서버가 과 id로 채움
+  teamId: z.string().optional(), // 부장단·관리자가 고른 과 (과원은 서버가 자기 과로)
   startAt: z.string().min(1), // ISO datetime
   endAt: z.string().min(1),
   note: z.string().max(300).optional().default(""),

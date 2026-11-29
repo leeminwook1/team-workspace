@@ -63,7 +63,9 @@ function dueInfo(iso: string | null, done: boolean) {
   return { label, overdue, soon: !done && diff >= 0 && diff <= 2 };
 }
 
-export default function EventKanban({ eventId, allTeams, canManage }: { eventId: string; allTeams: Team[]; canManage: boolean }) {
+export default function EventKanban({ eventId, allTeams, canManage, positionsEnabled = true, deptId = null }: {
+  eventId: string; allTeams: Team[]; canManage: boolean; positionsEnabled?: boolean; deptId?: string | null;
+}) {
   const router = useRouter();
   const confirm = useConfirm();
   const { data: session } = useSession();
@@ -97,9 +99,9 @@ export default function EventKanban({ eventId, allTeams, canManage }: { eventId:
   // 자동 반영 — 단, 모달·드래그 중에는 건너뛴다 (작업 방해 방지)
   useAutoRefresh(() => { if (!itemModal && !editEvent && !dragId && !programOpen && !positionsOpen) load(); }, ["event"]);
 
-  // 담당자 후보 = 전체 활성 사용자 (팀 무관 지정 가능)
+  // 담당자 후보 = 행사 과의 활성 구성원 (과 정보가 없는 행사는 전체)
   useEffect(() => {
-    fetch("/api/users")
+    fetch(deptId ? `/api/users?team=${deptId}` : "/api/users")
       .then((r) => (r.ok ? r.json() : { users: [] }))
       .then((d) => {
         // 시스템 관리자 계정은 빼고, 과원(과장·부과장·과원)을 먼저 — 그다음 부장단
@@ -109,7 +111,7 @@ export default function EventKanban({ eventId, allTeams, canManage }: { eventId:
         setMembers(list.map((u: any) => ({ id: u.id, name: u.name })));
       })
       .catch(() => setMembers([]));
-  }, []);
+  }, [deptId]);
 
   const filtered = useMemo(() => {
     if (!ev) return [];
@@ -314,7 +316,7 @@ export default function EventKanban({ eventId, allTeams, canManage }: { eventId:
           );
         })()}
 
-        {(canManage || ev.positions.length > 0) && (
+        {((canManage && positionsEnabled) || ev.positions.length > 0) && (
           <section className={`card evd-card${ev.positions.length ? "" : " empty"}`}>
             <div className="evd-card-head">
               <h2>🎯 포지션{ev.positions.length > 0 && <span className="evd-count">{ev.positions.length}</span>}</h2>

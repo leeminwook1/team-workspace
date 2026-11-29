@@ -7,14 +7,20 @@ import { requireActiveUser, json } from "@/lib/api";
 import { canManageTeams } from "@/lib/permissions";
 import { resourceSchema } from "@/lib/validations";
 import { ensureResourceCategories } from "@/lib/resourceCategories";
+import { resourceScope } from "@/lib/resourceAccess";
+import { getDeptById } from "@/lib/dept";
 
-// GET /api/resources — 자원·장비 목록 (로그인)
-export async function GET() {
-  const { error } = await requireActiveUser();
+// GET /api/resources?team= — 장비 목록: 우리 과 장비 + 공용 (부장단·관리자는 전부, team을 주면 그 과 + 공용)
+export async function GET(req: Request) {
+  const { user, error } = await requireActiveUser();
   if (error) return error;
 
   await ensureResourceCategories();
-  const resources = await Resource.find({ isActive: true })
+  const team = new URL(req.url).searchParams.get("team");
+  const scope = resourceScope(user);
+  const q: any = { isActive: true, ...scope };
+  if (team && !("ownerTeamId" in scope)) q.ownerTeamId = { $in: [team, null] };
+  const resources = await Resource.find(q)
     .populate("categoryId", "name color order")
     .populate("ownerTeamId", "name color")
     .populate("managerId", "name")
@@ -46,6 +52,8 @@ export async function POST(req: Request) {
 
   await connectDB();
   const d = parsed.data;
-  const r = await Resource.create({ ...d, ownerTeamId: null }); // 사진과 전용 — 관리팀 없음, 담당자만
+  // 관리 과 — 활성 과만, 없으면 공용
+  const owner = d.ownerTeamId && (await getDeptById(d.ownerTeamId)) ? d.ownerTeamId : null;
+  const r = await Resource.create({ ...d, ownerTeamId: owner });
   return json({ id: String(r._id) }, 201);
 }

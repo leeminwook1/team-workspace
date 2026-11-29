@@ -8,7 +8,7 @@ import { sanitizePhotos } from "@/lib/assignmentPhotos";
 import { notify } from "@/lib/notify";
 import { touchChanged } from "@/lib/changes";
 import { logActivity } from "@/lib/activity";
-import { getDeptId } from "@/lib/dept";
+import { resolveDeptId, deptHas } from "@/lib/dept";
 
 // GET /api/assignments?status=open|closed — 볼 수 있는 팀의 과제 목록 + 제출 현황
 export async function GET(req: Request) {
@@ -71,9 +71,10 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const title = typeof body?.title === "string" ? body.title.trim() : "";
   const concept = typeof body?.concept === "string" ? body.concept.trim().slice(0, 3000) : "";
-  const teamId = await getDeptId(); // 사진과 전용 — 과제는 항상 과 대상
+  const teamId = await resolveDeptId(user, typeof body?.teamId === "string" ? body.teamId : null); // 출제자의 과 (관리자는 고른 과)
   if (!title || title.length > 120) return json({ error: "제목을 입력하세요 (120자 이내)." }, 400);
-  if (!teamId) return json({ error: "과 설정이 아직 없습니다." }, 500);
+  if (!teamId) return json({ error: "어느 과 과제인지 골라주세요." }, 400);
+  if (!(await deptHas(teamId, "assignments"))) return json({ error: "이 과는 과제 기능을 쓰지 않아요." }, 409);
   if (!canManageAssignments(user, teamId)) return json({ error: "과제를 낼 권한이 없습니다. (과장·부과장)" }, 403);
 
   const references = sanitizePhotos(body?.references ?? [], user.id);

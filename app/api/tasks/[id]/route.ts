@@ -4,6 +4,7 @@ import { Task } from "@/models/Task";
 import "@/models/Team";
 import "@/models/User";
 import "@/models/Category";
+import { foreignResources, foreignMessage } from "@/lib/resourceAccess";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { canEditTaskDoc, canDeleteTaskDoc, canChangeStatusAny, canCreateTaskInAll, visibleTeamIds } from "@/lib/permissions";
 import { taskUpdateSchema } from "@/lib/validations";
@@ -115,7 +116,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     return json({ error: "이 업무를 수정할 권한이 없습니다." }, 403);
   }
 
-  // 사진과 전용 — 소속 팀은 바꿀 수 없다 (클라이언트 값 무시)
+  // 일정의 소속 과는 바꾸지 않는다 (클라이언트 값 무시)
   delete (d as any).teamIds;
 
   if (d.title !== undefined) task.title = d.title;
@@ -164,6 +165,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const alreadySet = new Set(already.map((r) => String(r.resourceId)));
     const added = equipTarget.filter((rid) => !alreadySet.has(rid));
     if (added.length > 0) {
+      const foreign = await foreignResources(added, teamIds[0]);
+      if (foreign.length > 0) return json({ error: foreignMessage(foreign) }, 403);
       const unavailable = await findUnavailableResources(added);
       if (unavailable.length > 0) return json({ error: unavailableMessage(unavailable) }, 409);
     }

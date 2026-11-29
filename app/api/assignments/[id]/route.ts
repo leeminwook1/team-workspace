@@ -42,6 +42,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       id: String(s._id),
       user: s.userId ? { id: String(s.userId._id), name: s.userId.name } : null,
       photos: s.photos ?? [],
+      myRefs: s.myRefs ?? [], // 제출자가 참고한 레퍼런스
       note: s.note,
       feedback: s.feedback,
       feedbackBy: s.feedbackBy?.name ?? null,
@@ -110,10 +111,10 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   if (!a) return json({ error: "과제를 찾을 수 없습니다." }, 404);
   if (!canManageAssignments(user, String(a.teamId))) return json({ error: "과제를 삭제할 권한이 없습니다." }, 403);
 
-  const subs: any[] = await Submission.find({ assignmentId: a._id }).select("photos").lean();
+  const subs: any[] = await Submission.find({ assignmentId: a._id }).select("photos myRefs").lean();
   const paths = [
     ...(a.references ?? []).map((p: any) => p.pathname),
-    ...subs.flatMap((s) => (s.photos ?? []).map((p: any) => p.pathname)),
+    ...subs.flatMap((s) => [...(s.photos ?? []), ...(s.myRefs ?? [])].map((p: any) => p.pathname)),
   ];
   await Submission.deleteMany({ assignmentId: a._id });
   await Assignment.deleteOne({ _id: a._id });

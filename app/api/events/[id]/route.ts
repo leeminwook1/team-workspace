@@ -4,12 +4,11 @@ import "@/models/Team";
 import "@/models/User";
 import mongoose from "mongoose";
 import { requireActiveUser, json, badId } from "@/lib/api";
-import { canManageEvents, canDeleteEvent } from "@/lib/permissions";
+import { canManageEventDoc, canDeleteEvent, canSeeTeams } from "@/lib/permissions";
 import { eventUpdateSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
 import { notify } from "@/lib/notify";
 import { touchChanged } from "@/lib/changes";
-import { getDeptId } from "@/lib/dept";
 
 function serializeFull(e: any) {
   return {
@@ -55,7 +54,7 @@ function serializeFull(e: any) {
 // GET /api/events/:id — 행사 + 투두(items) 상세
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
   { const bad = badId(params.id); if (bad) return bad; }
-  const { error } = await requireActiveUser();
+  const { user, error } = await requireActiveUser();
   if (error) return error;
 
   await connectDB();
@@ -65,6 +64,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     .populate("positions.userIds", "name")
     .lean();
   if (!ev || ev.deletedAt) return json({ error: "행사를 찾을 수 없습니다." }, 404);
+  if (!canSeeTeams(user, (ev.teamIds ?? []).map((t: any) => String(t._id ?? t)))) return json({ error: "다른 과 행사예요." }, 403);
   return json({ event: serializeFull(ev) });
 }
 
@@ -73,7 +73,6 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   { const bad = badId(params.id); if (bad) return bad; }
   const { user, error } = await requireActiveUser();
   if (error) return error;
-  if (!canManageEvents(user)) return json({ error: "행사를 수정할 권한이 없습니다." }, 403);
 
   const body = await req.json().catch(() => null);
   const parsed = eventUpdateSchema.safeParse(body);
@@ -82,6 +81,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   await connectDB();
   const ev: any = await Event.findById(params.id);
   if (!ev || ev.deletedAt) return json({ error: "행사를 찾을 수 없습니다." }, 404);
+  if (!canManageEventDoc(user, (ev.teamIds ?? []).map(String))) return json({ error: "행사를 수정할 권한이 없습니다." }, 403);
 
   const d = parsed.data;
   // 행사 종료(보관) / 재개
@@ -94,8 +94,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
   if (d.title !== undefined) ev.title = d.title;
   if (d.description !== undefined) ev.description = d.description;
-  // 사진과 전용 — 참여 팀 변경 무시
-  // 사진과 전용 — 행사 담당자·우선순위는 쓰지 않음 (할 일에만 담당자)
+  // 참여 과는 바꾸지 않는다. 행사 담당자·우선순위는 쓰지 않음 (할 일에만 담당자)
   if (d.eventDate !== undefined) ev.eventDate = d.eventDate ? new Date(d.eventDate) : null;
   if (d.location !== undefined) ev.location = d.location;
   if (d.meetTime !== undefined) ev.meetTime = d.meetTime;
@@ -204,7 +203,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   await connectDB();
   const ev: any = await Event.findById(params.id).lean();
   if (!ev || ev.deletedAt) return json({ error: "행사를 찾을 수 없습니다." }, 404);
-  if (!canDeleteEvent(user, String(ev.createdBy))) {
+  if (!canDeleteEvent(user, String(ev.createdBy)) || !canSeeTeams(user, (ev.teamIds ?? []).map(String))) {
     return json({ error: "행사 삭제 권한이 없습니다." }, 403);
   }
 

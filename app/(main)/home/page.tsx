@@ -7,6 +7,7 @@ import { Task } from "@/models/Task";
 import { Event } from "@/models/Event";
 import { Directive } from "@/models/Directive";
 import { pendingDirectiveQuery } from "@/lib/directives";
+import { teamFilter, ownOrSharedFilter } from "@/lib/scope";
 import { Notice } from "@/models/Notice";
 import { Reservation } from "@/models/Reservation";
 import { User } from "@/models/User";
@@ -61,16 +62,16 @@ export default async function HomePage() {
     noScope ? [] : Task.find(scoped({ startDate: { $lt: end }, endDate: { $gt: start } }))
       .populate("teamIds", "name color").sort({ allDay: -1, startDate: 1 }).limit(6).lean(),
     // 2) 행사 — 진행 중 + 마감 임박 집계용 (삭제·종료된 행사 제외)
-    Event.find({ deletedAt: null, closedAt: null }).sort({ eventDate: 1 }).limit(100).lean(),
+    noScope ? [] : Event.find({ deletedAt: null, closedAt: null, ...(teamFilter(user, "teamIds") ?? {}) }).sort({ eventDate: 1 }).limit(100).lean(),
     // 3) 대기 중 TODO (지시함 조회 규칙)
     canUseDirectives(user)
       ? Directive.find(dirQ).populate("teamId", "name color").sort({ dueDate: 1, createdAt: -1 }).limit(4).lean()
       : [],
-    // 4) 오늘 자원 예약
-    Reservation.find({ status: "booked", startAt: { $lt: end }, endAt: { $gt: start } })
+    // 4) 오늘 자원 예약 (우리 과 예약 — 부장단·관리자는 전체)
+    noScope ? [] : Reservation.find({ ...(teamFilter(user, "teamId") ?? {}), status: "booked", startAt: { $lt: end }, endAt: { $gt: start } })
       .populate("resourceId", "name").populate("teamId", "name color").sort({ startAt: 1 }).limit(6).lean(),
     // 5) 승인 대기 (승인권자만)
-    canApproveUsers(user) ? User.countDocuments({ status: "pending" }) : 0,
+    canApproveUsers(user) ? User.countDocuments({ status: "pending", ...(user.role === "leader" ? { teamId: user.teamId } : {}) }) : 0,
     // 6) 이번 달 업무 — 미니 달력 + 진행 현황
     noScope ? [] : Task.find(scoped({ startDate: { $lt: monthEnd }, endDate: { $gt: monthStart } }))
       .populate("teamIds", "name color").populate("categoryId", "name color").sort({ startDate: 1 }).limit(300).lean(),
@@ -83,7 +84,7 @@ export default async function HomePage() {
     Task.find({ assignees: user.id, status: { $in: ["todo", "in_progress"] } })
       .populate("teamIds", "name color").populate("categoryId", "name color").sort({ endDate: 1 }).limit(6).lean(),
     // 10) 최근 공지 — 고정 우선 (위젯용, 읽음 처리는 공지 페이지에서만)
-    Notice.find({}).populate("createdBy", "name").sort({ pinned: -1, createdAt: -1 }).limit(4).lean(),
+    Notice.find(ownOrSharedFilter(user, "teamId")).populate("createdBy", "name").sort({ pinned: -1, createdAt: -1 }).limit(4).lean(),
   ])) as [any[], any[], any[], any[], number, any[], any[], any, any[], any[]];
 
   const upcoming = eventsRaw
@@ -146,6 +147,7 @@ export default async function HomePage() {
       id: String(n._id),
       title: n.title,
       pinned: !!n.pinned,
+      org: !n.teamId, // 전체 공지
       isNew: !(n.readBy ?? []).some((id: any) => String(id) === user.id),
       author: n.createdBy?.name ?? "",
       createdAt: new Date(n.createdAt).toISOString(),

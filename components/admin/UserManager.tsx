@@ -53,6 +53,11 @@ export default function UserManager({ currentUserId }: { currentUserId: string }
   const [query, setQuery] = useState(""); // 이름·이메일 검색
   const [groupFilter, setGroupFilter] = useState(""); // "" 전체 | board 부장단 | dept 과
   const [sort, setSort] = useState<"name" | "role">("role");
+  // 과 목록 — 과 필터·소속 변경용
+  const [depts, setDepts] = useState<{ id: string; name: string; color: string }[]>([]);
+  useEffect(() => {
+    fetch("/api/teams").then((r) => (r.ok ? r.json() : { teams: [] })).then((d) => setDepts(d.teams ?? [])).catch(() => {});
+  }, []);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/users");
@@ -86,6 +91,7 @@ export default function UserManager({ currentUserId }: { currentUserId: string }
     if (q) list = list.filter((u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
     if (groupFilter === "board") list = list.filter((u) => BOARD.includes(u.role));
     else if (groupFilter === "dept") list = list.filter((u) => ["leader", "vice_leader", "member"].includes(u.role));
+    else if (groupFilter.startsWith("t:")) list = list.filter((u) => u.team?.id === groupFilter.slice(2));
     return [...list].sort((a, b) => {
       if (sort === "role") return (ROLE_RANK[a.role] ?? 9) - (ROLE_RANK[b.role] ?? 9) || a.name.localeCompare(b.name, "ko");
       return a.name.localeCompare(b.name, "ko");
@@ -118,6 +124,7 @@ export default function UserManager({ currentUserId }: { currentUserId: string }
         </div>
         <select value={groupFilter} onChange={(e) => { setGroupFilter(e.target.value); setPage(1); }} aria-label="직급 그룹">
           {GROUP_FILTERS.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
+          {depts.length > 1 && depts.map((d) => <option key={d.id} value={`t:${d.id}`}>{d.name}</option>)}
         </select>
         <select value={sort} onChange={(e) => setSort(e.target.value as any)} aria-label="정렬">
           <option value="role">직급순</option>
@@ -139,6 +146,7 @@ export default function UserManager({ currentUserId }: { currentUserId: string }
                 </div>
                 <div className="admin-item-sub">{u.email}</div>
               </div>
+              {depts.length > 1 && u.team && <span className="dept-badge" style={{ marginLeft: 4 }}><span className="dot" style={{ background: u.team.color }} />{u.team.name}</span>}
               <span className="chip" style={{ marginLeft: 4 }}>{ROLE_LABEL[u.role] ?? u.role}</span>
               {u.status !== "active" && <span className="status-pill pill-off">비활성</span>}
             </div>
@@ -161,6 +169,7 @@ export default function UserManager({ currentUserId }: { currentUserId: string }
       {editing && (
         <EditModal
           user={editing}
+          depts={depts}
           isSelf={editing.id === currentUserId}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); load(); }}
@@ -171,12 +180,14 @@ export default function UserManager({ currentUserId }: { currentUserId: string }
 }
 
 function EditModal({
-  user, isSelf, onClose, onSaved,
+  user, depts, isSelf, onClose, onSaved,
 }: {
-  user: UserRow; isSelf: boolean; onClose: () => void; onSaved: () => void;
+  user: UserRow; depts: { id: string; name: string; color: string }[]; isSelf: boolean; onClose: () => void; onSaved: () => void;
 }) {
   const confirm = useConfirm();
   const [role, setRole] = useState(user.role);
+  const [teamId, setTeamId] = useState(user.team?.id ?? (depts.length === 1 ? depts[0].id : ""));
+  const isDeptRole = ["leader", "vice_leader", "member"].includes(role);
   const [active, setActive] = useState(user.status === "active");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -211,7 +222,8 @@ function EditModal({
 
   async function save() {
     setBusy(true); setErr("");
-    const body: any = { role }; // 소속(사진과)은 서버가 직급에 맞춰 채움
+    if (isDeptRole && !teamId && depts.length > 1) { setErr("소속 과를 골라주세요."); return; }
+    const body: any = { role, ...(isDeptRole && teamId ? { teamId } : {}) }; // 부장단·관리자는 서버가 소속을 비움
     if (!isSelf) body.status = active ? "active" : "disabled";
     try {
       const res = await fetch(`/api/admin/users/${user.id}`, {
@@ -240,9 +252,19 @@ function EditModal({
           </select>
         </div>
 
+        {isDeptRole && depts.length > 1 && (
+          <div className="field">
+            <label>소속 과</label>
+            <select value={teamId} onChange={(e) => setTeamId(e.target.value)}>
+              <option value="">과 선택</option>
+              {depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+          </div>
+        )}
+
         {BOARD.includes(role) && (
           <p style={{ fontSize: 12.5, color: "var(--ink-faint)", margin: "0 0 8px" }}>
-            부장단은 사진과 전체 일정을 조회·등록할 수 있어요.
+            부장단은 모든 과의 일정을 조회·등록하고 전체 공지를 올릴 수 있어요.
           </p>
         )}
 

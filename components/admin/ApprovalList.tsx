@@ -26,7 +26,9 @@ function roleOptions(isAdmin: boolean) {
   return isAdmin ? [...base, ...board] : base;
 }
 
-export default function ApprovalList({ isAdmin }: { isAdmin: boolean }) {
+type Dept = { id: string; name: string; color: string };
+
+export default function ApprovalList({ isAdmin, depts = [], canPickDept = false }: { isAdmin: boolean; depts?: Dept[]; canPickDept?: boolean }) {
   const [users, setUsers] = useState<PendingUser[]>([]);
   const [loaded, setLoaded] = useState(false);
   // 사용자별 선택값 (역할 하나 + 소속 팀)
@@ -50,7 +52,7 @@ export default function ApprovalList({ isAdmin }: { isAdmin: boolean }) {
   function getSel(u: PendingUser) {
     // 관리자가 바꾸기 전에는 신청자가 희망한 역할·팀이 기본 선택
     const wantedRole = u.role && TEAM_ROLE_VALUES.includes(u.role) ? u.role : "member";
-    const wantedTeam = "";
+    const wantedTeam = u.teamId ?? "";
     return sel[u.id] ?? { role: wantedRole, teamId: wantedTeam };
   }
 
@@ -58,7 +60,7 @@ export default function ApprovalList({ isAdmin }: { isAdmin: boolean }) {
     const s = getSel(u);
     setBusy(u.id);
     setErr("");
-    const body = { role: s.role }; // 소속(사진과)은 서버가 채움
+    const body = { role: s.role, teamId: isTeamRole(s.role) ? s.teamId || null : null }; // 과원 직급이면 소속 과
     try {
       const res = await fetch(`/api/admin/users/${u.id}/approve`, {
         method: "POST",
@@ -112,7 +114,7 @@ export default function ApprovalList({ isAdmin }: { isAdmin: boolean }) {
       <table className="table table-center">
         <thead>
           <tr>
-            <th>이름</th><th>이메일</th><th>직급</th>
+            <th>이름</th><th>이메일</th>{depts.length > 1 && <th>소속 과</th>}<th>직급</th>
             <th style={{ width: 160 }}>처리</th>
           </tr>
         </thead>
@@ -123,6 +125,16 @@ export default function ApprovalList({ isAdmin }: { isAdmin: boolean }) {
               <tr key={u.id}>
                 <td>{u.name}</td>
                 <td data-label="이메일" style={{ color: "var(--ink-soft)" }}>{u.email}</td>
+                {depts.length > 1 && (
+                  <td data-label="소속 과">
+                    {!isTeamRole(s.role) ? <span style={{ color: "var(--ink-faint)" }}>—</span> : canPickDept ? (
+                      <select value={s.teamId} onChange={(e) => setSel({ ...sel, [u.id]: { ...s, teamId: e.target.value } })} className="mini-select">
+                        <option value="">과 선택</option>
+                        {depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                      </select>
+                    ) : (depts.find((d) => d.id === s.teamId)?.name ?? "—")}
+                  </td>
+                )}
                 <td data-label="직급">
                   <select
                     value={s.role}

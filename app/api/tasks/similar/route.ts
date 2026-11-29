@@ -1,10 +1,10 @@
 import { connectDB } from "@/lib/mongodb";
 import { requireActiveUser, json, limitWrites } from "@/lib/api";
 import { findSimilarTasks } from "@/lib/similarTasks";
+import { visibleTeamIds } from "@/lib/permissions";
 
 // GET /api/tasks/similar?title=&from=&to= — 등록 전 중복(유사 일정) 감지.
-// 의도적으로 팀 범위를 넘어 전체를 검색한다 — 다른 팀이 이미 등록한 같은 행사를 찾는 게 목적.
-// 노출 정보는 제목·기간·팀뿐이라 개인 캘린더 규칙과 무관.
+// 볼 수 있는 과 안에서만 찾는다 (과원은 우리 과, 부장단·관리자는 전체 — team을 주면 그 과).
 export async function GET(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
@@ -23,6 +23,9 @@ export async function GET(req: Request) {
   }
 
   await connectDB();
-  const similar = await findSimilarTasks(title, from, to);
+  const scope = visibleTeamIds(user);
+  const pick = url.searchParams.get("team");
+  const teams = scope === "all" ? (pick ? [pick] : "all") : scope;
+  const similar = await findSimilarTasks(title, from, to, 3, teams);
   return json({ similar });
 }

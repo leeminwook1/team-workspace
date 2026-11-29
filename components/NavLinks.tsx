@@ -13,6 +13,8 @@ function isActive(pathname: string, href: string) {
 
 // 모바일 하단 탭에 고정할 핵심 메뉴 (나머지는 '더보기' 시트로) — 이 순서대로 표시
 const PRIMARY_HREFS = ["/home", "/personal", "/calendar", "/assignments", "/pipeline"];
+// 과에서 쓰지 않는 기능(과제·촬영 진행)이 빠지면 이 순서로 채운다
+const FALLBACK_HREFS = ["/resources", "/events", "/directives", "/notices"];
 
 /** 데스크톱 좌측 세로 네비게이션 */
 export default function NavLinks({ items }: { items: NavItem[] }) {
@@ -37,8 +39,9 @@ export function BottomNav({ items }: { items: NavItem[] }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const goSheet = (href: string) => { setSheetOpen(false); router.push(href); };
 
-  const primary = PRIMARY_HREFS.map((h) => items.find((i) => i.href === h)).filter(Boolean) as NavItem[];
-  const more = items.filter((i) => !PRIMARY_HREFS.includes(i.href));
+  const primaryHrefs = [...PRIMARY_HREFS, ...FALLBACK_HREFS].filter((h) => items.some((i) => i.href === h)).slice(0, PRIMARY_HREFS.length);
+  const primary = primaryHrefs.map((h) => items.find((i) => i.href === h)!) as NavItem[];
+  const more = items.filter((i) => !primaryHrefs.includes(i.href));
   const moreBadge = more.reduce((sum, i) => sum + (i.badge ?? 0), 0);
   const moreActive = more.some((i) => isActive(pathname, i.href));
 

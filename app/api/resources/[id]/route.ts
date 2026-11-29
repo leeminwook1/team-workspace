@@ -3,6 +3,7 @@ import { Resource } from "@/models/Resource";
 import { Reservation } from "@/models/Reservation";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { canManageTeams } from "@/lib/permissions";
+import { getDeptById } from "@/lib/dept";
 
 // PATCH /api/resources/:id — 자원 수정 (이름·카테고리·활성화, Admin)
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -20,7 +21,12 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   if (typeof body.name === "string" && body.name.trim()) r.name = body.name.trim();
   if (typeof body.categoryId === "string" && body.categoryId) r.categoryId = body.categoryId;
-  if (body.managerId !== undefined) r.managerId = body.managerId || null; // 장비 담당자 (사진과 전용 — 관리팀 개념 없음)
+  if (body.managerId !== undefined) r.managerId = body.managerId || null; // 장비 담당자
+  if (body.ownerTeamId !== undefined) {
+    // 관리 과 — null이면 공용 (모든 과가 예약)
+    if (body.ownerTeamId && !(await getDeptById(body.ownerTeamId))) return json({ error: "과를 찾을 수 없습니다." }, 400);
+    r.ownerTeamId = body.ownerTeamId || null;
+  }
   if (typeof body.isActive === "boolean") r.isActive = body.isActive;
   if (["available", "maintenance", "broken"].includes(body.status)) r.status = body.status;
   await r.save();

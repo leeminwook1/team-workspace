@@ -10,7 +10,8 @@ export async function GET() {
   if (!canApproveUsers(user)) return json({ error: "승인 권한이 없습니다." }, 403);
 
   await connectDB();
-  const pending = await User.find({ status: "pending" })
+  // 과장은 자기 과로 신청한 사람만
+  const pending = await User.find({ status: "pending", ...(user.role === "leader" ? { teamId: user.teamId } : {}) })
     .select("name email createdAt role teamId")
     .sort({ createdAt: 1 })
     .lean();

@@ -4,6 +4,8 @@ import { parseQuickEntry, type QuickParsed } from "./quickEntry";
 import { createTaskCore, createPersonalCore, type TgReply } from "./telegramCommands";
 import { getDraft, setDraft, clearDraft } from "./tgDraft";
 import type { SessionUser } from "./permissions";
+import { featuresFor } from "./dept";
+import { ownOrSharedFilter } from "./scope";
 
 // "그냥 쓰기" 등록 — 1:1 대화방에 / 없이 "내일 오후 3시~5시 촬영 연습" 처럼 보내면
 // 웹 한 줄 입력과 같은 해석기(lib/quickEntry)로 읽고 [개인 일정] [📸 촬영] [일정] 중 고르게 한다.
@@ -38,8 +40,10 @@ function label(p: QuickParsed) {
   return `${date} ${p.allDay ? "종일" : `${p.startTime}–${p.endTime}`}`;
 }
 
-async function shootCategories() {
-  const cats: any[] = await Category.find({ name: /촬영/, isActive: true }).select("name").sort({ order: 1, name: 1 }).limit(3).lean();
+/** 촬영 분류 버튼 — 우리 과 + 공통 분류 중 "촬영" (촬영 진행을 쓰지 않는 과는 없음) */
+async function shootCategories(user: SessionUser) {
+  if (!(await featuresFor(user)).pipeline) return [];
+  const cats: any[] = await Category.find({ name: /촬영/, isActive: true, ...ownOrSharedFilter(user, "teamId") }).select("name").sort({ order: 1, name: 1 }).limit(3).lean();
   return cats.map((c) => ({ id: String(c._id), name: c.name as string }));
 }
 
@@ -52,7 +56,7 @@ export async function handleQuickText(user: SessionUser, text: string): Promise<
   if (!p.allDay && p.endTime <= p.startTime) return "❌ 종료 시각이 시작보다 빨라요. 다시 적어주세요.";
   await setDraft(user.id, { kind: "text", text, at: new Date() });
 
-  const cats = await shootCategories();
+  const cats = await shootCategories(user);
   const shootRow: TgButton[] = cats.length
     ? cats.map((c) => ({ text: `📸 ${c.name.length > 12 ? c.name.slice(0, 12) + "…" : c.name}`, data: `qa:s:${c.id}` }))
     : [];
@@ -95,7 +99,7 @@ export async function handleQuickCallback(p: { user: SessionUser; chatId: string
   } else {
     let categoryId: string | null = null, catLabel = "";
     if (kind === "s") {
-      const cats = await shootCategories();
+      const cats = await shootCategories(p.user);
       const c = cats.find((x) => x.id === catId);
       if (c) { categoryId = c.id; catLabel = c.name; }
     }

@@ -1,7 +1,6 @@
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
-import { connectDB } from "@/lib/mongodb";
-import { Team } from "@/models/Team";
+import { getDepts } from "@/lib/dept";
 import { authOptions } from "@/lib/auth";
 import { canUseDirectives, canCreateDirective, type SessionUser } from "@/lib/permissions";
 import DirectiveBoard from "@/components/directives/DirectiveBoard";
@@ -13,12 +12,12 @@ export default async function DirectivesPage() {
   const user = session!.user as SessionUser; // (main) 레이아웃에서 인증 보장
   if (!canUseDirectives(user)) redirect("/calendar");
 
-  await connectDB();
-  const teams = await Team.find({ isActive: true }).sort({ createdAt: 1 }).lean();
+  // TODO를 보낼 수 있는 과 — 과장은 자기 과, 관리자는 전체
+  const depts = (await getDepts()).filter((d) => user.role === "admin" || d.id === user.teamId);
 
   return (
     <DirectiveBoard
-      teams={teams.map((t: any) => ({ id: String(t._id), name: t.name, color: t.color }))}
+      teams={depts.map((d) => ({ id: d.id, name: d.name, color: d.color }))}
       canCreate={canCreateDirective(user)}
     />
   );

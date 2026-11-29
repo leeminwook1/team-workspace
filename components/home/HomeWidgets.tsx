@@ -20,7 +20,7 @@ export type WTodo = { id: string; title: string; dueDate: string | null; teamCol
 export type WResv = { id: string; start: string; end: string; resource: string; teamColor: string | null };
 export type WDue = { eventId: string; eventTitle: string; title: string; dueDate: string; overdue: boolean };
 export type WEvent = { id: string; title: string; total: number; pct: number };
-export type WNotice = { id: string; title: string; pinned: boolean; isNew: boolean; author: string; createdAt: string };
+export type WNotice = { id: string; title: string; pinned: boolean; isNew: boolean; author: string; createdAt: string; org?: boolean }; // org: 전체 공지
 export type WidgetData = {
   monthTasks: WTask[];
   mytasks: WTask[];
@@ -391,6 +391,7 @@ function NoticesWidget({ items }: { items: WNotice[] }) {
               <Link href="/notices" className="dash-row">
                 <span className="dash-row-title">
                   {n.pinned && <span title="고정 공지">📌 </span>}
+                  {n.org && <span className="wnotice-org">전체</span>}
                   {n.title}
                   {n.isNew && <b className="wnotice-new">N</b>}
                 </span>

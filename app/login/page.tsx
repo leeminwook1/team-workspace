@@ -31,27 +31,28 @@ export default function LoginPage() {
     <div className="login-wrap">
       <div className="login-hero">
         <div className="brand">
-          <span className="glyph">사</span>
-          <span className="word">사진<b>과</b></span>
+          <span className="glyph">C</span>
+          <span className="word">C<b>HQ</b></span>
+          <span className="brand-tag">문화부</span>
         </div>
         <div>
           <h1>
-            촬영부터 보고까지,
+            과마다 다른 일,
             <br />
-            <em>사진과</em>의 모든 일.
+            <em>하나의 달력</em>에서.
           </h1>
           <p>
-            촬영 일정과 장비 대여, 백업·셀렉·보정 진행, 촬영 과제까지 —
-            사진과의 하루를 한 곳에서 관리하세요.
+            일정과 장비 대여, 행사 준비, TODO와 공지까지 —
+            문화부 각 과의 하루를 한 곳에서 관리하세요.
           </p>
         </div>
-        <div className="hero-foot">사진과 구성원 전용 — 가입 신청 후 승인을 거쳐 이용할 수 있어요.</div>
+        <div className="hero-foot">문화부 구성원 전용 — 가입 신청 후 승인을 거쳐 이용할 수 있어요.</div>
       </div>
 
       <div className="login-form-panel">
         <div className="card auth-card">
           <h1>다시 오셨네요</h1>
-          <p className="sub">로그인하고 사진과 일정을 확인하세요.</p>
+          <p className="sub">로그인하고 우리 과 일정을 확인하세요.</p>
           <form onSubmit={onSubmit}>
             <div className="field">
               <label htmlFor="email">이메일</label>
