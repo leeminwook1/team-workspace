@@ -3318,13 +3318,6 @@ a { color: inherit; text-decoration: none; }
 .ct-dday.hot { color: var(--danger); background: var(--danger-soft); }
 .ct-tag { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; color: var(--ink-soft); border: 1px solid var(--line); }
 .ct-tag.seoul { color: var(--primary); border-color: transparent; background: var(--accent-soft); }
-.ct-star {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 3px; min-width: 36px; min-height: 32px; justify-content: center;
-  font-size: 18px; line-height: 1; color: var(--ink-faint); background: none; border: 0; border-radius: var(--r-sm); cursor: pointer;
-}
-.ct-star span { font-size: 12px; font-weight: 700; }
-.ct-star:hover { background: var(--surface-2); }
-.ct-star.on { color: #f5a524; }
 .ct-title { margin: 0; font-size: 15.5px; font-weight: 800; line-height: 1.4; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
 .ct-meta { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; font-size: 13px; }
 .ct-meta dt { color: var(--ink-faint); font-weight: 600; }
@@ -3335,7 +3328,25 @@ a { color: inherit; text-decoration: none; }
 .ct-links .btn { text-decoration: none; }
 .ct-foot { margin: 18px 0 0; font-size: 12px; color: var(--ink-faint); line-height: 1.6; }
 @media (max-width: 520px) {
+  .ct-search { flex-basis: 100%; }
   .ct-card { gap: 12px; padding: 12px; }
   .ct-poster { width: 72px; }
 }
 .ct-body .notice-more { align-self: flex-start; padding-left: 0; }
+.ct-switch { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 16px; background: color-mix(in srgb, var(--ink-faint) 10%, transparent); border-radius: 999px; max-width: 100%; overflow-x: auto; }
+.ct-switch a { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 700; color: var(--ink-soft); text-decoration: none; white-space: nowrap; }
+.ct-switch a span { font-size: 12px; font-weight: 800; color: var(--ink-faint); }
+.ct-switch a.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.ct-switch a.on span { color: var(--primary); }
+.ct-vote { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.ct-vote-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+  font-size: 13px; font-weight: 700; color: var(--ink-soft); background: var(--surface); border: 1px solid var(--line-strong);
+}
+.ct-vote-btn b { font-weight: 800; color: var(--primary); }
+.ct-vote-btn:hover { background: var(--surface-2); }
+.ct-vote-btn.on { color: var(--primary); background: var(--accent-soft); border-color: var(--primary); }
+.ct-vote-btn:disabled { opacity: 0.6; cursor: default; }
+.ct-voters { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; }
+.ct-voter { font-size: 12px; font-weight: 600; color: var(--ink-soft); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }
+.ct-voters-more { font-size: 12px; font-weight: 700; color: var(--ink-faint); background: none; border: 0; cursor: pointer; padding: 2px 4px; }

@@ -18,7 +18,7 @@ const FEATURES: { key: keyof Features; label: string; desc: string }[] = [
   { key: "assignments", label: "과제·베스트 컷", desc: "레퍼런스 촬영 과제 출제·제출·베스트 컷" },
   { key: "eventPositions", label: "행사 포지션", desc: "행사 당일 서는 위치(중앙·상수·하수…) 배치" },
   { key: "stats", label: "촬영 통계", desc: "월별 촬영·사람별 촬영·장비 가동률" },
-  { key: "contests", label: "사진 공모전", desc: "공모전 사이트의 사진 공모전 모아 보기 · 새 공모전 아침 알림" },
+  { key: "contests", label: "사진 공모전·전시", desc: "사진 공모전과 서울 사진 전시 모아 보기 · 새로 생기면 아침 알림" },
 ];
 const NO_FEATURES: Features = { pipeline: false, assignments: false, eventPositions: false, stats: false, contests: false };
 

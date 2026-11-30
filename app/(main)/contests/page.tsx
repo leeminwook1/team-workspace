@@ -3,8 +3,11 @@ import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { connectDB } from "@/lib/mongodb";
 import { Contest } from "@/models/Contest";
+import { Exhibition } from "@/models/Exhibition";
+import { ContestSwitch } from "@/components/contests/ContestSwitch";
 import { featuresFor } from "@/lib/dept";
 import type { SessionUser } from "@/lib/permissions";
+import { votersOf } from "@/lib/voters";
 import ContestBoard, { type ContestItem } from "@/components/contests/ContestBoard";
 
 export const dynamic = "force-dynamic";
@@ -23,8 +26,11 @@ export default async function ContestsPage() {
     .sort({ endDate: 1 })
     .lean();
   const lastSync: any = await Contest.findOne().sort({ firstSeenAt: -1 }).select("firstSeenAt").lean();
+  const exCount = await Exhibition.countDocuments({ $or: [{ endDate: null }, { endDate: { $gte: new Date(now) } }] });
+  const openCount = items0(rows, now);
 
-  const items: ContestItem[] = rows.map((c) => ({
+  const voters = await votersOf(rows);
+  const items: ContestItem[] = rows.map((c, i) => ({
     id: String(c._id),
     title: c.title,
     host: c.host ?? "",
@@ -39,15 +45,21 @@ export default async function ContestsPage() {
     homepage: c.homepage ?? "",
     sources: (c.sources ?? []).map((s: any) => ({ site: s.site, url: s.url })),
     firstSeenAt: new Date(c.firstSeenAt).toISOString(),
-    stars: (c.stars ?? []).length,
-    starred: (c.stars ?? []).some((s: any) => String(s) === user.id),
+    voters: voters[i],
+    starred: voters[i].some((v) => v.id === user.id),
   }));
 
   return (
     <ContestBoard
+      switcher={<ContestSwitch current="contests" contests={openCount} exhibitions={exCount} />}
       items={items}
       canSync={["admin", "leader", "vice_leader"].includes(user.role)}
       lastFound={lastSync?.firstSeenAt ? new Date(lastSync.firstSeenAt).toISOString() : null}
     />
   );
+}
+
+/** 접수 중·예정 공모전 수 (마감 전) */
+function items0(rows: any[], now: number) {
+  return rows.filter((c) => !c.endDate || new Date(c.endDate).getTime() >= now).length;
 }

@@ -1,0 +1,30 @@
+import { Schema, models, model } from "mongoose";
+
+// 서울 사진 전시 — 매일 아침 서울시 문화행사 API·네오룩에서 모아 온다 (lib/exhibitions.ts).
+const ExhibitionSchema = new Schema(
+  {
+    key: { type: String, required: true, unique: true }, // 중복 판별 (정규화 제목 + 장소)
+    title: { type: String, required: true, maxlength: 300 },
+    subtitle: { type: String, default: "", maxlength: 300 }, // 작가·부제
+    venue: { type: String, default: "", maxlength: 200 },
+    address: { type: String, default: "", maxlength: 200 },
+    gu: { type: String, default: "", maxlength: 20 }, // 자치구
+    startDate: { type: Date, default: null },
+    endDate: { type: Date, default: null }, // 그날 23:59 KST
+    fee: { type: String, default: "", maxlength: 200 }, // 관람료 ("무료" 등)
+    free: { type: Boolean, default: null }, // 무료 여부 (모르면 null)
+    hours: { type: String, default: "", maxlength: 200 }, // 관람시간
+    summary: { type: String, default: "", maxlength: 600 },
+    image: { type: String, default: "" },
+    homepage: { type: String, default: "" },
+    sources: [{ _id: false, site: String, url: String }],
+    firstSeenAt: { type: Date, default: Date.now },
+    reported: { type: Boolean, default: false },
+    stars: [{ type: Schema.Types.ObjectId, ref: "User" }],
+  },
+  { timestamps: true }
+);
+
+ExhibitionSchema.index({ endDate: 1 });
+
+export const Exhibition = models.Exhibition || model("Exhibition", ExhibitionSchema);

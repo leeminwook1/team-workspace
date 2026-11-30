@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { useConfirm } from "@/components/ConfirmProvider";
+import { useSession } from "next-auth/react";
+import { VoteBar, type Voter } from "./VoteBar";
 
 export type ContestItem = {
   id: string;
@@ -18,11 +20,11 @@ export type ContestItem = {
   homepage: string;
   sources: { site: string; url: string }[];
   firstSeenAt: string;
-  stars: number;
-  starred: boolean;
+  voters: Voter[]; // 하고 싶어요 체크한 사람
+  starred: boolean; // 내가 체크
 };
 
-const SITE_LABEL: Record<string, string> = { wevity: "위비티", contestkorea: "콘테스트코리아" };
+const SITE_LABEL: Record<string, string> = { wevity: "위비티", contestkorea: "콘테스트코리아", seoul: "서울시 문화행사" };
 const NEW_DAYS = 3;
 
 /** 마감까지 남은 날 (KST 날짜 기준, 오늘 마감 = 0) — lib/contests.ts daysLeft와 같은 계산 */
@@ -39,19 +41,20 @@ function md(iso: string | null) {
 
 type Tab = "open" | "star" | "past";
 
-export default function ContestBoard({ items: initial, canSync, lastFound }: { items: ContestItem[]; canSync: boolean; lastFound: string | null }) {
+export default function ContestBoard({ items: initial, canSync, lastFound, switcher }: { items: ContestItem[]; canSync: boolean; lastFound: string | null; switcher?: React.ReactNode }) {
   const confirm = useConfirm();
+  const me = useSession().data?.user as { id?: string; name?: string } | undefined;
   const [items, setItems] = useState(initial);
   const [tab, setTab] = useState<Tab>("open");
   const [seoulOnly, setSeoulOnly] = useState(false);
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState<"end" | "new">("end");
+  const [sort, setSort] = useState<"end" | "new" | "votes">("end");
   const [syncing, setSyncing] = useState(false);
 
   const isPast = (c: ContestItem) => (daysLeft(c.end) ?? 0) < 0;
   const counts = {
     open: items.filter((c) => !isPast(c)).length,
-    star: items.filter((c) => c.starred && !isPast(c)).length,
+    star: items.filter((c) => c.voters.length > 0 && !isPast(c)).length,
     past: items.filter(isPast).length,
   };
 
@@ -59,29 +62,28 @@ export default function ContestBoard({ items: initial, canSync, lastFound }: { i
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const list = items.filter((c) => {
       if (tab === "past" ? !isPast(c) : isPast(c)) return false;
-      if (tab === "star" && !c.starred) return false;
+      if (tab === "star" && c.voters.length === 0) return false;
       if (seoulOnly && !c.seoul) return false;
       const hay = `${c.title} ${c.host} ${c.region} ${c.summary}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
     const endKey = (c: ContestItem) => (c.end ? new Date(c.end).getTime() : Infinity);
     if (tab === "past") return list.sort((a, b) => endKey(b) - endKey(a));
+    if (sort === "votes" || tab === "star") return list.sort((a, b) => b.voters.length - a.voters.length || endKey(a) - endKey(b));
     if (sort === "new") return list.sort((a, b) => b.firstSeenAt.localeCompare(a.firstSeenAt));
     return list.sort((a, b) => endKey(a) - endKey(b));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, tab, seoulOnly, q, sort]);
 
   async function toggleStar(c: ContestItem) {
-    // 바로 반영하고, 실패하면 되돌린다
-    const flip = (x: ContestItem, on: boolean, n: number) => (x.id === c.id ? { ...x, starred: on, stars: n } : x);
-    setItems((all) => all.map((x) => flip(x, !c.starred, c.stars + (c.starred ? -1 : 1))));
+    // 바로 반영하고(내 이름 추가·제거), 서버 응답으로 체크한 사람 목록을 맞춘다. 실패하면 되돌린다
+    const set = (on: boolean, voters: Voter[]) => setItems((all) => all.map((x) => (x.id === c.id ? { ...x, starred: on, voters } : x)));
+    const meV: Voter = { id: me?.id ?? "me", name: me?.name ?? "나" };
+    set(!c.starred, c.starred ? c.voters.filter((v) => v.id !== meV.id) : [...c.voters, meV]);
     const res = await fetch(`/api/contests/${c.id}/star`, { method: "POST" });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setItems((all) => all.map((x) => flip(x, c.starred, c.stars)));
-      return;
-    }
-    setItems((all) => all.map((x) => flip(x, data.starred, data.stars)));
+    if (!res.ok) { set(c.starred, c.voters); return; }
+    set(data.starred, data.voters ?? []);
   }
 
   async function sync() {
@@ -96,21 +98,22 @@ export default function ContestBoard({ items: initial, canSync, lastFound }: { i
     const failed = (data.sites ?? []).filter((s: any) => s.error).map((s: any) => SITE_LABEL[s.site] ?? s.site);
     await confirm({
       title: "공모전 확인 완료",
-      message: `${data.added > 0 ? `새 공모전 ${data.added}건을 찾았어요.` : "새로 올라온 사진 공모전이 없어요."}${failed.length ? `\n${failed.join("·")}은(는) 읽지 못했어요.` : ""}`,
+      message: `${data.added > 0 ? `새 공모전 ${data.added}건을 찾았어요.` : "새로 올라온 사진 공모전이 없어요."}${data.exAdded > 0 ? ` 새 사진 전시도 ${data.exAdded}건 찾았어요.` : ""}${failed.length ? `\n${failed.join("·")}은(는) 읽지 못했어요.` : ""}`,
       confirmText: "확인",
       alert: true,
     });
-    if (data.added > 0) window.location.reload();
+    if (data.added > 0 || data.exAdded > 0) window.location.reload();
   }
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "open", label: "접수 중" },
-    { id: "star", label: "★ 관심" },
+    { id: "star", label: "🙋 하고 싶은" },
     { id: "past", label: "지난 공모전" },
   ];
 
   return (
     <div className="contests">
+      {switcher}
       <div className="page-head">
         <div>
           <h1 className="page-title">사진 공모전</h1>
@@ -141,16 +144,17 @@ export default function ContestBoard({ items: initial, canSync, lastFound }: { i
           서울만
         </button>
         {tab !== "past" && (
-          <select className="ct-sort" value={sort} onChange={(e) => setSort(e.target.value as "end" | "new")} aria-label="정렬">
+          <select className="ct-sort" value={sort} onChange={(e) => setSort(e.target.value as "end" | "new" | "votes")} aria-label="정렬">
             <option value="end">마감 임박순</option>
             <option value="new">새로 올라온 순</option>
+            <option value="votes">체크 많은 순</option>
           </select>
         )}
       </div>
 
       {shown.length === 0 ? (
         <p className="muted-note">
-          {tab === "star" ? "관심 표시한 공모전이 없어요. 카드의 ☆를 눌러 모아 두세요." : seoulOnly || q ? "조건에 맞는 공모전이 없어요." : tab === "past" ? "최근 마감한 공모전이 없어요." : "지금 접수 중인 사진 공모전이 없어요."}
+          {tab === "star" ? "아직 아무도 체크하지 않았어요. 해보고 싶은 공모전에 🙋 하고 싶어요를 눌러 주세요." : seoulOnly || q ? "조건에 맞는 공모전이 없어요." : tab === "past" ? "최근 마감한 공모전이 없어요." : "지금 접수 중인 사진 공모전이 없어요."}
         </p>
       ) : (
         <div className="ct-list">
@@ -190,10 +194,6 @@ function ContestCard({ c, onStar }: { c: ContestItem; onStar: () => void }) {
           {upcoming && <span className="ct-tag">접수 예정</span>}
           {c.seoul && <span className="ct-tag seoul">서울</span>}
           {isNew && <span className="badge notice-new">NEW</span>}
-          <button type="button" className={`ct-star${c.starred ? " on" : ""}`} aria-pressed={c.starred} aria-label={c.starred ? "관심 해제" : "관심 표시"} onClick={onStar}>
-            {c.starred ? "★" : "☆"}
-            {c.stars > 0 && <span>{c.stars}</span>}
-          </button>
         </div>
         <h3 className="ct-title">{c.title}</h3>
         <dl className="ct-meta">
@@ -219,6 +219,7 @@ function ContestCard({ c, onStar }: { c: ContestItem; onStar: () => void }) {
             <a key={s.site} className="btn btn-line btn-xs" href={s.url} target="_blank" rel="noopener noreferrer">{SITE_LABEL[s.site] ?? s.site} ↗</a>
           ))}
         </div>
+        <VoteBar label="하고 싶어요" voters={c.voters} mine={c.starred} onToggle={onStar} />
       </div>
     </article>
   );

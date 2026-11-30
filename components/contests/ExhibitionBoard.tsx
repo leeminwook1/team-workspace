@@ -1,0 +1,193 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useSession } from "next-auth/react";
+import { VoteBar, type Voter } from "./VoteBar";
+
+export type ExhibitionItem = {
+  id: string;
+  title: string;
+  subtitle: string;
+  venue: string;
+  address: string;
+  gu: string;
+  start: string | null;
+  end: string | null;
+  fee: string;
+  free: boolean | null;
+  hours: string;
+  summary: string;
+  image: string;
+  homepage: string;
+  sources: { site: string; url: string }[];
+  firstSeenAt: string;
+  voters: Voter[]; // 가고 싶어요 체크한 사람
+  starred: boolean; // 내가 체크
+};
+
+const SITE_LABEL: Record<string, string> = { seoul: "서울문화포털", museumhanmi: "뮤지엄한미", kpgallery: "KP갤러리", groundseesaw: "그라운드시소" };
+const NEW_DAYS = 3;
+const day = (t: number) => Math.floor((t + 9 * 3600_000) / 86_400_000); // KST 날짜 번호
+const daysFromToday = (iso: string | null) => (iso ? day(new Date(iso).getTime()) - day(Date.now()) : null);
+function md(iso: string | null) {
+  if (!iso) return "";
+  const d = new Date(new Date(iso).getTime() + 9 * 3600_000);
+  return `${d.getUTCMonth() + 1}.${d.getUTCDate()}`;
+}
+
+type Tab = "now" | "soon" | "star";
+
+export default function ExhibitionBoard({ items: initial, switcher }: { items: ExhibitionItem[]; switcher?: React.ReactNode }) {
+  const [items, setItems] = useState(initial);
+  const me = useSession().data?.user as { id?: string; name?: string } | undefined;
+  const [tab, setTab] = useState<Tab>("now");
+  const [freeOnly, setFreeOnly] = useState(false);
+  const [gu, setGu] = useState("");
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState<"end" | "new" | "votes">("end");
+
+  const upcoming = (e: ExhibitionItem) => (daysFromToday(e.start) ?? 0) > 0;
+  const counts = { now: items.filter((e) => !upcoming(e)).length, soon: items.filter(upcoming).length, star: items.filter((e) => e.voters.length > 0).length };
+  const gus = Array.from(new Set(items.map((e) => e.gu).filter(Boolean))).sort();
+
+  const shown = useMemo(() => {
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const list = items.filter((e) => {
+      if (tab === "now" && upcoming(e)) return false;
+      if (tab === "soon" && !upcoming(e)) return false;
+      if (tab === "star" && e.voters.length === 0) return false;
+      if (freeOnly && e.free !== true) return false;
+      if (gu && e.gu !== gu) return false;
+      const hay = `${e.title} ${e.subtitle} ${e.venue} ${e.gu} ${e.summary}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
+    const t = (iso: string | null) => (iso ? new Date(iso).getTime() : Infinity);
+    if (sort === "votes" || tab === "star") return list.sort((a, b) => b.voters.length - a.voters.length || t(a.end) - t(b.end));
+    if (sort === "new") return list.sort((a, b) => b.firstSeenAt.localeCompare(a.firstSeenAt));
+    if (tab === "soon") return list.sort((a, b) => t(a.start) - t(b.start));
+    return list.sort((a, b) => t(a.end) - t(b.end));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, tab, freeOnly, gu, q, sort]);
+
+  async function toggleStar(e: ExhibitionItem) {
+    const set = (on: boolean, voters: Voter[]) => setItems((all) => all.map((x) => (x.id === e.id ? { ...x, starred: on, voters } : x)));
+    const meV: Voter = { id: me?.id ?? "me", name: me?.name ?? "나" };
+    set(!e.starred, e.starred ? e.voters.filter((v) => v.id !== meV.id) : [...e.voters, meV]);
+    const res = await fetch(`/api/exhibitions/${e.id}/star`, { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { set(e.starred, e.voters); return; }
+    set(data.starred, data.voters ?? []);
+  }
+
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "now", label: "진행 중" },
+    { id: "soon", label: "곧 시작" },
+    { id: "star", label: "🙋 가고 싶은" },
+  ];
+
+  return (
+    <div className="contests">
+      {switcher}
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">서울 사진 전시</h1>
+          <p className="page-sub">서울문화포털과 사진 전시 공간(뮤지엄한미·KP갤러리·그라운드시소)의 서울 사진 전시를 매일 아침 모아 와요. 새 전시가 생기면 알림이 가요.</p>
+        </div>
+      </div>
+
+      <div className="notice-tabs" role="tablist" aria-label="전시 구분">
+        {tabs.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} className={`notice-tab${tab === t.id ? " on" : ""}`} onClick={() => setTab(t.id)}>
+            {t.label}
+            <span className="notice-tab-n">{counts[t.id]}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="ct-tools">
+        <input className="ct-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="전시명·작가·장소 검색" aria-label="전시 검색" />
+        <button type="button" className={`chip chip-btn${freeOnly ? " sel" : ""}`} aria-pressed={freeOnly} onClick={() => setFreeOnly(!freeOnly)}>무료만</button>
+        {gus.length > 1 && (
+          <select className="ct-sort" value={gu} onChange={(e) => setGu(e.target.value)} aria-label="자치구">
+            <option value="">모든 구</option>
+            {gus.map((g) => <option key={g} value={g}>{g}</option>)}
+          </select>
+        )}
+        <select className="ct-sort" value={sort} onChange={(e) => setSort(e.target.value as "end" | "new" | "votes")} aria-label="정렬">
+          <option value="end">{tab === "soon" ? "시작 빠른순" : "종료 임박순"}</option>
+          <option value="new">새로 올라온 순</option>
+          <option value="votes">체크 많은 순</option>
+        </select>
+      </div>
+
+      {shown.length === 0 ? (
+        <p className="muted-note">
+          {tab === "star" ? "아직 아무도 체크하지 않았어요. 보러 가고 싶은 전시에 🙋 가고 싶어요를 눌러 주세요." : freeOnly || gu || q ? "조건에 맞는 전시가 없어요." : tab === "soon" ? "곧 시작하는 사진 전시가 없어요." : "지금 열리는 사진 전시가 없어요."}
+        </p>
+      ) : (
+        <div className="ct-list">
+          {shown.map((e) => <ExhibitionCard key={e.id} e={e} onStar={() => toggleStar(e)} />)}
+        </div>
+      )}
+      <p className="ct-foot">
+        서울문화포털의 사진 전시와 뮤지엄한미·KP갤러리·그라운드시소(서울 지점 사진전)의 전시를 모아요. 그 밖의 작은 갤러리 전시는 빠질 수 있어요. 관람 시간·휴관일은 원문에서 다시 확인하세요.
+      </p>
+    </div>
+  );
+}
+
+function ExhibitionCard({ e, onStar }: { e: ExhibitionItem; onStar: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [imgOk, setImgOk] = useState(!!e.image);
+  const toStart = daysFromToday(e.start);
+  const toEnd = daysFromToday(e.end);
+  const isNew = Date.now() - new Date(e.firstSeenAt).getTime() < NEW_DAYS * 86_400_000;
+  const link = e.sources[0]?.url || e.homepage;
+  const status =
+    toStart !== null && toStart > 0
+      ? { text: `${md(e.start)} 시작`, tone: "" }
+      : toEnd === null
+        ? { text: "상설", tone: "" }
+        : toEnd === 0
+          ? { text: "오늘 종료", tone: " hot" }
+          : { text: `종료 D-${toEnd}`, tone: toEnd <= 7 ? " hot" : toEnd <= 14 ? " warm" : "" };
+
+  return (
+    <article className="ct-card">
+      {imgOk && (
+        <a className="ct-poster" href={link} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={e.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setImgOk(false)} />
+        </a>
+      )}
+      <div className="ct-body">
+        <div className="ct-badges">
+          <span className={`ct-dday${status.tone}`}>{status.text}</span>
+          {e.free === true && <span className="ct-tag seoul">무료</span>}
+          {isNew && <span className="badge notice-new">NEW</span>}
+        </div>
+        <h3 className="ct-title">{e.title}</h3>
+        <dl className="ct-meta">
+          {e.subtitle && (<><dt>작가</dt><dd>{e.subtitle}</dd></>)}
+          {e.venue && (<><dt>장소</dt><dd>{e.venue}{e.gu ? ` · ${e.gu}` : ""}</dd></>)}
+          {(e.start || e.end) && (<><dt>기간</dt><dd>{md(e.start)} ~ {md(e.end)}</dd></>)}
+          {e.hours && (<><dt>시간</dt><dd>{e.hours}</dd></>)}
+          {e.fee && e.fee !== "무료" && (<><dt>관람료</dt><dd>{e.fee}</dd></>)}
+        </dl>
+        {e.summary && (
+          <>
+            <p className={`ct-summary${open ? "" : " clamp"}`}>{e.summary}</p>
+            {e.summary.length > 90 && <button type="button" className="notice-more" onClick={() => setOpen(!open)}>{open ? "접기" : "더 보기"}</button>}
+          </>
+        )}
+        <div className="ct-links">
+          {e.sources.map((s) => (
+            <a key={s.site} className="btn btn-primary btn-xs" href={s.url} target="_blank" rel="noopener noreferrer">{SITE_LABEL[s.site] ?? s.site} 상세 ↗</a>
+          ))}
+          {e.homepage && <a className="btn btn-line btn-xs" href={e.homepage} target="_blank" rel="noopener noreferrer">홈페이지 ↗</a>}
+        </div>
+        <VoteBar label="가고 싶어요" voters={e.voters} mine={e.starred} onToggle={onStar} />
+      </div>
+    </article>
+  );
+}

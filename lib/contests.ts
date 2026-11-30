@@ -1,5 +1,6 @@
 import { connectDB } from "./mongodb";
 import { Contest } from "@/models/Contest";
+import { Exhibition } from "@/models/Exhibition";
 import { User } from "@/models/User";
 import { deptIdsWith } from "./dept";
 import { notify } from "./notify";
@@ -42,7 +43,7 @@ export function textOf(html: string) {
     .replace(/\s*\n\s*/g, "\n")
     .trim();
 }
-const oneLine = (s: string, max = 300) => s.replace(/\s+/g, " ").trim().slice(0, max);
+export const oneLine = (s: string, max = 300) => s.replace(/\s+/g, " ").trim().slice(0, max);
 
 /** 중복 판별용 제목 — 괄호·따옴표·기호·공백 차이를 무시 ("[신라불교초전지] 가족사진 공모전" = "신라불교초전지 가족사진 공모전") */
 export function titleKey(title: string) {
@@ -62,9 +63,9 @@ function period(s: string): [Date | null, Date | null] {
   return [a ? kstDate(a, false) : null, b ? kstDate(b, true) : null];
 }
 
-async function fetchHtml(url: string): Promise<string> {
+export async function fetchHtml(url: string): Promise<string> {
   const res = await fetch(url, {
-    headers: { "User-Agent": UA, "Accept-Language": "ko-KR,ko;q=0.9" },
+    headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8", "Accept-Language": "ko-KR,ko;q=0.9" },
     signal: AbortSignal.timeout(15_000),
     cache: "no-store",
   });
@@ -73,7 +74,7 @@ async function fetchHtml(url: string): Promise<string> {
 }
 
 /** 동시에 n개씩 */
-async function mapLimit<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Promise<R[]> {
+export async function mapLimit<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let i = 0;
   await Promise.all(
@@ -286,16 +287,17 @@ export function daysLeft(end: Date | null | undefined, now = Date.now()): number
 export const ddayLabel = (n: number | null) => (n === null ? "상시" : n === 0 ? "오늘 마감" : n > 0 ? `D-${n}` : "마감");
 
 /**
- * 아직 보고하지 않은 새 공모전을 공모전 기능을 켠 과 구성원에게 한 번에 알린다 (서울 먼저, 마감 가까운 순).
- * 보낸 공모전은 reported=true. 보낼 사람이 없어도 표시해서 나중에 한꺼번에 몰려가지 않게 한다.
+ * 아직 보고하지 않은 새 공모전·전시를 공모전 기능을 켠 과 구성원에게 한 번에 알린다 (공모전은 서울 먼저·마감 가까운 순).
+ * 보낸 항목은 reported=true. 보낼 사람이 없어도 표시해서 나중에 한꺼번에 몰려가지 않게 한다.
  */
-export async function reportNewContests(): Promise<{ contests: number; recipients: number }> {
+export async function reportNewContests(): Promise<{ contests: number; exhibitions: number; recipients: number }> {
   await connectDB();
-
-  const fresh: any[] = await Contest.find({ reported: false, $or: [{ endDate: null }, { endDate: { $gte: new Date() } }] })
-    .sort({ seoul: -1, endDate: 1 })
-    .lean();
-  if (fresh.length === 0) return { contests: 0, recipients: 0 };
+  const live = () => ({ $or: [{ endDate: null }, { endDate: { $gte: new Date() } }] });
+  const [fresh, freshEx]: [any[], any[]] = await Promise.all([
+    Contest.find({ reported: false, ...live() }).sort({ seoul: -1, endDate: 1 }).lean(),
+    Exhibition.find({ reported: false, ...live() }).sort({ endDate: 1 }).lean(),
+  ]);
+  if (fresh.length === 0 && freshEx.length === 0) return { contests: 0, exhibitions: 0, recipients: 0 };
 
   const teamIds = await deptIdsWith("contests");
   const users: any[] = teamIds.length
@@ -304,11 +306,25 @@ export async function reportNewContests(): Promise<{ contests: number; recipient
   const ids = users.map((u) => String(u._id));
 
   if (ids.length > 0) {
-    const MAX = 8;
-    const lines = fresh.slice(0, MAX).map((c) => `• ${c.seoul ? "[서울] " : ""}${c.title} (${ddayLabel(daysLeft(c.endDate))})`);
-    if (fresh.length > MAX) lines.push(`외 ${fresh.length - MAX}건`);
-    await notify(ids, { type: "contest", title: `새 사진 공모전 ${fresh.length}건`, body: lines.join("\n"), link: "/contests" });
+    const MAX = 6;
+    const lines: string[] = [];
+    if (fresh.length) {
+      lines.push(`🏆 공모전 ${fresh.length}건`);
+      lines.push(...fresh.slice(0, MAX).map((c) => `• ${c.seoul ? "[서울] " : ""}${c.title} (${ddayLabel(daysLeft(c.endDate))})`));
+      if (fresh.length > MAX) lines.push(`외 ${fresh.length - MAX}건`);
+    }
+    if (freshEx.length) {
+      if (lines.length) lines.push("");
+      lines.push(`🖼 서울 사진 전시 ${freshEx.length}건`);
+      lines.push(...freshEx.slice(0, MAX).map((e) => `• ${e.title}${e.venue ? ` — ${e.venue}` : ""}`));
+      if (freshEx.length > MAX) lines.push(`외 ${freshEx.length - MAX}건`);
+    }
+    const title = [fresh.length && `사진 공모전 ${fresh.length}건`, freshEx.length && `사진 전시 ${freshEx.length}건`].filter(Boolean).join(" · ");
+    await notify(ids, { type: "contest", title: `새 ${title}`, body: lines.join("\n"), link: fresh.length ? "/contests" : "/contests/exhibitions" });
   }
-  await Contest.updateMany({ _id: { $in: fresh.map((c) => c._id) } }, { $set: { reported: true } });
-  return { contests: fresh.length, recipients: ids.length };
+  await Promise.all([
+    Contest.updateMany({ _id: { $in: fresh.map((c) => c._id) } }, { $set: { reported: true } }),
+    Exhibition.updateMany({ _id: { $in: freshEx.map((c) => c._id) } }, { $set: { reported: true } }),
+  ]);
+  return { contests: fresh.length, exhibitions: freshEx.length, recipients: ids.length };
 }
