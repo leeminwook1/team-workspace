@@ -2,9 +2,9 @@
 //  · 화면(HTML)·API: 항상 네트워크 (일정 등 개인 데이터는 기기에 저장하지 않음). 연결이 없을 때만 /offline.html
 //  · /_next/static (빌드마다 이름이 바뀌는 JS·CSS)·아이콘: 한 번 받으면 기기에 보관 → 다음부터 즉시 로드
 // 바꿀 때는 VERSION을 올리면 옛 캐시가 정리된다.
-const VERSION = "chq-v1";
+const VERSION = "chq-v2"; // v2: 달력 아이콘으로 교체
 const STATIC = `${VERSION}-static`;
-const SHELL = ["/offline.html", "/icon.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png", "/manifest.webmanifest"];
+const SHELL = ["/offline.html", "/chq-icon.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png", "/manifest.webmanifest"];
 const MAX_STATIC = 300; // 배포가 쌓여도 기기 저장 공간을 너무 쓰지 않게
 
 self.addEventListener("install", (event) => {

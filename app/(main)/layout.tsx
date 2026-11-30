@@ -61,7 +61,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   const brandName = myDept?.name ?? APP_NAME;
   const brand = (
     <>
-      <span className="glyph">{brandName.slice(0, 1)}</span>
+      <img className="glyph glyph-img" src="/chq-icon.svg" alt="" />
       <span className="word">{brandName.endsWith("과") && brandName.length > 1 ? <>{brandName.slice(0, -1)}<b>과</b></> : brandName}</span>
     </>
   );

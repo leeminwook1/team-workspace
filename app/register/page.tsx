@@ -73,7 +73,7 @@ export default function RegisterPage() {
     <div className="auth-wrap">
       <div className="card auth-card">
         <div className="brand" style={{ marginBottom: 22 }}>
-          <span className="glyph">C</span>
+          <img className="glyph glyph-img" src="/chq-icon.svg" alt="" />
           <span className="word">C<b>HQ</b></span>
         </div>
         <h1>가입 신청</h1>

@@ -20,7 +20,8 @@ if (typeof window !== "undefined") {
 }
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 
-export type InstallEnv = "installed" | "prompt" | "ios" | "inapp" | "manual" | "unknown";
+// prompt = 설치 창을 버튼으로 띄울 수 있음 / samsung·android·ios = 브라우저 메뉴로 직접 설치 / manual = PC 등
+export type InstallEnv = "installed" | "prompt" | "ios" | "samsung" | "android" | "inapp" | "manual" | "unknown";
 
 function detect(): InstallEnv {
   if (typeof window === "undefined") return "unknown";
@@ -31,6 +32,8 @@ function detect(): InstallEnv {
   if (deferred) return "prompt";
   const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   if (ios) return "ios";
+  if (/SamsungBrowser/i.test(ua)) return "samsung"; // 갤럭시 기본 브라우저 — 메뉴가 아래쪽 ≡
+  if (/Android/i.test(ua)) return "android"; // 안드로이드 Chrome 등 — 메뉴가 오른쪽 위 ⋮
   return "manual";
 }
 
@@ -64,8 +67,10 @@ export function PwaRegister() {
 /** 설치 안내 문구 — 설정 카드·하단 배너 공용 */
 export function InstallSteps({ env }: { env: InstallEnv }) {
   if (env === "ios") return <>Safari 아래쪽 <b>공유 버튼(□↑)</b> → <b>홈 화면에 추가</b>를 누르세요.</>;
-  if (env === "inapp") return <>카카오톡 같은 앱 안에서는 설치할 수 없어요. 오른쪽 위·아래 <b>⋯ 메뉴 → 다른 브라우저로 열기</b>(아이폰은 Safari, 안드로이드는 Chrome)로 연 뒤 설치하세요.</>;
-  if (env === "manual") return <>브라우저 메뉴(<b>⋮</b>)에서 <b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 누르세요.</>;
+  if (env === "samsung") return <>아래쪽 <b>≡ 메뉴</b> → <b>현재 페이지 추가</b> → <b>홈 화면</b>을 누르세요. 주소창에 설치 아이콘이 보이면 그걸 눌러도 돼요.</>;
+  if (env === "android") return <>Chrome 오른쪽 위 <b>⋮ 메뉴</b> → <b>앱 설치</b>(또는 <b>홈 화면에 추가</b>) → <b>설치</b>를 누르세요.</>;
+  if (env === "inapp") return <>카카오톡 같은 앱 안에서는 설치할 수 없어요. <b>⋯ 메뉴 → 다른 브라우저로 열기</b>(아이폰은 Safari, 안드로이드는 Chrome)로 연 뒤 설치하세요.</>;
+  if (env === "manual") return <>주소창 오른쪽의 <b>설치 아이콘</b>이나 브라우저 메뉴(<b>⋮</b>) → <b>앱 설치</b>를 누르세요.</>;
   return null;
 }
 
