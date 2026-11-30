@@ -8,7 +8,7 @@ export function ContestSwitch({ current, contests, exhibitions }: { current: "co
         🏆 공모전 <span>{contests}</span>
       </Link>
       <Link href="/contests/exhibitions" role="tab" aria-selected={current === "exhibitions"} className={current === "exhibitions" ? "on" : undefined}>
-        🖼 서울 사진 전시 <span>{exhibitions}</span>
+        🖼 서울 전시 <span>{exhibitions}</span>
       </Link>
     </div>
   );

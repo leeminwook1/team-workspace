@@ -1,6 +1,6 @@
 import { Schema, models, model } from "mongoose";
 
-// 서울 사진 전시 — 매일 아침 서울시 문화행사 API·네오룩에서 모아 온다 (lib/exhibitions.ts).
+// 서울 전시 — 매일 아침 서울시 문화행사 API·사진 전시 공간에서 관심 분야별로 모아 온다 (lib/exhibitions.ts).
 const ExhibitionSchema = new Schema(
   {
     key: { type: String, required: true, unique: true }, // 중복 판별 (정규화 제목 + 장소)
@@ -9,6 +9,7 @@ const ExhibitionSchema = new Schema(
     venue: { type: String, default: "", maxlength: 200 },
     address: { type: String, default: "", maxlength: 200 },
     gu: { type: String, default: "", maxlength: 20 }, // 자치구
+    fields: { type: [String], default: [] }, // 분야 (lib/fields.ts)
     startDate: { type: Date, default: null },
     endDate: { type: Date, default: null }, // 그날 23:59 KST
     fee: { type: String, default: "", maxlength: 200 }, // 관람료 ("무료" 등)

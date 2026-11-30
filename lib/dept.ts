@@ -1,6 +1,7 @@
 import { connectDB } from "./mongodb";
 import { Team } from "@/models/Team";
 import type { SessionUser } from "./permissions";
+import { normalizeFields, type FieldKey } from "./fields";
 
 // 과(=Team) — 한 사이트에서 여러 과가 함께 쓴다.
 // - 과장·부과장·과원은 소속 과 하나(User.teamId)만 보고 등록한다.
@@ -18,11 +19,11 @@ export const FEATURE_LABEL: Record<FeatureKey, { label: string; desc: string }> 
   assignments: { label: "과제·베스트 컷", desc: "레퍼런스 촬영 과제 출제·제출·베스트 컷" },
   eventPositions: { label: "행사 포지션", desc: "행사 당일 서는 위치(중앙·상수·하수…) 배치" },
   stats: { label: "촬영 통계", desc: "월별 촬영·사람별 촬영·장비 가동률" },
-  contests: { label: "사진 공모전·전시", desc: "사진 공모전과 서울 사진 전시 모아 보기 · 새로 생기면 아침 알림" },
+  contests: { label: "공모전·전시", desc: "과 관심 분야(사진·영상·디자인·음악)의 공모전과 서울 전시 모아 보기 · 새로 생기면 아침 알림" },
 };
 const ALL_OFF: DeptFeatures = { pipeline: false, assignments: false, eventPositions: false, stats: false, contests: false };
 
-export type Dept = { id: string; name: string; color: string; features: DeptFeatures; telegramChatId: string };
+export type Dept = { id: string; name: string; color: string; features: DeptFeatures; telegramChatId: string; contestFields: FieldKey[] };
 
 /** features 필드가 없는 과 = 기본 기능만 (사진과는 scripts/migrate-multi-dept.ts 로 명시적으로 켠다) */
 export function normalizeFeatures(f: any): DeptFeatures {
@@ -40,6 +41,7 @@ export async function getDepts(): Promise<Dept[]> {
   const ts: any[] = await Team.find({ isActive: true }).sort({ order: 1, createdAt: 1 }).lean();
   const list = ts.map((t) => ({
     id: String(t._id), name: t.name, color: t.color, features: normalizeFeatures(t.features), telegramChatId: t.telegramChatId ?? "",
+    contestFields: normalizeFields(t.contestFields),
   }));
   cache = { at: Date.now(), list };
   return list;
@@ -117,4 +119,15 @@ export async function deptByName(name: string | null | undefined): Promise<Dept 
   if (!q) return null;
   const all = await getDepts();
   return all.find((d) => d.name === q) ?? all.find((d) => d.name.replace(/과$/, "") === q.replace(/과$/, "")) ?? null;
+}
+
+/**
+ * 공모전·전시에서 이 사용자가 볼 분야.
+ * - 과원: 소속 과의 관심 분야 (공모전 기능이 꺼져 있으면 빈 배열)
+ * - 부장단·관리자: 공모전 기능을 켠 모든 과의 분야 합집합
+ */
+export async function contestFieldsFor(user: Pick<SessionUser, "role" | "teamId">): Promise<FieldKey[]> {
+  const depts = (await getDepts()).filter((d) => d.features.contests);
+  const mine = isOrgUser(user) ? depts : depts.filter((d) => d.id === String(user.teamId));
+  return Array.from(new Set(mine.flatMap((d) => d.contestFields)));
 }

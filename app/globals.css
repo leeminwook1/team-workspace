@@ -3350,3 +3350,8 @@ a { color: inherit; text-decoration: none; }
 .ct-voters { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; }
 .ct-voter { font-size: 12px; font-weight: 600; color: var(--ink-soft); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }
 .ct-voters-more { font-size: 12px; font-weight: 700; color: var(--ink-faint); background: none; border: 0; cursor: pointer; padding: 2px 4px; }
+.dept-feat-row:has(.dept-fields) { flex-wrap: wrap; }
+.dept-fields { flex-basis: 100%; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); }
+.dept-fields-label { font-size: 12px; font-weight: 700; color: var(--ink-faint); margin-right: 2px; }
+.ct-fields { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.ct-tag.ct-field { font-weight: 600; }

@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { VoteBar, type Voter } from "./VoteBar";
+import { FieldChips, FieldTags } from "./FieldChips";
+import { fieldLabel, type FieldKey } from "@/lib/fields";
 
 export type ExhibitionItem = {
   id: string;
@@ -11,6 +13,7 @@ export type ExhibitionItem = {
   venue: string;
   address: string;
   gu: string;
+  fields: string[]; // 분야 (내 과 관심 분야 중)
   start: string | null;
   end: string | null;
   fee: string;
@@ -37,17 +40,19 @@ function md(iso: string | null) {
 
 type Tab = "now" | "soon" | "star";
 
-export default function ExhibitionBoard({ items: initial, switcher }: { items: ExhibitionItem[]; switcher?: React.ReactNode }) {
+export default function ExhibitionBoard({ items: initial, fields, switcher }: { items: ExhibitionItem[]; fields: FieldKey[]; switcher?: React.ReactNode }) {
   const [items, setItems] = useState(initial);
   const me = useSession().data?.user as { id?: string; name?: string } | undefined;
   const [tab, setTab] = useState<Tab>("now");
   const [freeOnly, setFreeOnly] = useState(false);
+  const [field, setField] = useState<FieldKey | "">("");
   const [gu, setGu] = useState("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"end" | "new" | "votes">("end");
 
   const upcoming = (e: ExhibitionItem) => (daysFromToday(e.start) ?? 0) > 0;
-  const counts = { now: items.filter((e) => !upcoming(e)).length, soon: items.filter(upcoming).length, star: items.filter((e) => e.voters.length > 0).length };
+  const inField = (e: ExhibitionItem) => !field || e.fields.includes(field);
+  const counts = { now: items.filter((e) => inField(e) && !upcoming(e)).length, soon: items.filter((e) => inField(e) && upcoming(e)).length, star: items.filter((e) => inField(e) && e.voters.length > 0).length };
   const gus = Array.from(new Set(items.map((e) => e.gu).filter(Boolean))).sort();
 
   const shown = useMemo(() => {
@@ -57,6 +62,7 @@ export default function ExhibitionBoard({ items: initial, switcher }: { items: E
       if (tab === "soon" && !upcoming(e)) return false;
       if (tab === "star" && e.voters.length === 0) return false;
       if (freeOnly && e.free !== true) return false;
+      if (!inField(e)) return false;
       if (gu && e.gu !== gu) return false;
       const hay = `${e.title} ${e.subtitle} ${e.venue} ${e.gu} ${e.summary}`.toLowerCase();
       return words.every((w) => hay.includes(w));
@@ -67,7 +73,7 @@ export default function ExhibitionBoard({ items: initial, switcher }: { items: E
     if (tab === "soon") return list.sort((a, b) => t(a.start) - t(b.start));
     return list.sort((a, b) => t(a.end) - t(b.end));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, tab, freeOnly, gu, q, sort]);
+  }, [items, tab, freeOnly, field, gu, q, sort]);
 
   async function toggleStar(e: ExhibitionItem) {
     const set = (on: boolean, voters: Voter[]) => setItems((all) => all.map((x) => (x.id === e.id ? { ...x, starred: on, voters } : x)));
@@ -90,11 +96,12 @@ export default function ExhibitionBoard({ items: initial, switcher }: { items: E
       {switcher}
       <div className="page-head">
         <div>
-          <h1 className="page-title">서울 사진 전시</h1>
-          <p className="page-sub">서울문화포털과 사진 전시 공간(뮤지엄한미·KP갤러리·그라운드시소)의 서울 사진 전시를 매일 아침 모아 와요. 새 전시가 생기면 알림이 가요.</p>
+          <h1 className="page-title">{fields.length === 1 ? `서울 ${fieldLabel(fields)} 전시` : "서울 전시"}</h1>
+          <p className="page-sub">서울문화포털{fields.includes("photo") ? "과 사진 전시 공간(뮤지엄한미·KP갤러리·그라운드시소)" : ""}에서 {fieldLabel(fields)} 전시를 매일 아침 모아 와요. 새 전시가 생기면 알림이 가요.</p>
         </div>
       </div>
 
+      <FieldChips fields={fields} value={field} onChange={setField} />
       <div className="notice-tabs" role="tablist" aria-label="전시 구분">
         {tabs.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={`notice-tab${tab === t.id ? " on" : ""}`} onClick={() => setTab(t.id)}>
@@ -122,7 +129,7 @@ export default function ExhibitionBoard({ items: initial, switcher }: { items: E
 
       {shown.length === 0 ? (
         <p className="muted-note">
-          {tab === "star" ? "아직 아무도 체크하지 않았어요. 보러 가고 싶은 전시에 🙋 가고 싶어요를 눌러 주세요." : freeOnly || gu || q ? "조건에 맞는 전시가 없어요." : tab === "soon" ? "곧 시작하는 사진 전시가 없어요." : "지금 열리는 사진 전시가 없어요."}
+          {tab === "star" ? "아직 아무도 체크하지 않았어요. 보러 가고 싶은 전시에 🙋 가고 싶어요를 눌러 주세요." : freeOnly || gu || q || field ? "조건에 맞는 전시가 없어요." : tab === "soon" ? "곧 시작하는 전시가 없어요." : "지금 열리는 전시가 없어요."}
         </p>
       ) : (
         <div className="ct-list">
@@ -130,7 +137,7 @@ export default function ExhibitionBoard({ items: initial, switcher }: { items: E
         </div>
       )}
       <p className="ct-foot">
-        서울문화포털의 사진 전시와 뮤지엄한미·KP갤러리·그라운드시소(서울 지점 사진전)의 전시를 모아요. 그 밖의 작은 갤러리 전시는 빠질 수 있어요. 관람 시간·휴관일은 원문에서 다시 확인하세요.
+        서울문화포털 전시 중 제목·장소·작가에 분야 단어가 들어간 것{fields.includes("photo") ? "과 뮤지엄한미·KP갤러리·그라운드시소(서울 지점 사진전)의 전시" : ""}를 모아요. 그 밖의 작은 갤러리 전시는 빠질 수 있어요. 관람 시간·휴관일은 원문에서 다시 확인하세요.
       </p>
     </div>
   );
@@ -164,6 +171,7 @@ function ExhibitionCard({ e, onStar }: { e: ExhibitionItem; onStar: () => void }
         <div className="ct-badges">
           <span className={`ct-dday${status.tone}`}>{status.text}</span>
           {e.free === true && <span className="ct-tag seoul">무료</span>}
+          <FieldTags fields={e.fields} />
           {isNew && <span className="badge notice-new">NEW</span>}
         </div>
         <h3 className="ct-title">{e.title}</h3>

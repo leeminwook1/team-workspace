@@ -13,7 +13,7 @@ const PREF_ITEMS: { key: keyof NotifyPrefs; label: string; desc: string; leaderO
   { key: "directive", label: "TODO", desc: "과장이 TODO를 보냈을 때 · 내가 보낸 TODO를 과원이 완료했을 때" },
   { key: "equip", label: "장비 예약·반납", desc: "장비 예약·반납·미반납·수령 예정 알림" },
   { key: "weekly", label: "주간 촬영 보고", desc: "매주 월요일 9시 — 지난주 촬영·이번 주 예정 (과장·부과장)", leaderOnly: true },
-  { key: "contest", label: "새 사진 공모전·전시", desc: "아침에 새로 올라온 사진 공모전·서울 사진 전시 (공모전 기능을 쓰는 과)", contestOnly: true },
+  { key: "contest", label: "새 공모전·전시", desc: "아침에 새로 올라온 우리 과 관심 분야의 공모전·서울 전시", contestOnly: true },
 ];
 
 export default function AccountSettings({

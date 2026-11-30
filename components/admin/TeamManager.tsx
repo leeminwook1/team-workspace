@@ -1,4 +1,5 @@
 "use client";
+import { FIELDS, FIELD_KEYS, fieldLabel, type FieldKey } from "@/lib/fields";
 import { ModalClose } from "@/components/ModalClose";
 
 import { useState } from "react";
@@ -9,7 +10,7 @@ import { ColorPicker, PRESET_COLORS } from "@/components/admin/ColorPicker";
 type Features = { pipeline: boolean; assignments: boolean; eventPositions: boolean; stats: boolean; contests: boolean };
 type TeamRow = {
   id: string; name: string; slug: string; color: string; isActive: boolean;
-  telegramChatId: string; features: Features; members: number;
+  telegramChatId: string; features: Features; contestFields: FieldKey[]; members: number;
 };
 
 // 과별 기능 — lib/dept.ts FEATURE_LABEL과 같은 순서
@@ -18,7 +19,7 @@ const FEATURES: { key: keyof Features; label: string; desc: string }[] = [
   { key: "assignments", label: "과제·베스트 컷", desc: "레퍼런스 촬영 과제 출제·제출·베스트 컷" },
   { key: "eventPositions", label: "행사 포지션", desc: "행사 당일 서는 위치(중앙·상수·하수…) 배치" },
   { key: "stats", label: "촬영 통계", desc: "월별 촬영·사람별 촬영·장비 가동률" },
-  { key: "contests", label: "사진 공모전·전시", desc: "사진 공모전과 서울 사진 전시 모아 보기 · 새로 생기면 아침 알림" },
+  { key: "contests", label: "공모전·전시", desc: "과 관심 분야의 공모전과 서울 전시 모아 보기 · 새로 생기면 아침 알림" },
 ];
 const NO_FEATURES: Features = { pipeline: false, assignments: false, eventPositions: false, stats: false, contests: false };
 
@@ -98,7 +99,7 @@ function DeptCard({ t, onEdit, onRemove }: { t: TeamRow; onEdit: () => void; onR
       </div>
       <div className="dept-card-feats">
         {on.length === 0 ? <span className="dept-feat none">기본 기능만 (일정·장비·행사·TODO·공지)</span>
-          : on.map((f) => <span key={f.key} className="dept-feat">{f.label}</span>)}
+          : on.map((f) => <span key={f.key} className="dept-feat">{f.key === "contests" ? `공모전·전시 (${fieldLabel(t.contestFields)})` : f.label}</span>)}
       </div>
       {t.telegramChatId && <p className="dept-card-tg">📣 단체방 브리핑 연결됨</p>}
       <div className="dept-card-actions">
@@ -116,19 +117,21 @@ function EditModal({ team, onClose, onSaved }: { team: TeamRow | null; onClose: 
   const [active, setActive] = useState(team?.isActive ?? true);
   const [features, setFeatures] = useState<Features>({ ...NO_FEATURES, ...(team?.features ?? {}) });
   const [tgChatId, setTgChatId] = useState(team?.telegramChatId ?? "");
+  const [fields, setFields] = useState<FieldKey[]>(team?.contestFields ?? ["photo"]);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) { setErr("과 이름을 입력하세요."); return; }
+    if (features.contests && fields.length === 0) { setErr("공모전·전시 관심 분야를 하나 이상 고르세요."); return; }
     setBusy(true); setErr("");
     try {
       const res = await fetch(isNew ? "/api/teams" : `/api/teams/${team!.id}`, {
         method: isNew ? "POST" : "PATCH", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(), slug: team?.slug ?? makeSlug(name.trim()), color, isActive: active,
-          telegramChatId: tgChatId.trim(), features,
+          telegramChatId: tgChatId.trim(), features, contestFields: fields,
         }),
       });
       const data = await res.json().catch(() => ({} as any));
@@ -170,6 +173,20 @@ function EditModal({ team, onClose, onSaved }: { team: TeamRow | null; onClose: 
                     onClick={() => setFeatures((p) => ({ ...p, [f.key]: !p[f.key] }))}>
                     <span className="toggle-knob" />
                   </button>
+                  {f.key === "contests" && features.contests && (
+                    <div className="dept-fields" role="group" aria-label="공모전·전시 관심 분야">
+                      <span className="dept-fields-label">관심 분야</span>
+                      {FIELD_KEYS.map((k) => {
+                        const on = fields.includes(k);
+                        return (
+                          <button type="button" key={k} aria-pressed={on} className={`chip chip-btn${on ? " sel" : ""}`}
+                            onClick={() => setFields((p) => (on ? p.filter((x) => x !== k) : [...p, k]))}>
+                            {FIELDS[k].emoji} {FIELDS[k].label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

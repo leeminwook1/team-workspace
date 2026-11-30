@@ -24,6 +24,7 @@ const TeamSchema = new Schema(
       default: undefined,
     },
     order: { type: Number, default: 0 }, // 표시 순서
+    contestFields: { type: [String], default: undefined }, // 공모전·전시 관심 분야 (lib/fields.ts) — 없으면 사진
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }

@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useSession } from "next-auth/react";
 import { VoteBar, type Voter } from "./VoteBar";
+import { FieldChips, FieldTags } from "./FieldChips";
+import { fieldLabel, type FieldKey } from "@/lib/fields";
 
 export type ContestItem = {
   id: string;
@@ -12,6 +14,7 @@ export type ContestItem = {
   target: string;
   region: string;
   seoul: boolean;
+  fields: string[]; // 분야 (내 과 관심 분야 중)
   start: string | null;
   end: string | null;
   prize: string;
@@ -41,21 +44,23 @@ function md(iso: string | null) {
 
 type Tab = "open" | "star" | "past";
 
-export default function ContestBoard({ items: initial, canSync, lastFound, switcher }: { items: ContestItem[]; canSync: boolean; lastFound: string | null; switcher?: React.ReactNode }) {
+export default function ContestBoard({ items: initial, fields, canSync, lastFound, switcher }: { items: ContestItem[]; fields: FieldKey[]; canSync: boolean; lastFound: string | null; switcher?: React.ReactNode }) {
   const confirm = useConfirm();
   const me = useSession().data?.user as { id?: string; name?: string } | undefined;
   const [items, setItems] = useState(initial);
   const [tab, setTab] = useState<Tab>("open");
   const [seoulOnly, setSeoulOnly] = useState(false);
+  const [field, setField] = useState<FieldKey | "">("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"end" | "new" | "votes">("end");
   const [syncing, setSyncing] = useState(false);
 
   const isPast = (c: ContestItem) => (daysLeft(c.end) ?? 0) < 0;
+  const inField = (c: ContestItem) => !field || c.fields.includes(field);
   const counts = {
-    open: items.filter((c) => !isPast(c)).length,
-    star: items.filter((c) => c.voters.length > 0 && !isPast(c)).length,
-    past: items.filter(isPast).length,
+    open: items.filter((c) => inField(c) && !isPast(c)).length,
+    star: items.filter((c) => inField(c) && c.voters.length > 0 && !isPast(c)).length,
+    past: items.filter((c) => inField(c) && isPast(c)).length,
   };
 
   const shown = useMemo(() => {
@@ -64,6 +69,7 @@ export default function ContestBoard({ items: initial, canSync, lastFound, switc
       if (tab === "past" ? !isPast(c) : isPast(c)) return false;
       if (tab === "star" && c.voters.length === 0) return false;
       if (seoulOnly && !c.seoul) return false;
+      if (!inField(c)) return false;
       const hay = `${c.title} ${c.host} ${c.region} ${c.summary}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
@@ -73,7 +79,7 @@ export default function ContestBoard({ items: initial, canSync, lastFound, switc
     if (sort === "new") return list.sort((a, b) => b.firstSeenAt.localeCompare(a.firstSeenAt));
     return list.sort((a, b) => endKey(a) - endKey(b));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, tab, seoulOnly, q, sort]);
+  }, [items, tab, seoulOnly, field, q, sort]);
 
   async function toggleStar(c: ContestItem) {
     // 바로 반영하고(내 이름 추가·제거), 서버 응답으로 체크한 사람 목록을 맞춘다. 실패하면 되돌린다
@@ -116,9 +122,9 @@ export default function ContestBoard({ items: initial, canSync, lastFound, switc
       {switcher}
       <div className="page-head">
         <div>
-          <h1 className="page-title">사진 공모전</h1>
+          <h1 className="page-title">{fields.length === 1 ? `${fieldLabel(fields)} 공모전` : "공모전"}</h1>
           <p className="page-sub">
-            위비티·콘테스트코리아의 사진 공모전을 매일 아침 모아 와요. 새 공모전이 생기면 알림이 가요.
+            위비티·콘테스트코리아에서 {fieldLabel(fields)} 공모전을 매일 아침 모아 와요. 새 공모전이 생기면 알림이 가요.
             {lastFound && <> · 마지막으로 새 공모전을 찾은 날 {md(lastFound)}</>}
           </p>
         </div>
@@ -129,6 +135,7 @@ export default function ContestBoard({ items: initial, canSync, lastFound, switc
         )}
       </div>
 
+      <FieldChips fields={fields} value={field} onChange={setField} />
       <div className="notice-tabs" role="tablist" aria-label="공모전 구분">
         {tabs.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={`notice-tab${tab === t.id ? " on" : ""}`} onClick={() => setTab(t.id)}>
@@ -164,7 +171,7 @@ export default function ContestBoard({ items: initial, canSync, lastFound, switc
         </div>
       )}
       <p className="ct-foot">
-        사진·포토·촬영이 제목에 들어간 공모전만 모아요. 접수 조건·일정은 꼭 원문에서 다시 확인하세요. &lsquo;서울&rsquo; 표시는 대회 지역·주최·소개로 판단한 것이라 틀릴 수 있어요.
+        제목에 분야 단어(사진·영상·디자인·음악 등)가 들어간 공모전만 모아요. 접수 조건·일정은 꼭 원문에서 다시 확인하세요. &lsquo;서울&rsquo; 표시는 대회 지역·주최·소개로 판단한 것이라 틀릴 수 있어요.
       </p>
     </div>
   );
@@ -193,6 +200,7 @@ function ContestCard({ c, onStar }: { c: ContestItem; onStar: () => void }) {
           <span className={`ct-dday${tone}`}>{dday}</span>
           {upcoming && <span className="ct-tag">접수 예정</span>}
           {c.seoul && <span className="ct-tag seoul">서울</span>}
+          <FieldTags fields={c.fields} />
           {isNew && <span className="badge notice-new">NEW</span>}
         </div>
         <h3 className="ct-title">{c.title}</h3>
