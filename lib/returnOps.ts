@@ -47,7 +47,8 @@ export async function returnReservations(user: SessionUser, ids: string[], check
 
   if (check && returnedNames.length > 0) {
     const managers = resources.map((r) => (r.managerId ? String(r.managerId) : "")).filter(Boolean);
-    await reportIssue(returnedNames, check, user, managers);
+    const teams = Array.from(new Set(list.map((r) => (r.teamId ? String(r.teamId) : "")).filter(Boolean)));
+    await reportIssue(returnedNames, check, user, managers, teams);
   }
   if (returnedNames.length > 0) {
     const single = returnedNames.length === 1 && list.length === 1;

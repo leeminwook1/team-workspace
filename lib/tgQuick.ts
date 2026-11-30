@@ -4,7 +4,7 @@ import { parseQuickEntry, type QuickParsed } from "./quickEntry";
 import { createTaskCore, createPersonalCore, type TgReply } from "./telegramCommands";
 import { getDraft, setDraft, clearDraft } from "./tgDraft";
 import type { SessionUser } from "./permissions";
-import { featuresFor } from "./dept";
+import { featuresFor, deptByName, getDepts } from "./dept";
 import { ownOrSharedFilter } from "./scope";
 
 // "그냥 쓰기" 등록 — 1:1 대화방에 / 없이 "내일 오후 3시~5시 촬영 연습" 처럼 보내면
@@ -47,14 +47,24 @@ async function shootCategories(user: SessionUser) {
   return cats.map((c) => ({ id: String(c._id), name: c.name as string }));
 }
 
+/** "@사진과"처럼 과 이름과 맞는 @단어는 과 지정으로 떼어낸다 (부장단·관리자용). 나머지 @단어는 장소로 남김 */
+async function splitDept(text: string): Promise<{ text: string; dept: { id: string; name: string } | null }> {
+  for (const m of Array.from(text.matchAll(/(^|\s)@(\S+)/g))) {
+    const d = await deptByName(m[2]);
+    if (d) return { text: (text.slice(0, m.index) + " " + text.slice(m.index! + m[0].length)).replace(/\s+/g, " ").trim(), dept: { id: d.id, name: d.name } };
+  }
+  return { text, dept: null };
+}
+
 /** 1:1 대화방의 / 없는 문장 */
-export async function handleQuickText(user: SessionUser, text: string): Promise<TgReply> {
+export async function handleQuickText(user: SessionUser, rawText: string): Promise<TgReply> {
+  const { text, dept } = await splitDept(rawText);
   const p = parseKst(text);
   // 날짜도 시간도 없는 말(인사 등)은 등록 제안을 하지 않는다
   if (!p.dateFound && p.allDay) return "✍️ 일정을 등록하려면 날짜나 시간을 같이 적어주세요.\n예) 내일 오후 3시~5시 촬영 연습\n\n명령어 안내는 /도움말";
   if (!p.title) return "🤔 무엇을 등록할지 제목도 같이 적어주세요.\n예) 내일 오후 3시~5시 촬영 연습\n\n명령어 안내는 /도움말";
   if (!p.allDay && p.endTime <= p.startTime) return "❌ 종료 시각이 시작보다 빨라요. 다시 적어주세요.";
-  await setDraft(user.id, { kind: "text", text, at: new Date() });
+  await setDraft(user.id, { kind: "text", text: rawText, at: new Date() }); // 과 지정까지 원문 그대로 보관 (버튼 누를 때 다시 해석)
 
   const cats = await shootCategories(user);
   const shootRow: TgButton[] = cats.length
@@ -66,8 +76,14 @@ export async function handleQuickText(user: SessionUser, text: string): Promise<
     [{ text: "취소", data: "qa:x" }],
   ];
   const note = p.dateFound ? "" : "\n(날짜를 안 적어서 오늘로 잡았어요)";
+  // 부장단·관리자는 과가 여럿이면 과를 정해야 과 일정을 만들 수 있다
+  const orgUser = !user.teamId && ["admin", "manager", "deputy", "secretary"].includes(user.role);
+  const depts = await getDepts();
+  const deptHint = orgUser && !dept && depts.length > 1
+    ? `\n\n💡 과 일정으로 올리려면 과를 같이 적어주세요. 예) ${esc(p.title)} 내일 3시 @${esc(depts[0].name)}`
+    : "";
   return {
-    text: `📝 이렇게 등록할까요?\n<b>${esc(p.title)}</b>\n📅 ${label(p)}${p.location ? `\n📍 ${esc(p.location)}` : ""}${note}\n\n어디에 등록할지 골라주세요. 📸 촬영은 촬영 진행 관리가 켜져서 촬영 후 진행 버튼이 와요.`,
+    text: `📝 이렇게 등록할까요?\n<b>${esc(p.title)}</b>\n📅 ${label(p)}${p.location ? `\n📍 ${esc(p.location)}` : ""}${dept ? `\n🏢 ${esc(dept.name)}` : ""}${note}\n\n어디에 등록할지 골라주세요. 📸 촬영은 촬영 진행 관리가 켜져서 촬영 후 진행 버튼이 와요.${deptHint}`,
     html: true,
     buttons,
   };
@@ -90,7 +106,8 @@ export async function handleQuickCallback(p: { user: SessionUser; chatId: string
   }
   await clearDraft(p.user.id); // 두 번 눌러도 한 번만 등록
   await answerCallback(p.callbackId);
-  const q = parseKst(draft.text);
+  const { text: cleanText, dept } = await splitDept(draft.text);
+  const q = parseKst(cleanText);
   const d = toDates(q);
 
   let reply: TgReply;
@@ -103,7 +120,7 @@ export async function handleQuickCallback(p: { user: SessionUser; chatId: string
       const c = cats.find((x) => x.id === catId);
       if (c) { categoryId = c.id; catLabel = c.name; }
     }
-    reply = await createTaskCore(p.user, { title: q.title, ...d, location: q.location, categoryId, catLabel, pipelineOn: kind === "s" });
+    reply = await createTaskCore(p.user, { title: q.title, ...d, location: q.location, categoryId, catLabel, pipelineOn: kind === "s", teamName: dept?.name });
   }
   const r = typeof reply === "string" ? { text: reply } : reply;
   await editTelegramMessage(p.chatId, p.messageId, r.text, { html: typeof reply !== "string" && reply.html, buttons: typeof reply !== "string" ? reply.buttons : undefined });

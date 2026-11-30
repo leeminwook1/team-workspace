@@ -1,7 +1,7 @@
 import { connectDB } from "@/lib/mongodb";
 import { Category } from "@/models/Category";
 import { requireActiveUser, json } from "@/lib/api";
-import { canManageTeams } from "@/lib/permissions";
+import { canManageCategories, canManageCategory, isDeptLead } from "@/lib/permissions";
 import { categorySchema } from "@/lib/validations";
 import { ownOrSharedFilter } from "@/lib/scope";
 import { getDeptById } from "@/lib/dept";
@@ -18,18 +18,21 @@ export async function GET() {
   });
 }
 
-// POST /api/categories — 카테고리 생성 (Admin)
+// POST /api/categories — 카테고리 생성. admin·부장단: 아무 과·공통 / 과장·부과장: 자기 과 전용만
 export async function POST(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
-  if (!canManageTeams(user)) return json({ error: "카테고리 등록 권한이 없습니다." }, 403);
+  if (!canManageCategories(user)) return json({ error: "카테고리 등록 권한이 없습니다." }, 403);
 
   const body = await req.json().catch(() => null);
   const parsed = categorySchema.safeParse(body);
   if (!parsed.success) return json({ error: parsed.error.issues[0].message }, 400);
 
   await connectDB();
-  const teamId = parsed.data.teamId && (await getDeptById(parsed.data.teamId)) ? parsed.data.teamId : null;
+  // 과장·부과장은 요청값과 무관하게 자기 과 분류로
+  const requested = isDeptLead(user.role) ? user.teamId : parsed.data.teamId;
+  const teamId = requested && (await getDeptById(requested)) ? requested : null;
+  if (!canManageCategory(user, teamId)) return json({ error: "그 과에 카테고리를 만들 권한이 없습니다." }, 403);
   const c = await Category.create({ ...parsed.data, teamId, createdBy: user.id });
   return json({ id: String(c._id) }, 201);
 }

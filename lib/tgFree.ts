@@ -83,7 +83,9 @@ export async function handleBookSetCallback(p: { user: SessionUser; chatId: stri
   const set: any = await ResourceSet.findById(setId).select("name resourceIds teamId").lean();
   if (!set || isNaN(startAt.getTime()) || !(endAt > startAt)) { await answerCallback(p.callbackId, "세트를 찾을 수 없어요."); return; }
   const teamId = await resolveDeptId(p.user, set?.teamId ? String(set.teamId) : null);
-  if (!teamId || !canReserve(p.user, teamId)) { await answerCallback(p.callbackId, "예약 권한이 없어요."); return; }
+  // 부장단·관리자 + 공용 세트 + 과가 여럿 → 어느 과 예약인지 정할 수 없음 (권한 문제가 아님)
+  if (!teamId) { await answerCallback(p.callbackId, "어느 과 예약인지 정할 수 없어요. 공용 세트는 웹에서 과를 골라 예약해주세요."); return; }
+  if (!canReserve(p.user, teamId)) { await answerCallback(p.callbackId, "이 과 장비를 예약할 권한이 없어요."); return; }
   if (endAt.getTime() < Date.now()) { await answerCallback(p.callbackId, "이미 지난 시간이에요."); return; }
 
   const ids: string[] = (set.resourceIds ?? []).map(String);

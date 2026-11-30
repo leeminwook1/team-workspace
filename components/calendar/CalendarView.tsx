@@ -1713,7 +1713,7 @@ function TaskDetailModal({
   const inTaskTeam = user?.teamId != null && teamIds.includes(user.teamId);
   const isCreator = !!user?.id && task.createdBy?.id === user.id; // 본인이 만든 일정은 수정·삭제 가능
   const canEdit = isOrgEditor || ((role === "leader" || role === "vice_leader") && inTaskTeam) || isCreator;
-  const canDelete = role === "admin" || (role === "leader" && inTaskTeam) || isCreator;
+  const canDelete = role === "admin" || ((role === "leader" || role === "vice_leader") && inTaskTeam) || isCreator;
   const isAssignee = task.assignees.some((a) => a.id === user?.id);
   const canStatus = canEdit || (role === "member" && inTaskTeam && isAssignee);
 

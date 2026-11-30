@@ -2,7 +2,7 @@ import { connectDB } from "@/lib/mongodb";
 import { Task } from "@/models/Task";
 import { User } from "@/models/User";
 import { requireActiveUser, json, badId } from "@/lib/api";
-import { canEditTaskDoc, isTeamRole } from "@/lib/permissions";
+import { canEditTaskDoc, canSeeTeams, isTeamRole } from "@/lib/permissions";
 import { touchChanged } from "@/lib/changes";
 import { logActivity } from "@/lib/activity";
 import {
@@ -37,6 +37,9 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   await connectDB();
   const task: any = await load(params.id);
   if (!task) return json({ error: "일정을 찾을 수 없습니다." }, 404);
+  // 다른 과 일정의 참석 명단·불참 사유는 보지 못하게 (대상으로 지정된 사람은 예외)
+  const isTarget = (task.rsvp?.targets ?? []).some((x: any) => String(x) === user.id);
+  if (!isTarget && !canSeeTeams(user, (task.teamIds ?? []).map(String))) return json({ error: "다른 과 일정이에요." }, 403);
   if (!task.rsvp?.on && !(task.rsvp?.responses ?? []).length) return json({ summary: null, people: [] });
   return json(await detail(task, user.id));
 }

@@ -17,10 +17,12 @@ export function parseReturnCheck(raw: any): ReturnCheck | null | { error: string
   return c;
 }
 
-/** 이상 신고 — 장비 담당자 + 과장에게 알림 (처리자 본인 제외) */
-export async function reportIssue(names: string[], check: ReturnCheck, actor: { id: string; name?: string | null }, managerIds: string[]) {
+/** 이상 신고 — 장비 담당자 + 그 예약 과의 과장·부과장에게 알림 (처리자 본인 제외). teamIds 없으면 전체 과장·부과장 */
+export async function reportIssue(names: string[], check: ReturnCheck, actor: { id: string; name?: string | null }, managerIds: string[], teamIds: string[] = []) {
   if (check.condition) return;
-  const leaders: any[] = await User.find({ role: "leader", status: "active" }).select("_id").lean();
+  const leaders: any[] = await User.find({
+    role: { $in: ["leader", "vice_leader"] }, status: "active", ...(teamIds.length ? { teamId: { $in: teamIds } } : {}),
+  }).select("_id").lean();
   const to = Array.from(new Set([...managerIds, ...leaders.map((l) => String(l._id))])).filter((id) => id && id !== actor.id);
   await notify(to, {
     type: "reservation",

@@ -35,7 +35,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   r.returnedBy = user.id;
   if (check) r.returnCheck = check;
   await r.save();
-  if (check) await reportIssue([res?.name ?? "장비"], check, user, res?.managerId ? [String(res.managerId)] : []);
+  if (check) await reportIssue([res?.name ?? "장비"], check, user, res?.managerId ? [String(res.managerId)] : [], r.teamId ? [String(r.teamId)] : []);
 
   const label = reservationLabel(res?.name ?? "자원", r.startAt, r.endAt);
   await logActivity({

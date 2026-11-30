@@ -894,7 +894,9 @@ export async function handleTelegramCallback(p: {
       if (!task) { await finish("삭제된 일정이에요.", "⚠ 삭제된 일정입니다."); return; }
       if (!task.rsvp?.on) { await answerCallback(p.callbackId); await refreshRsvpMessages(String(task._id), { chatId: p.chatId, messageId: p.messageId, userId: user.id }); return; }
       const isTarget = (task.rsvp.targets ?? []).some((x: any) => String(x) === user.id);
-      if (!isTarget && !isTeamRole(user.role)) { await answerCallback(p.callbackId, "참석 확인 대상이 아니에요."); return; }
+      // 웹 응답과 같은 규칙 — 대상이거나 같은 과 소속만 (다른 과 사람은 응답 불가)
+      const sameDept = isTeamRole(user.role) && (task.teamIds ?? []).some((t: any) => String(t) === String(user.teamId));
+      if (!isTarget && !sameDept) { await answerCallback(p.callbackId, "참석 확인 대상이 아니에요."); return; }
       applyResponse(task, user.id, status);
       await task.save();
       await touchChanged("task");

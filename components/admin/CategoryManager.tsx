@@ -19,10 +19,15 @@ function ScopeSelect({ value, onChange, depts }: { value: string; onChange: (v: 
   );
 }
 
-export default function CategoryManager({ initial, depts = [] }: { initial: CatRow[]; depts?: Dept[] }) {
+export default function CategoryManager({ initial, depts = [], lockedDept = null }: {
+  initial: CatRow[]; depts?: Dept[];
+  lockedDept?: string | null; // 과장·부과장 — 자기 과 분류만 추가·수정, 공통 분류는 읽기만
+}) {
   const router = useRouter();
   const confirm = useConfirm();
-  const [form, setForm] = useState({ name: "", color: PRESET_COLORS[0], teamId: "" });
+  const [form, setForm] = useState({ name: "", color: PRESET_COLORS[0], teamId: lockedDept ?? "" });
+  const canEdit = (c: CatRow) => !lockedDept || c.teamId === lockedDept;
+  const deptName = lockedDept ? depts.find((d) => d.id === lockedDept)?.name ?? "우리 과" : "";
   const [scope, setScope] = useState("all"); // all | common | 과 id
   const shown = initial.filter((c) => scope === "all" || (scope === "common" ? !c.teamId : c.teamId === scope));
   const [err, setErr] = useState("");
@@ -34,7 +39,7 @@ export default function CategoryManager({ initial, depts = [] }: { initial: CatR
     setErr(""); setLoading(true);
     try {
       const res = await fetch("/api/categories", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, teamId: form.teamId || null }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, teamId: lockedDept ?? (form.teamId || null) }),
       });
       const data = await res.json().catch(() => ({} as any));
       if (!res.ok) { setErr(data.error ?? "등록 실패"); return; }
@@ -67,7 +72,12 @@ export default function CategoryManager({ initial, depts = [] }: { initial: CatR
   return (
     <div style={{ maxWidth: 640 }}>
       <div className="card" style={{ padding: 22 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 14px" }}>새 카테고리</h2>
+        <h2 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 14px" }}>{lockedDept ? `${deptName} 새 카테고리` : "새 카테고리"}</h2>
+        {lockedDept && (
+          <p className="page-sub" style={{ margin: "-6px 0 14px" }}>
+            {deptName} 일정 등록 창에만 보여요. 공통 카테고리는 관리자·부장단이 관리해요.
+          </p>
+        )}
         <form onSubmit={create}>
           <div className="field">
             <label>이름</label>
@@ -77,7 +87,7 @@ export default function CategoryManager({ initial, depts = [] }: { initial: CatR
             <label>색상</label>
             <ColorPicker value={form.color} onChange={(c) => setForm({ ...form, color: c })} />
           </div>
-          {depts.length > 1 && (
+          {!lockedDept && depts.length > 1 && (
             <div className="field">
               <label>쓰는 과</label>
               <ScopeSelect value={form.teamId} onChange={(v) => setForm({ ...form, teamId: v })} depts={depts} />
@@ -89,7 +99,7 @@ export default function CategoryManager({ initial, depts = [] }: { initial: CatR
       </div>
 
       <div className="admin-section-title">카테고리 {shown.length}개</div>
-      {depts.length > 1 && (
+      {(depts.length > 1 || lockedDept) && (
         <div className="dept-tabs">
           {[{ id: "all", name: "전체" }, { id: "common", name: "공통" }, ...depts].map((d) => (
             <button key={d.id} type="button" className={`chip chip-btn${scope === d.id ? " sel" : ""}`} onClick={() => setScope(d.id)}>{d.name}</button>
@@ -102,15 +112,19 @@ export default function CategoryManager({ initial, depts = [] }: { initial: CatR
             <div className="admin-item-main">
               <span className="dot" style={{ background: c.color, width: 12, height: 12 }} />
               <span className="admin-item-title">{c.name}</span>
-              {depts.length > 1 && (c.teamId
+              {(depts.length > 1 || lockedDept) && (c.teamId
                 ? <span className="dept-badge">{depts.find((d) => d.id === c.teamId)?.name ?? "?"}</span>
                 : <span className="dept-badge">공통</span>)}
               {!c.isActive && <span className="status-pill pill-off">비활성</span>}
             </div>
-            <div className="admin-item-actions">
-              <button className="btn btn-line btn-sm" onClick={() => setEditing(c)}>수정</button>
-              <button className="btn btn-danger btn-sm" onClick={() => remove(c)}>삭제</button>
-            </div>
+            {canEdit(c) ? (
+              <div className="admin-item-actions">
+                <button className="btn btn-line btn-sm" onClick={() => setEditing(c)}>수정</button>
+                <button className="btn btn-danger btn-sm" onClick={() => remove(c)}>삭제</button>
+              </div>
+            ) : (
+              <span className="admin-item-sub">관리자 관리</span>
+            )}
           </div>
         ))}
         {initial.length === 0 && (
@@ -118,7 +132,7 @@ export default function CategoryManager({ initial, depts = [] }: { initial: CatR
         )}
       </div>
 
-      {editing && <EditModal cat={editing} depts={depts} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); router.refresh(); }} />}
+      {editing && <EditModal cat={editing} depts={lockedDept ? [] : depts} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); router.refresh(); }} />}
     </div>
   );
 }

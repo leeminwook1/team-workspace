@@ -1,16 +1,16 @@
 import { connectDB } from "@/lib/mongodb";
 import { Category } from "@/models/Category";
 import { requireActiveUser, json } from "@/lib/api";
-import { canManageTeams } from "@/lib/permissions";
+import { canManageCategories, canViewAllTeams } from "@/lib/permissions";
 
-// GET /api/admin/categories — 비활성 포함 전체 (관리 화면, Admin)
+// GET /api/admin/categories — 비활성 포함 (관리 화면). admin·부장단: 전체 / 과장·부과장: 자기 과 + 공통
 export async function GET() {
   const { user, error } = await requireActiveUser();
   if (error) return error;
-  if (!canManageTeams(user)) return json({ error: "권한이 없습니다." }, 403);
+  if (!canManageCategories(user)) return json({ error: "권한이 없습니다." }, 403);
 
   await connectDB();
-  const cats = await Category.find().sort({ createdAt: 1 }).lean();
+  const cats = await Category.find(canViewAllTeams(user) ? {} : { teamId: { $in: [user.teamId, null] } }).sort({ createdAt: 1 }).lean();
   return json({
     categories: cats.map((c: any) => ({ id: String(c._id), name: c.name, color: c.color, isActive: c.isActive, teamId: c.teamId ? String(c.teamId) : null })),
   });

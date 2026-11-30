@@ -1,7 +1,7 @@
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
 import { requireActiveUser, json } from "@/lib/api";
-import { canApproveUsers } from "@/lib/permissions";
+import { canApproveUsers, isDeptLead } from "@/lib/permissions";
 
 // GET /api/admin/pending — 가입 승인 대기열 (Admin·과장·부과장, 설계 확정)
 export async function GET() {
@@ -10,8 +10,8 @@ export async function GET() {
   if (!canApproveUsers(user)) return json({ error: "승인 권한이 없습니다." }, 403);
 
   await connectDB();
-  // 과장은 자기 과로 신청한 사람만
-  const pending = await User.find({ status: "pending", ...(user.role === "leader" ? { teamId: user.teamId } : {}) })
+  // 과장·부과장은 자기 과로 신청한 사람만
+  const pending = await User.find({ status: "pending", ...(isDeptLead(user.role) ? { teamId: user.teamId } : {}) })
     .select("name email createdAt role teamId")
     .sort({ createdAt: 1 })
     .lean();

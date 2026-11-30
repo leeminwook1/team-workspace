@@ -1,7 +1,7 @@
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
-import { canApproveUsers, type SessionUser } from "@/lib/permissions";
+import { canApproveUsers, isDeptLead, type SessionUser } from "@/lib/permissions";
 import ApprovalList from "@/components/admin/ApprovalList";
 import { getDepts } from "@/lib/dept";
 
@@ -17,7 +17,7 @@ export default async function AdminPendingPage() {
     <ApprovalList
       isAdmin={user.role === "admin"}
       depts={depts}
-      canPickDept={user.role !== "leader"} // 과장은 자기 과 신청자만 보이고 과를 바꿀 수 없다
+      canPickDept={!isDeptLead(user.role)} // 과장·부과장은 자기 과 신청자만 보이고 과를 바꿀 수 없다
     />
   );
 }

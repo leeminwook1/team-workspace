@@ -87,7 +87,7 @@ export default function DirectiveBoard({ teams, canCreate }: { teams: Team[]; ca
   useAutoRefresh(load, ["directive"]); // 새 TODO·상태 변경 자동 반영
 
   const canManage = (d: Directive) =>
-    user?.role === "admin" || (user?.role === "leader" && !!d.team && user?.teamId === d.team.id);
+    user?.role === "admin" || ((user?.role === "leader" || user?.role === "vice_leader") && !!d.team && user?.teamId === d.team.id);
   const canDelete = (d: Directive) => user?.role === "admin" || d.createdBy?.id === user?.id;
 
   const shown = items.filter((d) =>

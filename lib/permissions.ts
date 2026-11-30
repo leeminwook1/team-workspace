@@ -1,8 +1,8 @@
 // 직급 체계 — 부장단(부장·서무·총교관) → 과장·부과장 → 과원. 한 사이트에서 여러 과가 함께 쓴다(lib/dept.ts).
 // - admin(시스템 관리자): 계정·설정 관리, 전체 권한
 // - 부장단 = manager(부장)·secretary(서무)·deputy(총교관): 전체 과 조회·등록·수정, 전체 공지, 가입 승인 (삭제 ✕)
-// - leader(과장): 자기 과 일정 등록·수정·삭제, TODO·공지 작성(과원에게), 과원 개인일정 열람, 자기 과 가입 승인
-// - vice_leader(부과장): 과 일정 등록·수정 (삭제 ✕)
+// - leader(과장)·vice_leader(부과장) = "과 책임자": 자기 과 일정 등록·수정·삭제, TODO·공지 작성(과원에게),
+//   과원 개인일정 열람, 자기 과 가입 승인, 자기 과 분류 관리 — 과장이 없을 때 부과장이 대신하도록 같은 권한
 // - member(과원): 일정 등록·장비 예약 + 본인이 만든 일정 수정·삭제 + 본인 담당 업무 상태 변경
 // 아래의 "팀"은 곧 "과"다. inTeam = 그 과 소속.
 
@@ -19,8 +19,9 @@ export type SessionUser = {
 export const BOARD_ROLES: Role[] = ["manager", "secretary", "deputy"]; // 부장단
 const ORG_ROLES: Role[] = ["admin", ...BOARD_ROLES]; // 전체 조회
 const ALL_TEAM_EDITORS: Role[] = ["admin", ...BOARD_ROLES]; // 전체 등록·수정
-const APPROVERS: Role[] = ["admin", ...BOARD_ROLES, "leader"]; // 가입 승인 (과장 포함)
-const TEAM_EDITORS: Role[] = ["leader", "vice_leader"]; // 소속 팀 등록·수정
+export const DEPT_LEADS: Role[] = ["leader", "vice_leader"]; // 과 책임자 (과장·부과장 — 같은 권한)
+const APPROVERS: Role[] = ["admin", ...BOARD_ROLES, ...DEPT_LEADS]; // 가입 승인 (과장·부과장 포함)
+const TEAM_EDITORS: Role[] = DEPT_LEADS; // 소속 팀 등록·수정
 
 export const ROLE_LABEL: Record<Role, string> = {
   admin: "시스템 관리자",
@@ -38,6 +39,10 @@ export function isBoardRole(role: Role) {
 }
 export function isTeamRole(role: Role) {
   return role === "leader" || role === "vice_leader" || role === "member";
+}
+/** 과 책임자(과장·부과장)인가 */
+export function isDeptLead(role: Role | string | null | undefined) {
+  return DEPT_LEADS.includes(role as Role);
 }
 
 export function isActive(u: SessionUser) {
@@ -77,7 +82,7 @@ export function canEditTask(u: SessionUser, teamId: string) {
 export function canDeleteTask(u: SessionUser, teamId: string) {
   if (!isActive(u)) return false;
   if (u.role === "admin") return true;
-  return u.role === "leader" && inTeam(u, teamId); // 삭제는 팀장·Admin만
+  return isDeptLead(u.role) && inTeam(u, teamId); // 삭제는 과장·부과장·Admin
 }
 export function canChangeStatus(u: SessionUser, teamId: string, assigneeIds: string[]) {
   if (canEditTask(u, teamId)) return true;
@@ -99,20 +104,20 @@ export function canManageEventDoc(u: SessionUser, teamIds: string[]) {
 }
 export function canDeleteEvent(u: SessionUser, createdById: string) {
   if (!isActive(u)) return false;
-  if (APPROVERS.includes(u.role)) return true; // admin·부장단·과장
+  if (APPROVERS.includes(u.role)) return true; // admin·부장단·과장·부과장
   return String(u.id) === String(createdById); // 그 외엔 본인이 만든 것만
 }
 
 // ── TODO (지시) ──
-// 과장이 과원에게 내린다. 발신: 과장·admin. 수신: TODO에 지정된 과원(부과장 포함).
+// 과장·부과장이 과원에게 내린다. 발신: 과장·부과장·admin. 수신: TODO에 지정된 과원.
 // 부장단은 TODO 흐름에 들어가지 않는다.
-const DIRECTIVE_SENDERS: Role[] = ["admin", "leader"];
+const DIRECTIVE_SENDERS: Role[] = ["admin", ...DEPT_LEADS];
 export function canCreateDirective(u: SessionUser) {
   return isActive(u) && DIRECTIVE_SENDERS.includes(u.role);
 }
-// 지시를 관리하는 사람(과장)인가 — 상태 변경·배분·일정 등록
+// 지시를 관리하는 사람(과장·부과장)인가 — 상태 변경·배분·일정 등록
 export function isDirectiveLeader(u: SessionUser, teamId: string) {
-  return isActive(u) && u.role === "leader" && inTeam(u, teamId);
+  return isActive(u) && isDeptLead(u.role) && inTeam(u, teamId);
 }
 // 이 TODO를 볼 수 있는가 (발신 그룹은 전체, 과원은 자기가 지정된 것만)
 export function canViewDirective(u: SessionUser, assigneeIds: string[]) {
@@ -151,28 +156,28 @@ export function canSubmitAssignment(u: SessionUser, teamId: string) {
 }
 
 // ── 개인 캘린더 ──
-// 본인 + 과장(과원 것) + admin + (부장단은 과장 것만) 열람. 수정은 본인만.
+// 본인 + 과장·부과장(자기 과원 것) + admin + (부장단은 과장·부과장 것만) 열람. 수정은 본인만.
 export function canViewPersonalCalendar(viewer: SessionUser, target: { id: string; teamId: string | null; role?: Role }) {
   if (!isActive(viewer)) return false;
   if (String(viewer.id) === String(target.id)) return true;
   if (viewer.role === "admin") return true;
-  // 부장단 → 과장 개인 캘린더만
-  if (BOARD_ROLES.includes(viewer.role) && target.role === "leader") return true;
-  return viewer.role === "leader" && viewer.teamId != null && target.teamId != null
+  // 부장단 → 과장·부과장 개인 캘린더만
+  if (BOARD_ROLES.includes(viewer.role) && isDeptLead(target.role)) return true;
+  return isDeptLead(viewer.role) && viewer.teamId != null && target.teamId != null
     && String(viewer.teamId) === String(target.teamId);
 }
 
 // ── 공지사항 ──
-// 조회: 자기 과 공지 + 전체 공지 (부장단·admin은 전부). 작성: 과장(자기 과) · 부장단·admin(아무 과 또는 전체).
+// 조회: 자기 과 공지 + 전체 공지 (부장단·admin은 전부). 작성: 과장·부과장(자기 과) · 부장단·admin(아무 과 또는 전체).
 // 수정·삭제: 작성자 본인 또는 admin.
 export function canCreateNotice(u: SessionUser) {
-  return isActive(u) && (ALL_TEAM_EDITORS.includes(u.role) || u.role === "leader");
+  return isActive(u) && (ALL_TEAM_EDITORS.includes(u.role) || isDeptLead(u.role));
 }
 /** 이 대상(teamId, null=전체)으로 공지를 올릴 수 있는가 */
 export function canPostNoticeTo(u: SessionUser, teamId: string | null) {
   if (!isActive(u)) return false;
   if (ALL_TEAM_EDITORS.includes(u.role)) return true;
-  return u.role === "leader" && teamId != null && inTeam(u, teamId);
+  return isDeptLead(u.role) && teamId != null && inTeam(u, teamId);
 }
 /** 이 공지를 볼 수 있는가 */
 export function canSeeNotice(u: SessionUser, teamId: string | null) {
@@ -194,12 +199,24 @@ export function canEditFeedback(u: SessionUser, createdById: string) {
 }
 
 export function canApproveUsers(u: SessionUser) {
-  return isActive(u) && APPROVERS.includes(u.role); // admin·부장단·과장
+  return isActive(u) && APPROVERS.includes(u.role); // admin·부장단·과장·부과장
 }
-/** 이 과로 신청한 사람을 승인할 수 있는가 — 과장은 자기 과만 */
+/** 이 과로 신청한 사람을 승인할 수 있는가 — 과장·부과장은 자기 과만 */
 export function canApproveInto(u: SessionUser, teamId: string | null) {
   if (!canApproveUsers(u)) return false;
-  if (u.role !== "leader") return true;
+  if (!isDeptLead(u.role)) return true;
+  return teamId != null && inTeam(u, teamId);
+}
+
+// ── 분류(카테고리) 관리 ──
+// admin·부장단: 모든 분류(전체 공통 포함). 과장·부과장: 자기 과 전용 분류만 추가·수정·삭제.
+export function canManageCategories(u: SessionUser) {
+  return isActive(u) && (ALL_TEAM_EDITORS.includes(u.role) || (isDeptLead(u.role) && u.teamId != null));
+}
+/** 이 분류(teamId, null=전체 공통)를 관리할 수 있는가 */
+export function canManageCategory(u: SessionUser, teamId: string | null) {
+  if (!canManageCategories(u)) return false;
+  if (ALL_TEAM_EDITORS.includes(u.role)) return true;
   return teamId != null && inTeam(u, teamId);
 }
 
@@ -208,7 +225,7 @@ export function canManageAbsence(u: SessionUser, target: { id: string; teamId: s
   if (!isActive(u)) return false;
   if (String(u.id) === String(target.id)) return true;
   if (ALL_TEAM_EDITORS.includes(u.role)) return true;
-  return ["leader", "vice_leader"].includes(u.role) && u.teamId != null && target.teamId != null
+  return isDeptLead(u.role) && u.teamId != null && target.teamId != null
     && String(u.teamId) === String(target.teamId);
 }
 
@@ -218,11 +235,11 @@ export function canManageTeams(u: SessionUser) {
 export function canReserve(u: SessionUser, teamId: string) {
   return canCreateTask(u, teamId);
 }
-// 장비 반납 처리 — 예약자 본인, admin·부장단, 그 예약 과의 과장, 또는 그 장비 담당자
+// 장비 반납 처리 — 예약자 본인, admin·부장단, 그 예약 과의 과장·부과장, 또는 그 장비 담당자
 export function canMarkReturned(u: SessionUser, reservedById: string, resourceManagerId?: string | null, reservationTeamId?: string | null) {
   if (!isActive(u)) return false;
   if (ALL_TEAM_EDITORS.includes(u.role)) return true;
-  if (u.role === "leader" && (reservationTeamId == null || inTeam(u, reservationTeamId))) return true;
+  if (isDeptLead(u.role) && (reservationTeamId == null || inTeam(u, reservationTeamId))) return true;
   if (String(reservedById) === String(u.id)) return true;
   return resourceManagerId != null && String(resourceManagerId) === String(u.id);
 }

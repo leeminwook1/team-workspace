@@ -154,7 +154,7 @@ export default function HelpPage() {
         </div>
       </Sec>
 
-      <Sec id="todo" icon="inbox" tint="#3182f6" title="TODO" tag="과장 → 과원">
+      <Sec id="todo" icon="inbox" tint="#3182f6" title="TODO" tag="과장·부과장 → 과원">
         <div className="help-rows">
           <Row k="보내기">과장이 할 일을 쓰고 받을 과원을 골라 보내요(과원 전체 선택 가능, 사람마다 담당 내용 적기). 받은 과원에게 알림이 가요.</Row>
           <Row k="받은 TODO">과원은 TODO 메뉴에서 <b>나에게 온 것만</b> 보여요. 다 하면 <b>완료</b>를 누르면 과장에게 알림이 가요. 모두 완료하면 TODO도 자동으로 완료돼요.</Row>
@@ -214,7 +214,7 @@ export default function HelpPage() {
           <Row k="과별로">과장·부과장·과원은 <b>우리 과</b> 일정·행사·장비·공지·TODO만 봐요. 다른 과 일정은 보이지 않아요.</Row>
           <Row k="부장단">모든 과를 보고, 달력·통계·과원 현황에서 과를 골라 볼 수 있어요. 일정·행사·예약을 등록할 때는 어느 과 것인지 골라요.</Row>
           <Row k="과별 기능">촬영 진행·과제·행사 포지션·촬영 통계는 과마다 켜고 끌 수 있어요(관리자 → 과 관리). 꺼진 과에는 메뉴가 보이지 않아요.</Row>
-          <Row k="분류">일정 분류는 <b>전체 공통</b> 또는 <b>과 전용</b>으로 만들어요.</Row>
+          <Row k="분류">일정 분류는 <b>과 전용</b> 또는 <b>전체 공통</b>이에요. 과장·부과장은 관리자 → 카테고리에서 <b>우리 과 분류</b>를 직접 추가·수정해요. 등록 창에는 그 과 분류와 공통 분류만 보여요.</Row>
           <Row k="텔레그램">부장단이 봇으로 일정을 등록할 때는 <code>@과명</code>을 붙여요. 예) <code>/일정 회의 내일 14-15 @사진과</code></Row>
         </div>
       </Sec>
@@ -229,18 +229,19 @@ export default function HelpPage() {
               <tr><td>보는 범위</td><td>우리 과</td><td>우리 과</td><td>우리 과</td><td>전체 과</td><td>전체 과</td></tr>
               <tr><td>일정 조회·등록</td><td>가능</td><td>가능</td><td>가능</td><td>가능</td><td>가능</td></tr>
               <tr><td>일정 수정</td><td>본인 등록건</td><td>전체</td><td>전체</td><td>전체</td><td>전체</td></tr>
-              <tr><td>일정 삭제</td><td>본인 등록건</td><td>본인 등록건</td><td>전체</td><td>본인 등록건</td><td>전체</td></tr>
+              <tr><td>일정 삭제</td><td>본인 등록건</td><td>전체</td><td>전체</td><td>본인 등록건</td><td>전체</td></tr>
               <tr><td>촬영 진행 체크</td><td>담당 건</td><td>전체</td><td>전체</td><td>전체</td><td>전체</td></tr>
-              <tr><td>개인 캘린더 열람</td><td>본인</td><td>본인</td><td>본인·과원</td><td>본인·과장</td><td>전체</td></tr>
-              <tr><td>TODO</td><td>받기·완료</td><td>받기·완료</td><td>보내기</td><td>—</td><td>전체</td></tr>
-              <tr><td>공지 작성</td><td>—</td><td>—</td><td>우리 과</td><td>과별·전체</td><td>과별·전체</td></tr>
+              <tr><td>개인 캘린더 열람</td><td>본인</td><td>본인·과원</td><td>본인·과원</td><td>본인·과장·부과장</td><td>전체</td></tr>
+              <tr><td>TODO</td><td>받기·완료</td><td>보내기</td><td>보내기</td><td>—</td><td>전체</td></tr>
+              <tr><td>공지 작성</td><td>—</td><td>우리 과</td><td>우리 과</td><td>과별·전체</td><td>과별·전체</td></tr>
               <tr><td>과제</td><td>제출</td><td>출제·점검</td><td>출제·점검</td><td>열람</td><td>전체</td></tr>
               <tr><td>통계</td><td>—</td><td>가능</td><td>가능</td><td>가능</td><td>가능</td></tr>
-              <tr><td>가입 승인</td><td>—</td><td>—</td><td>우리 과</td><td>가능</td><td>가능</td></tr>
+              <tr><td>가입 승인</td><td>—</td><td>우리 과</td><td>우리 과</td><td>가능</td><td>가능</td></tr>
+              <tr><td>분류(카테고리)</td><td>—</td><td>우리 과</td><td>우리 과</td><td>전체·공통</td><td>전체·공통</td></tr>
             </tbody>
           </table>
         </div>
-        <p className="help-note">장비 예약은 누구나 할 수 있고, 업무 상태 변경은 담당자 본인도 항상 가능해요.</p>
+        <p className="help-note">부과장은 과장이 없을 때 대신할 수 있도록 과장과 같은 권한이에요. 장비 예약은 누구나 할 수 있고, 업무 상태 변경은 담당자 본인도 항상 가능해요.</p>
       </Sec>
 
       <Sec id="tips" icon="check" tint="#0ea5e9" title="팁">
