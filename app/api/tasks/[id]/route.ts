@@ -101,7 +101,6 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const assigneeIds = (task.assignees ?? []).map((a: any) => String(a));
   // 일정 변경 감지용 원본 시각 (수정 적용 전에 캡처)
   const oldStart = task.startDate, oldEnd = task.endDate, oldAllDay = task.allDay;
-  const oldStatus = task.status;
   const d = parsed.data;
   const keys = Object.keys(d);
   const statusOnly = keys.length === 1 && keys[0] === "status";
@@ -258,8 +257,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
 
   // 일정 완료 → 연동 장비 자동 반납 (아직 시작 전인 예약은 취소)
+  // 이미 완료된 일정을 고칠 때도 — 장비 목록을 다시 저장하면 반납했던 장비가 "대여 중"으로 새로 잡히므로 바로 반납 처리
   let equipReturned: string[] = [];
-  if (d.status === "done" && oldStatus !== "done") {
+  if (task.status === "done") {
     const rr = await returnTaskReservations(task._id, user.id);
     equipReturned = [...rr.returned, ...rr.cancelled];
     if (rr.returned.length > 0) {

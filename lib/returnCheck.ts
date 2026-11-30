@@ -28,6 +28,6 @@ export async function reportIssue(names: string[], check: ReturnCheck, actor: { 
     type: "reservation",
     title: "⚠️ 반납 장비에 이상이 있어요",
     body: `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` 외 ${names.length - 3}개` : ""} — ${check.note} (${actor.name ?? ""})`,
-    link: "/admin/resources",
+    link: "/resources", // 장비 관리(/admin/resources)는 시스템 관리자 전용이라 과장·부과장이 못 엶
   });
 }
