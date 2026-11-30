@@ -41,6 +41,7 @@ const UserSchema = new Schema(
       directive: { type: Boolean, default: true }, // 지시(TODO)
       equip: { type: Boolean, default: true }, // 장비 예약·반납
       weekly: { type: Boolean, default: true }, // 주간 촬영 보고 (월 09시, 과장·부과장)
+      contest: { type: Boolean, default: true }, // 새 사진 공모전 (매일 아침, 공모전 기능을 켠 과)
     },
     // 텔레그램 연동 코드 — 설정에서 발급, 봇에게 /연동 <코드> 전송으로 챗 ID 자동 연결 (10분 유효)
     tgLinkCode: { type: String, default: "" },

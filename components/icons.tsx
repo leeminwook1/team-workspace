@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 export type IconName =
   | "calendar" | "resources" | "admin" | "logout" | "plus" | "chevronL" | "chevronR"
   | "check" | "clock" | "mapPin" | "userLine" | "inbox" | "filter" | "board" | "home" | "search" | "bell" | "users" | "gear"
-  | "megaphone" | "chat" | "menu" | "book" | "camera" | "chart";
+  | "megaphone" | "chat" | "menu" | "book" | "camera" | "chart" | "trophy";
 
 const PATHS: Record<IconName, ReactNode> = {
   calendar: (
@@ -122,6 +122,13 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   chart: <path d="M4.5 19.5h15M7.5 16v-4.5M12 16V7.5M16.5 16v-7" />,
+  trophy: (
+    <>
+      <path d="M7.5 4.5h9v5a4.5 4.5 0 0 1-9 0v-5z" />
+      <path d="M7.5 6.5H4.8a.8.8 0 0 0-.8.9 4 4 0 0 0 3.7 3.4M16.5 6.5h2.7a.8.8 0 0 1 .8.9 4 4 0 0 1-3.7 3.4" />
+      <path d="M12 14v3.5M8.5 20h7M9.5 20l.5-2.5h4l.5 2.5" />
+    </>
+  ),
   book: (
     <>
       <path d="M4 5a2 2 0 0 1 2-2h6.5v16H6a2 2 0 0 0-2 2V5z" />

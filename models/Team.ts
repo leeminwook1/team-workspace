@@ -19,6 +19,7 @@ const TeamSchema = new Schema(
         assignments: { type: Boolean, default: false }, // 과제·베스트 컷
         eventPositions: { type: Boolean, default: false }, // 행사 포지션 배치
         stats: { type: Boolean, default: false }, // 촬영 통계
+        contests: { type: Boolean, default: false }, // 사진 공모전 모아 보기
       },
       default: undefined,
     },

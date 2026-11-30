@@ -38,7 +38,7 @@ export async function POST(req: Request) {
   if (dup) return json({ error: "이미 존재하는 slug입니다." }, 409);
 
   // 새 과는 기능을 명시적으로 저장 (features가 없으면 "이전 데이터 = 모두 켬"으로 취급되므로)
-  const features = parsed.data.features ?? { pipeline: false, assignments: false, eventPositions: false, stats: false };
+  const features = parsed.data.features ?? { pipeline: false, assignments: false, eventPositions: false, stats: false, contests: false };
   const last: any = await Team.findOne().sort({ order: -1 }).select("order").lean();
   const team = await Team.create({ ...parsed.data, features, order: parsed.data.order ?? (last?.order ?? 0) + 1, createdBy: user.id });
   invalidateDepts();

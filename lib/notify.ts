@@ -4,7 +4,7 @@ import { User } from "@/models/User";
 import { sendTelegram, telegramEnabled, esc, type TgButton } from "./telegram";
 
 // 알림 타입 → 텔레그램 수신 설정 키 (설정에서 끈 항목은 텔레그램 발송 생략)
-const PREF_KEY: Record<string, "assign" | "due" | "late" | "directive" | "equip"> = {
+const PREF_KEY: Record<string, "assign" | "due" | "late" | "directive" | "equip" | "contest"> = {
   task_assigned: "assign",
   event_assigned: "assign",
   change: "assign", // 담당 업무 일정 변경·삭제 알림 — 담당 지정 알림과 같은 스위치로 끔
@@ -13,6 +13,7 @@ const PREF_KEY: Record<string, "assign" | "due" | "late" | "directive" | "equip"
   late: "late", // 지연 업무 리마인더 — 오늘 마감(due)과 분리해 따로 끌 수 있게
   directive: "directive",
   reservation: "equip",
+  contest: "contest", // 새 사진 공모전 아침 알림
 };
 
 // 알림 생성 헬퍼 — 앱 내 알림 + (연동된 사용자에겐) 텔레그램 전송.

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { ColorPicker, PRESET_COLORS } from "@/components/admin/ColorPicker";
 
-type Features = { pipeline: boolean; assignments: boolean; eventPositions: boolean; stats: boolean };
+type Features = { pipeline: boolean; assignments: boolean; eventPositions: boolean; stats: boolean; contests: boolean };
 type TeamRow = {
   id: string; name: string; slug: string; color: string; isActive: boolean;
   telegramChatId: string; features: Features; members: number;
@@ -18,8 +18,9 @@ const FEATURES: { key: keyof Features; label: string; desc: string }[] = [
   { key: "assignments", label: "과제·베스트 컷", desc: "레퍼런스 촬영 과제 출제·제출·베스트 컷" },
   { key: "eventPositions", label: "행사 포지션", desc: "행사 당일 서는 위치(중앙·상수·하수…) 배치" },
   { key: "stats", label: "촬영 통계", desc: "월별 촬영·사람별 촬영·장비 가동률" },
+  { key: "contests", label: "사진 공모전", desc: "공모전 사이트의 사진 공모전 모아 보기 · 새 공모전 아침 알림" },
 ];
-const NO_FEATURES: Features = { pipeline: false, assignments: false, eventPositions: false, stats: false };
+const NO_FEATURES: Features = { pipeline: false, assignments: false, eventPositions: false, stats: false, contests: false };
 
 /** 이름으로 slug 자동 생성 (한글이면 임의 영문) */
 function makeSlug(name: string) {
@@ -113,7 +114,7 @@ function EditModal({ team, onClose, onSaved }: { team: TeamRow | null; onClose: 
   const [name, setName] = useState(team?.name ?? "");
   const [color, setColor] = useState(team?.color ?? PRESET_COLORS[1] ?? PRESET_COLORS[0]);
   const [active, setActive] = useState(team?.isActive ?? true);
-  const [features, setFeatures] = useState<Features>(team?.features ?? NO_FEATURES);
+  const [features, setFeatures] = useState<Features>({ ...NO_FEATURES, ...(team?.features ?? {}) });
   const [tgChatId, setTgChatId] = useState(team?.telegramChatId ?? "");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);

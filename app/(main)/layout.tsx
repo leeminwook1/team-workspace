@@ -77,6 +77,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
     { href: "/events", label: "행사 관리", icon: "board" },
     ...(features.assignments ? [{ href: "/assignments", label: "과제", icon: "camera" as const }] : []),
     ...(showTeamBoard && features.stats ? [{ href: "/stats", label: "통계", icon: "chart" as const }] : []),
+    ...(features.contests ? [{ href: "/contests", label: "공모전", icon: "trophy" as const }] : []),
     ...(canUseDirectives(user) ? [{ href: "/directives", label: "TODO", icon: "inbox" as const, badge: todoBadge }] : []),
     { href: "/notices", label: "공지사항", icon: "megaphone", badge: noticeBadge },
     { href: "/feedback", label: "피드백", icon: "chat" },

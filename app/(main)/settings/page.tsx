@@ -3,8 +3,9 @@ import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
-import { ROLE_LABEL, type Role } from "@/lib/permissions";
+import { ROLE_LABEL, type Role, type SessionUser } from "@/lib/permissions";
 import AccountSettings from "@/components/AccountSettings";
+import { featuresFor } from "@/lib/dept";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default async function SettingsPage() {
   await connectDB();
   const me: any = await User.findById(session.user.id).populate("teamId", "name").lean();
   if (!me) redirect("/login");
+  const features = await featuresFor(session.user as SessionUser);
 
   return (
     <AccountSettings
@@ -31,8 +33,10 @@ export default async function SettingsPage() {
         directive: me.notifyPrefs?.directive !== false,
         equip: me.notifyPrefs?.equip !== false,
         weekly: me.notifyPrefs?.weekly !== false,
+        contest: me.notifyPrefs?.contest !== false,
       }}
       isLeader={me.role === "leader" || me.role === "vice_leader"}
+      hasContests={features.contests}
     />
   );
 }

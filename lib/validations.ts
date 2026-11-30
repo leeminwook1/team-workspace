@@ -201,6 +201,7 @@ export const meUpdateSchema = z.object({
       directive: z.boolean().optional(),
       equip: z.boolean().optional(),
       weekly: z.boolean().optional(),
+      contest: z.boolean().optional(),
     })
     .optional(),
 });
@@ -232,7 +233,7 @@ export const teamSchema = z.object({
   telegramChatId: z.string().max(32).regex(/^-?\d*$/, "챗 ID는 숫자만 입력하세요").optional(),
   // 과별 기능 켜기/끄기
   features: z.object({
-    pipeline: z.boolean(), assignments: z.boolean(), eventPositions: z.boolean(), stats: z.boolean(),
+    pipeline: z.boolean(), assignments: z.boolean(), eventPositions: z.boolean(), stats: z.boolean(), contests: z.boolean().optional().default(false),
   }).optional(),
   order: z.number().int().min(0).max(999).optional(),
 });

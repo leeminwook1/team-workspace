@@ -5,28 +5,29 @@ import type { SessionUser } from "./permissions";
 // 과(=Team) — 한 사이트에서 여러 과가 함께 쓴다.
 // - 과장·부과장·과원은 소속 과 하나(User.teamId)만 보고 등록한다.
 // - 부장단·시스템 관리자는 전체 과를 보고, 등록할 때 과를 고른다.
-// - 과마다 사진과 맞춤 기능(촬영 진행·과제·행사 포지션·촬영 통계)을 켜고 끈다.
+// - 과마다 사진과 맞춤 기능(촬영 진행·과제·행사 포지션·촬영 통계·사진 공모전)을 켜고 끈다.
 
 export const ORG_NAME = "문화부"; // 과들을 묶는 상위 조직 이름 (화면 문구용)
 export const APP_NAME = "CHQ";
 
-export type DeptFeatures = { pipeline: boolean; assignments: boolean; eventPositions: boolean; stats: boolean };
-export const FEATURE_KEYS = ["pipeline", "assignments", "eventPositions", "stats"] as const;
+export type DeptFeatures = { pipeline: boolean; assignments: boolean; eventPositions: boolean; stats: boolean; contests: boolean };
+export const FEATURE_KEYS = ["pipeline", "assignments", "eventPositions", "stats", "contests"] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 export const FEATURE_LABEL: Record<FeatureKey, { label: string; desc: string }> = {
   pipeline: { label: "촬영 진행", desc: "촬영 → 백업 → 셀렉 → 보정 → 보고 단계 관리" },
   assignments: { label: "과제·베스트 컷", desc: "레퍼런스 촬영 과제 출제·제출·베스트 컷" },
   eventPositions: { label: "행사 포지션", desc: "행사 당일 서는 위치(중앙·상수·하수…) 배치" },
   stats: { label: "촬영 통계", desc: "월별 촬영·사람별 촬영·장비 가동률" },
+  contests: { label: "사진 공모전", desc: "공모전 사이트의 사진 공모전 모아 보기 · 새 공모전 아침 알림" },
 };
-const ALL_OFF: DeptFeatures = { pipeline: false, assignments: false, eventPositions: false, stats: false };
+const ALL_OFF: DeptFeatures = { pipeline: false, assignments: false, eventPositions: false, stats: false, contests: false };
 
 export type Dept = { id: string; name: string; color: string; features: DeptFeatures; telegramChatId: string };
 
 /** features 필드가 없는 과 = 기본 기능만 (사진과는 scripts/migrate-multi-dept.ts 로 명시적으로 켠다) */
 export function normalizeFeatures(f: any): DeptFeatures {
   if (!f || typeof f !== "object") return { ...ALL_OFF };
-  return { pipeline: !!f.pipeline, assignments: !!f.assignments, eventPositions: !!f.eventPositions, stats: !!f.stats };
+  return { pipeline: !!f.pipeline, assignments: !!f.assignments, eventPositions: !!f.eventPositions, stats: !!f.stats, contests: !!f.contests };
 }
 
 let cache: { at: number; list: Dept[] } | null = null;
