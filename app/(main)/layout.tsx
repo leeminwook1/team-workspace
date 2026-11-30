@@ -14,6 +14,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import GlobalSearch from "@/components/GlobalSearch";
 import NotificationBell from "@/components/NotificationBell";
 import ErrorReporter from "@/components/ErrorReporter";
+import { InstallBanner } from "@/components/PwaSupport";
 import { Icon } from "@/components/icons";
 import { featuresFor, getDeptById, APP_NAME } from "@/lib/dept";
 import { ownOrSharedFilter } from "@/lib/scope";
@@ -139,6 +140,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
 
       {/* ── 모바일 하단 탭바 ── */}
       <BottomNav items={navItems} />
+      <InstallBanner />
     </div>
   );
 }

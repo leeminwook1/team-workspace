@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { ModalClose } from "./ModalClose";
+import { InstallCard } from "./PwaSupport";
 
 type NotifyPrefs = { assign: boolean; due: boolean; late: boolean; directive: boolean; equip: boolean; weekly: boolean };
 const PREF_ITEMS: { key: keyof NotifyPrefs; label: string; desc: string; leaderOnly?: boolean }[] = [
@@ -154,6 +155,9 @@ export default function AccountSettings({
         <h1 className="page-title" style={{ margin: "0 0 4px" }}>내 계정</h1>
         <p className="page-sub">이름과 비밀번호를 변경할 수 있습니다.</p>
       </div>
+
+      {/* 앱으로 설치 (홈 화면) */}
+      <InstallCard />
 
       {/* 프로필 */}
       <div className="card" style={{ padding: 22 }}>

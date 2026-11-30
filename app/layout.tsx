@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import Providers from "./providers";
+import { PwaRegister } from "@/components/PwaSupport";
 
 export const metadata: Metadata = {
   title: "CHQ — 문화부 업무일정",
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
         <Providers>{children}</Providers>
+        <PwaRegister />
       </body>
     </html>
   );
