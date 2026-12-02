@@ -3,9 +3,12 @@ import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
-import { ROLE_LABEL, type Role, type SessionUser } from "@/lib/permissions";
+import { ROLE_LABEL, isDeptLead, type Role, type SessionUser } from "@/lib/permissions";
 import AccountSettings from "@/components/AccountSettings";
 import { featuresFor } from "@/lib/dept";
+import MenuSettings from "@/components/MenuSettings";
+import { deptNavChoices, hiddenNavOf } from "@/lib/navAccess";
+import { NAV_GROUP_LABEL } from "@/lib/nav";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +20,11 @@ export default async function SettingsPage() {
   const me: any = await User.findById(session.user.id).populate("teamId", "name").lean();
   if (!me) redirect("/login");
   const features = await featuresFor(session.user as SessionUser);
+  // 우리 과 메뉴 — 과장·부과장만 (과 사람 모두에게 적용)
+  const su = session.user as SessionUser;
+  const teamId = isDeptLead(su.role) && me.teamId?._id ? String(me.teamId._id) : null;
+  const [navDefs, hiddenNav] = teamId ? await Promise.all([deptNavChoices(teamId), hiddenNavOf(su)]) : [[], []];
+  const menuItems = navDefs.map((d) => ({ href: d.href, label: d.label, icon: d.icon, desc: d.desc, group: NAV_GROUP_LABEL[d.group], fixed: !!d.fixed }));
 
   return (
     <AccountSettings
@@ -37,6 +45,7 @@ export default async function SettingsPage() {
       }}
       isLeader={me.role === "leader" || me.role === "vice_leader"}
       hasContests={features.contests}
+      menuSection={teamId ? <MenuSettings teamId={teamId} teamName={me.teamId?.name ?? "우리 과"} items={menuItems} initialHidden={hiddenNav} /> : null}
     />
   );
 }

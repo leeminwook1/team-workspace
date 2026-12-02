@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Icon, type IconName } from "./icons";
 
-export type NavItem = { href: string; label: string; icon: IconName; badge?: number };
+export type NavItem = { href: string; label: string; icon: IconName; badge?: number; group?: string }; // group: 메뉴 묶음 이름 (lib/nav.ts, 빈 값 = 머리말 없음)
 
 function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + "/");
@@ -21,12 +21,16 @@ export default function NavLinks({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   return (
     <nav className="nav">
-      {items.map((item) => (
-        <Link key={item.href} href={item.href} className={isActive(pathname, item.href) ? "on" : undefined}>
-          <Icon name={item.icon} size={20} />
-          <span>{item.label}</span>
-          {!!item.badge && <span className="nav-badge">{item.badge > 99 ? "99+" : item.badge}</span>}
-        </Link>
+      {items.map((item, i) => (
+        <Fragment key={item.href}>
+          {/* 묶음이 바뀌는 곳에 머리말 (첫 묶음·이름 없는 묶음은 구분선만) */}
+          {i > 0 && item.group !== items[i - 1].group && (item.group ? <div className="nav-group">{item.group}</div> : <div className="nav-sep" />)}
+          <Link href={item.href} className={isActive(pathname, item.href) ? "on" : undefined}>
+            <Icon name={item.icon} size={20} />
+            <span>{item.label}</span>
+            {!!item.badge && <span className="nav-badge">{item.badge > 99 ? "99+" : item.badge}</span>}
+          </Link>
+        </Fragment>
       ))}
     </nav>
   );
@@ -86,15 +90,19 @@ export function BottomNav({ items }: { items: NavItem[] }) {
           <div className="bn-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="bn-sheet-grab" aria-hidden />
             <div className="bn-sheet-grid">
-              {more.map((item) => (
-                <button type="button" key={item.href} className={`bn-sheet-item${isActive(pathname, item.href) ? " on" : ""}`} onClick={() => goSheet(item.href)}>
-                  <span className="bn-sheet-ico">
-                    <Icon name={item.icon} size={22} />
-                    {!!item.badge && <span className="nav-badge bn-badge">{item.badge > 9 ? "9+" : item.badge}</span>}
-                  </span>
-                  <span>{item.label}</span>
-                </button>
+              {more.map((item, i) => (
+                <Fragment key={item.href}>
+                  {item.group && item.group !== more[i - 1]?.group && <div className="bn-sheet-group">{item.group}</div>}
+                  <button type="button" className={`bn-sheet-item${isActive(pathname, item.href) ? " on" : ""}`} onClick={() => goSheet(item.href)}>
+                    <span className="bn-sheet-ico">
+                      <Icon name={item.icon} size={22} />
+                      {!!item.badge && <span className="nav-badge bn-badge">{item.badge > 9 ? "9+" : item.badge}</span>}
+                    </span>
+                    <span>{item.label}</span>
+                  </button>
+                </Fragment>
               ))}
+              <div className="bn-sheet-group" />
               <button type="button" className={`bn-sheet-item${isActive(pathname, "/help") ? " on" : ""}`} onClick={() => goSheet("/help")}>
                 <span className="bn-sheet-ico"><Icon name="book" size={22} /></span>
                 <span>사용 안내</span>

@@ -25,6 +25,7 @@ const TeamSchema = new Schema(
     },
     order: { type: Number, default: 0 }, // 표시 순서
     contestFields: { type: [String], default: undefined }, // 공모전·전시 관심 분야 (lib/fields.ts) — 없으면 사진
+    hiddenNav: { type: [String], default: [] }, // 이 과에서 숨긴 메뉴 (lib/nav.ts href) — 숨긴 것만 저장해 새 메뉴는 기본으로 보인다
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }

@@ -7,7 +7,7 @@ import { Directive } from "@/models/Directive";
 import { pendingDirectiveQuery } from "@/lib/directives";
 import { Notice } from "@/models/Notice";
 import { User } from "@/models/User";
-import { canApproveUsers, canManageTeams, canUseDirectives, canViewAllTeams, ROLE_LABEL, type SessionUser } from "@/lib/permissions";
+import { canUseDirectives, ROLE_LABEL, type SessionUser } from "@/lib/permissions";
 import LogoutButton from "@/components/LogoutButton";
 import NavLinks, { BottomNav, type NavItem } from "@/components/NavLinks";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -16,8 +16,10 @@ import NotificationBell from "@/components/NotificationBell";
 import ErrorReporter from "@/components/ErrorReporter";
 import { InstallBanner } from "@/components/PwaSupport";
 import { pendingCollabCount } from "@/lib/collab";
+import { availableNav, hiddenNavOf } from "@/lib/navAccess";
+import { NAV_GROUP_LABEL } from "@/lib/nav";
 import { Icon } from "@/components/icons";
-import { featuresFor, getDeptById, APP_NAME } from "@/lib/dept";
+import { getDeptById, APP_NAME } from "@/lib/dept";
 import { ownOrSharedFilter } from "@/lib/scope";
 
 export const dynamic = "force-dynamic";
@@ -51,11 +53,9 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   if (session.user.status !== "active") redirect("/pending");
 
   const user = session.user as SessionUser & { name: string };
-  const showAdmin = canApproveUsers(user) || canManageTeams(user);
-  const [todoBadge, noticeBadge, features, myDept, collabBadge] = await Promise.all([
+  const [todoBadge, noticeBadge, myDept, collabBadge] = await Promise.all([
     pendingDirectiveCount(user),
     unreadNoticeCount(user),
-    featuresFor(user),
     getDeptById(user.teamId),
     pendingCollabCount(user).catch(() => 0),
   ]);
@@ -68,25 +68,12 @@ export default async function MainLayout({ children }: { children: React.ReactNo
     </>
   );
 
-  const showTeamBoard = canViewAllTeams(user) || user.role === "leader" || user.role === "vice_leader";
-  const navItems: NavItem[] = [
-    { href: "/home", label: "홈", icon: "home" },
-    ...(canViewAllTeams(user) ? [{ href: "/overview", label: "한눈 보기", icon: "grid" as const }] : []),
-    { href: "/calendar", label: "달력", icon: "calendar" },
-    { href: "/personal", label: "내 캘린더", icon: "userLine" },
-    ...(features.pipeline ? [{ href: "/pipeline", label: "촬영 진행", icon: "check" as const }] : []),
-    { href: "/collab", label: "협업 요청", icon: "link", badge: collabBadge },
-    ...(showTeamBoard ? [{ href: "/team", label: "과원 현황", icon: "users" as const }] : []),
-    { href: "/resources", label: "자원 예약", icon: "resources" },
-    { href: "/events", label: "행사 관리", icon: "board" },
-    ...(features.assignments ? [{ href: "/assignments", label: "과제", icon: "camera" as const }] : []),
-    ...(showTeamBoard && features.stats ? [{ href: "/stats", label: "통계", icon: "chart" as const }] : []),
-    ...(features.contests ? [{ href: "/contests", label: "공모전·전시", icon: "trophy" as const }] : []),
-    ...(canUseDirectives(user) ? [{ href: "/directives", label: "TODO", icon: "inbox" as const, badge: todoBadge }] : []),
-    { href: "/notices", label: "공지사항", icon: "megaphone", badge: noticeBadge },
-    { href: "/feedback", label: "피드백", icon: "chat" },
-    ...(showAdmin ? [{ href: "/admin", label: "관리자", icon: "admin" as const }] : []),
-  ];
+  // 메뉴 — 권한·과 기능으로 쓸 수 있는 것 중 우리 과가 숨기지 않은 것 (lib/nav.ts, 과 관리·내 계정 → 우리 과 메뉴)
+  const [navDefs, hiddenNav] = await Promise.all([availableNav(user), hiddenNavOf(user)]);
+  const badges: Record<string, number> = { "/directives": todoBadge, "/notices": noticeBadge, "/collab": collabBadge };
+  const navItems: NavItem[] = navDefs
+    .filter((d) => d.fixed || !hiddenNav.includes(d.href))
+    .map((d) => ({ href: d.href, label: d.label, icon: d.icon, group: NAV_GROUP_LABEL[d.group], badge: badges[d.href] }));
 
   const roleLabel = ROLE_LABEL[user.role] ?? "과원";
 

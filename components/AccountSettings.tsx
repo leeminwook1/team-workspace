@@ -17,13 +17,14 @@ const PREF_ITEMS: { key: keyof NotifyPrefs; label: string; desc: string; leaderO
 ];
 
 export default function AccountSettings({
-  initialName, email, roleLabel, teamName, initialTelegramChatId, initialNotifyPrefs, initialIcalToken, isLeader, hasContests,
+  initialName, email, roleLabel, teamName, initialTelegramChatId, initialNotifyPrefs, initialIcalToken, isLeader, hasContests, menuSection,
 }: {
   initialName: string; email: string; roleLabel: string; teamName: string | null; initialTelegramChatId?: string;
   initialNotifyPrefs?: NotifyPrefs;
   initialIcalToken?: string;
   isLeader?: boolean; // 과장·부과장 — 주간 촬영 보고 항목 표시
   hasContests?: boolean; // 사진 공모전 기능을 쓰는 과 — 새 공모전 항목 표시
+  menuSection?: React.ReactNode; // 메뉴 표시 설정
 }) {
   const { update } = useSession();
   const [name, setName] = useState(initialName);
@@ -311,6 +312,8 @@ export default function AccountSettings({
         )}
         {icalMsg && <p className={icalMsg.ok ? "ok-msg" : "err-msg"} style={{ marginTop: 10 }}>{icalMsg.text}</p>}
       </div>
+
+      {menuSection}
 
       {/* 텔레그램 연동 방법 매뉴얼 모달 */}
       {showGuide && (

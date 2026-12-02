@@ -6,6 +6,7 @@ import { connectDB } from "@/lib/mongodb";
 import { Team } from "@/models/Team";
 import { User } from "@/models/User";
 import { normalizeFields } from "@/lib/fields";
+import { cleanHiddenNav } from "@/lib/nav";
 import { normalizeFeatures } from "@/lib/dept";
 import TeamManager from "@/components/admin/TeamManager";
 
@@ -27,7 +28,7 @@ export default async function AdminDeptPage() {
     <TeamManager
       initialTeams={teams.map((t: any) => ({
         id: String(t._id), name: t.name, slug: t.slug, color: t.color, isActive: !!t.isActive,
-        telegramChatId: t.telegramChatId ?? "", features: normalizeFeatures(t.features), contestFields: normalizeFields(t.contestFields), members: countBy.get(String(t._id)) ?? 0,
+        telegramChatId: t.telegramChatId ?? "", features: normalizeFeatures(t.features), contestFields: normalizeFields(t.contestFields), hiddenNav: cleanHiddenNav(t.hiddenNav), members: countBy.get(String(t._id)) ?? 0,
       }))}
     />
   );

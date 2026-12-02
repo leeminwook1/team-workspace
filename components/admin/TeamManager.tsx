@@ -1,5 +1,6 @@
 "use client";
 import { FIELDS, FIELD_KEYS, fieldLabel, type FieldKey } from "@/lib/fields";
+import { NAV_DEFS } from "@/lib/nav";
 import { ModalClose } from "@/components/ModalClose";
 
 import { useState } from "react";
@@ -10,7 +11,7 @@ import { ColorPicker, PRESET_COLORS } from "@/components/admin/ColorPicker";
 type Features = { pipeline: boolean; assignments: boolean; eventPositions: boolean; stats: boolean; contests: boolean };
 type TeamRow = {
   id: string; name: string; slug: string; color: string; isActive: boolean;
-  telegramChatId: string; features: Features; contestFields: FieldKey[]; members: number;
+  telegramChatId: string; features: Features; contestFields: FieldKey[]; hiddenNav: string[]; members: number;
 };
 
 // 과별 기능 — lib/dept.ts FEATURE_LABEL과 같은 순서
@@ -102,6 +103,7 @@ function DeptCard({ t, onEdit, onRemove }: { t: TeamRow; onEdit: () => void; onR
           : on.map((f) => <span key={f.key} className="dept-feat">{f.key === "contests" ? `공모전·전시 (${fieldLabel(t.contestFields)})` : f.label}</span>)}
       </div>
       {t.telegramChatId && <p className="dept-card-tg">📣 단체방 브리핑 연결됨</p>}
+      {t.hiddenNav.length > 0 && <p className="dept-card-tg">🙈 메뉴 {t.hiddenNav.length}개 숨김</p>}
       <div className="dept-card-actions">
         <button className="btn btn-line btn-sm" onClick={onEdit}>설정</button>
         <button className="btn btn-ghost btn-sm" onClick={onRemove}>삭제</button>
@@ -118,6 +120,13 @@ function EditModal({ team, onClose, onSaved }: { team: TeamRow | null; onClose: 
   const [features, setFeatures] = useState<Features>({ ...NO_FEATURES, ...(team?.features ?? {}) });
   const [tgChatId, setTgChatId] = useState(team?.telegramChatId ?? "");
   const [fields, setFields] = useState<FieldKey[]>(team?.contestFields ?? ["photo"]);
+  const [hiddenNav, setHiddenNav] = useState<string[]>(team?.hiddenNav ?? []);
+  // 과 메뉴 — 이 과에서 쓰는 메뉴 (꺼진 기능의 메뉴·부장단 전용·항상 표시 메뉴는 빼고)
+  const FEATURE_MENU: Record<string, boolean> = {
+    "/overview": false, "/pipeline": features.pipeline, "/shoots": features.pipeline || features.stats,
+    "/assignments": features.assignments, "/stats": features.stats, "/contests": features.contests,
+  };
+  const menuChoices = NAV_DEFS.filter((d) => !d.fixed && (FEATURE_MENU[d.href] ?? true));
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -136,6 +145,12 @@ function EditModal({ team, onClose, onSaved }: { team: TeamRow | null; onClose: 
       });
       const data = await res.json().catch(() => ({} as any));
       if (!res.ok) { setErr(data.error ?? "저장 실패"); return; }
+      // 과 메뉴 (숨긴 메뉴) — 따로 저장
+      const id = isNew ? data.id : team!.id;
+      if (id) {
+        const m = await fetch(`/api/teams/${id}/menu`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hiddenNav }) });
+        if (!m.ok) { setErr("과 메뉴를 저장하지 못했어요."); return; }
+      }
       onSaved();
     } catch {
       setErr("네트워크 오류로 저장하지 못했어요.");
@@ -189,6 +204,21 @@ function EditModal({ team, onClose, onSaved }: { team: TeamRow | null; onClose: 
                   )}
                 </div>
               ))}
+            </div>
+          </div>
+          <div className="field">
+            <label>과 메뉴</label>
+            <p className="rsv-form-hint" style={{ margin: "0 0 8px" }}>이 과에서 안 쓰는 메뉴를 끄면 과 사람 모두의 사이드바에서 숨겨져요. (과장·부과장은 내 계정에서도 바꿀 수 있어요)</p>
+            <div className="tf-chips" role="group" aria-label="과 메뉴">
+              {menuChoices.map((d) => {
+                const on = !hiddenNav.includes(d.href);
+                return (
+                  <button type="button" key={d.href} aria-pressed={on} className={`chip chip-btn${on ? " sel" : ""}`}
+                    onClick={() => setHiddenNav((p) => (on ? [...p, d.href] : p.filter((h) => h !== d.href)))}>
+                    {on ? "✓ " : ""}{d.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
           <div className="field">

@@ -1,0 +1,51 @@
+import type { IconName } from "@/components/icons";
+
+// 메뉴 — 비슷한 화면끼리 묶어서 보여주고, 사람마다 설정에서 메뉴를 숨길 수 있다 (User.hiddenNav).
+// 새 메뉴를 만들면 여기 NAV_DEFS에만 넣으면 사이드바·모바일 더보기·설정의 '메뉴 표시'에 함께 나온다.
+// 숨김은 "숨긴 메뉴" 목록으로 저장하므로, 나중에 추가하는 메뉴는 기본으로 보인다.
+
+export type NavGroup = "main" | "schedule" | "shoot" | "work" | "news" | "admin";
+export const NAV_GROUP_LABEL: Record<NavGroup, string> = {
+  main: "",
+  schedule: "일정",
+  shoot: "촬영",
+  work: "업무",
+  news: "소식",
+  admin: "관리",
+};
+export const NAV_GROUP_ORDER: NavGroup[] = ["main", "schedule", "shoot", "work", "news", "admin"];
+
+export type NavDef = {
+  href: string;
+  label: string;
+  icon: IconName;
+  group: NavGroup;
+  desc: string; // 설정 화면 설명
+  fixed?: boolean; // 숨길 수 없는 메뉴
+};
+
+export const NAV_DEFS: NavDef[] = [
+  { href: "/home", label: "홈", icon: "home", group: "main", desc: "오늘 일정·알림 요약", fixed: true },
+  { href: "/overview", label: "한눈 보기", icon: "grid", group: "main", desc: "과별 이번 주 현황 (부장단·관리자)" },
+  { href: "/calendar", label: "달력", icon: "calendar", group: "schedule", desc: "과 일정 달력" },
+  { href: "/personal", label: "내 캘린더", icon: "userLine", group: "schedule", desc: "나만 보는 개인 일정" },
+  { href: "/events", label: "행사 관리", icon: "board", group: "schedule", desc: "행사 준비·포지션" },
+  { href: "/resources", label: "자원 예약", icon: "resources", group: "schedule", desc: "장비 예약·반납" },
+  { href: "/pipeline", label: "촬영 진행", icon: "check", group: "shoot", desc: "촬영 → 백업 → 셀렉 → 보정 → 보고" },
+  { href: "/shoots", label: "촬영 목록", icon: "camera", group: "shoot", desc: "지금까지 한 촬영 찾아보기" },
+  { href: "/assignments", label: "과제", icon: "camera", group: "shoot", desc: "레퍼런스 촬영 과제·베스트 컷" },
+  { href: "/stats", label: "통계", icon: "chart", group: "shoot", desc: "촬영 통계 (과장 이상)" },
+  { href: "/directives", label: "TODO", icon: "inbox", group: "work", desc: "과장이 보낸 할 일" },
+  { href: "/collab", label: "협업 요청", icon: "link", group: "work", desc: "다른 과와 주고받는 요청" },
+  { href: "/team", label: "과원 현황", icon: "users", group: "work", desc: "과원 일정·부재 (과장 이상)" },
+  { href: "/notices", label: "공지사항", icon: "megaphone", group: "news", desc: "전체·과 공지" },
+  { href: "/contests", label: "공모전·전시", icon: "trophy", group: "news", desc: "관심 분야 공모전·서울 전시" },
+  { href: "/feedback", label: "피드백", icon: "chat", group: "news", desc: "앱 개선 의견" },
+  { href: "/admin", label: "관리자", icon: "admin", group: "admin", desc: "가입 승인·과·장비 관리", fixed: true },
+];
+
+const KNOWN = new Set(NAV_DEFS.filter((d) => !d.fixed).map((d) => d.href));
+/** 저장할 숨김 목록 정리 — 숨길 수 있는 메뉴만 */
+export function cleanHiddenNav(v: unknown): string[] {
+  return Array.isArray(v) ? Array.from(new Set(v.filter((h): h is string => typeof h === "string" && KNOWN.has(h)))) : [];
+}
