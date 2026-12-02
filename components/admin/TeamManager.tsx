@@ -123,7 +123,7 @@ function EditModal({ team, onClose, onSaved }: { team: TeamRow | null; onClose: 
   const [hiddenNav, setHiddenNav] = useState<string[]>(team?.hiddenNav ?? []);
   // 과 메뉴 — 이 과에서 쓰는 메뉴 (꺼진 기능의 메뉴·부장단 전용·항상 표시 메뉴는 빼고)
   const FEATURE_MENU: Record<string, boolean> = {
-    "/overview": false, "/pipeline": features.pipeline, "/shoots": features.pipeline || features.stats,
+    "/overview": false, "/pipeline": features.pipeline, "/shoots": features.pipeline,
     "/assignments": features.assignments, "/stats": features.stats, "/contests": features.contests,
   };
   const menuChoices = NAV_DEFS.filter((d) => !d.fixed && (FEATURE_MENU[d.href] ?? true));

@@ -100,7 +100,7 @@ export async function resolveDeptId(user: Pick<SessionUser, "role" | "teamId">, 
 export const PICK_DEPT_MSG = "어느 과 일정인지 골라주세요.";
 
 /**
- * 과별 화면(통계·과원 현황 등)에서 보여줄 과 고르기.
+ * 과별 화면(통계·과원 일정 등)에서 보여줄 과 고르기.
  * - 과원: 자기 과 (기능이 꺼져 있으면 current=null)
  * - 부장단·관리자: 기능이 켜진 과 중 요청한 과, 없으면 첫 과
  */

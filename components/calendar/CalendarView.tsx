@@ -76,6 +76,8 @@ const PRIORITY_META: Record<string, { label: string; color: string; show: boolea
   urgent: { label: "긴급", color: "var(--danger)", show: true },
 };
 
+const BOARD_LABEL: Record<string, string> = { manager: "부장", deputy: "총교관", secretary: "서무" };
+
 export default function CalendarView({ teams, categories, pipelineEnabled = true }: { teams: TeamInfo[]; categories: CategoryInfo[]; pipelineEnabled?: boolean }) {
   void pipelineEnabled;
   const { data: session } = useSession();
@@ -1079,6 +1081,22 @@ function TaskFormModal({
 
   useEffect(() => { loadMembers(teamIds); }, [teamIds, loadMembers]);
 
+  // 부장단 — 평소엔 버튼으로 접어두고, 누르면 목록을 불러와 담당자로 넣는다 (이미 들어간 부장단이 있으면 펼쳐서)
+  const [board, setBoard] = useState<{ id: string; name: string; role: string }[] | null>(null);
+  const [boardOpen, setBoardOpen] = useState(false);
+  const loadBoard = useCallback(async () => {
+    if (board) return board;
+    const d = await fetch("/api/users?board=1").then((r) => (r.ok ? r.json() : { users: [] })).catch(() => ({ users: [] }));
+    const list = (d.users ?? []) as { id: string; name: string; role: string }[];
+    setBoard(list);
+    return list;
+  }, [board]);
+  useEffect(() => {
+    if (!task || task.assignees.length === 0) return;
+    loadBoard().then((list) => { if (list.some((b) => assignees.has(b.id))) setBoardOpen(true); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // 이 시간대에 개인일정이 겹치는 후보 — 담당자 배정 시 "가능/불가능" 표시
   // (열람 권한 있는 대상만 서버가 응답 — 팀장은 자기 팀원 전원 커버)
   const [busyMap, setBusyMap] = useState<Map<string, string>>(new Map()); // userId → "알바 09:00–13:00 외 1건"
@@ -1369,7 +1387,24 @@ function TaskFormModal({
                     </button>
                   );
                 })}
+                {/* 부장단 — 버튼을 눌러야 목록이 나온다 */}
+                <button type="button" className={`chip chip-btn tf-board-btn${boardOpen ? " sel" : ""}`} aria-expanded={boardOpen}
+                  onClick={async () => { if (!boardOpen) await loadBoard(); setBoardOpen(!boardOpen); }}>
+                  {boardOpen ? "부장단 접기 ▴" : `+ 부장단${board && board.some((b) => assignees.has(b.id)) ? ` (${board.filter((b) => assignees.has(b.id)).length})` : ""}`}
+                </button>
               </div>
+              {boardOpen && (
+                <div className="tf-board">
+                  <span className="tf-board-label">부장단</span>
+                  {board === null ? <span className="tf-loading">불러오는 중…</span>
+                    : board.length === 0 ? <span className="tf-board-empty">등록된 부장단이 없어요</span>
+                    : board.map((b) => (
+                      <button type="button" key={b.id} className={`chip chip-btn${assignees.has(b.id) ? " sel" : ""}`} onClick={() => toggleAssignee(b.id)}>
+                        {b.name} <em className="tf-board-role">{BOARD_LABEL[b.role] ?? ""}</em>
+                      </button>
+                    ))}
+                </div>
+              )}
               {(() => {
                 const away = members.filter((m) => assignees.has(m.id) && absMap.has(m.id));
                 if (away.length === 0) return null;

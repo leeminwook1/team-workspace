@@ -181,7 +181,7 @@ export default function TeamBoard({
         <div>
           <h1 className="page-title">
             <span className="dot" style={{ background: teamColor, width: 12, height: 12, marginRight: 8 }} />
-            {teams.length > 1 ? `${teamName} 과원 현황` : "과원 현황"}
+            {teams.length > 1 ? `${teamName} 과원 일정` : "과원 일정"}
           </h1>
           <p className="page-sub">과원들의 개인 일정과 부재를 한눈에 겹쳐서 확인하세요.</p>
         </div>

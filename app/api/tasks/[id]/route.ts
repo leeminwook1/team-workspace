@@ -127,7 +127,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   let addedAssignees: string[] = [];
   if (d.assignees !== undefined) {
     const effectiveTeams = d.teamIds !== undefined ? d.teamIds.map(String) : teamIds;
-    const validAssignees = await filterValidAssignees(d.assignees, effectiveTeams);
+    const validAssignees = await filterValidAssignees(d.assignees, effectiveTeams, { board: true });
     addedAssignees = validAssignees.filter((a) => !assigneeIds.includes(a) && a !== user.id);
     task.assignees = validAssignees;
   }

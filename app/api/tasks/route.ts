@@ -147,7 +147,7 @@ export async function POST(req: Request) {
 
   await connectDB();
   // 담당자는 관여 팀의 활성 소속자만 — 임의 userId 주입·알림 스팸 차단 (join과 동일 정책)
-  const validAssignees = await filterValidAssignees(d.assignees ?? [], d.teamIds);
+  const validAssignees = await filterValidAssignees(d.assignees ?? [], d.teamIds, { board: true });
   const { repeat, repeatUntil, repeatDates, resourceIds, resourceOwners, pipelineOn: _pipelineOn, rsvpOn: _rsvpOn, ...fields } = d;
   void _pipelineOn; void _rsvpOn;
   // 장비별 담당자 — 이 일정의 담당자(또는 등록자)만 허용, 그 외 값은 무시(등록자로 대체)

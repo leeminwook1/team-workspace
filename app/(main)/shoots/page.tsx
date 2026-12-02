@@ -38,10 +38,15 @@ export default async function ShootsPage({ searchParams }: { searchParams: { q?:
   const user = session.user as SessionUser;
 
   await connectDB();
+  // 촬영 목록은 촬영 진행을 쓰는 과(사진과)만 — 다른 과 일정·사람은 나오지 않는다
   const isOrg = canViewAllTeams(user);
-  const depts = (await getDepts()).map((d) => ({ id: d.id, name: d.name, color: d.color }));
-  const team = isOrg && depts.some((d) => d.id === searchParams.team) ? searchParams.team! : null;
-  const scope = teamFilter(user, "teamIds", team);
+  const depts = (await getDepts()).filter((d) => d.features.pipeline).map((d) => ({ id: d.id, name: d.name, color: d.color }));
+  const deptIds = depts.map((d) => d.id);
+  if (!isOrg && !deptIds.includes(String(user.teamId))) redirect("/home");
+  const team = isOrg && deptIds.includes(searchParams.team ?? "") ? searchParams.team! : null;
+  const base = teamFilter(user, "teamIds", team);
+  // 과원은 자기 과(= 사진과), 부장단·관리자는 고른 과 또는 촬영 과 전체
+  const scope = base && (isOrg && !team ? { teamIds: { $in: deptIds } } : base);
   const q = (searchParams.q ?? "").trim().slice(0, 60);
   const who = /^[0-9a-f]{24}$/i.test(searchParams.who ?? "") ? searchParams.who! : "";
   const period = PERIODS[searchParams.period ?? ""] ? searchParams.period! : "past"; // 기본: 지금까지 한 촬영
@@ -76,15 +81,17 @@ export default async function ShootsPage({ searchParams }: { searchParams: { q?:
       .skip((page - 1) * PER_PAGE)
       .limit(PER_PAGE)
       .select("title startDate endDate allDay location assignees teamIds pipeline status")
-      .populate("assignees", "name")
+      .populate("assignees", "name teamId")
       .lean() as Promise<any[]>,
   ]);
 
   // 촬영자 고르기 — 볼 수 있는 과의 활성 구성원
-  const peopleQ: any = { status: "active", role: { $in: ["leader", "vice_leader", "member"] } };
-  if (team) peopleQ.teamId = team;
-  else if (!isOrg) peopleQ.teamId = user.teamId;
+  const peopleQ: any = { status: "active", role: { $in: ["leader", "vice_leader", "member"] }, teamId: { $in: team ? [team] : isOrg ? deptIds : [String(user.teamId)] } };
   const people: any[] = await User.find(peopleQ).select("name").sort({ name: 1 }).lean();
+  // 촬영자 — 촬영 과 사람만 (협업 일정에 들어간 다른 과 담당자는 빼고)
+  const crewIds = new Set(
+    ((await User.find({ teamId: { $in: deptIds } }).select("_id").lean()) as any[]).map((u) => String(u._id))
+  );
   const deptName = new Map(depts.map((d) => [d.id, d]));
 
   const qs = (over: Record<string, string | number | null>) => {
@@ -101,7 +108,7 @@ export default async function ShootsPage({ searchParams }: { searchParams: { q?:
       <div className="page-head">
         <div>
           <h1 className="page-title">촬영 목록</h1>
-          <p className="page-sub">지금까지 한 촬영과 앞으로 할 촬영을 날짜·제목·촬영자로 찾아봐요. 제목을 누르면 달력 상세가 열려요.</p>
+          <p className="page-sub">{depts.length === 1 ? depts[0].name : "촬영 과"}의 지금까지 한 촬영과 앞으로 할 촬영을 날짜·제목·촬영자로 찾아봐요. 제목을 누르면 달력 상세가 열려요.</p>
         </div>
       </div>
 
@@ -154,8 +161,8 @@ export default async function ShootsPage({ searchParams }: { searchParams: { q?:
                   </span>
                 </span>
                 <span className="sh-who" role="cell">
-                  {(t.assignees ?? []).length === 0 ? <span className="sh-none">담당 없음</span>
-                    : (t.assignees as any[]).map((u) => (
+                  {(t.assignees ?? []).filter((u: any) => crewIds.has(String(u._id))).length === 0 ? <span className="sh-none">담당 없음</span>
+                    : (t.assignees as any[]).filter((u) => crewIds.has(String(u._id))).map((u) => (
                       <Link key={String(u._id)} className="sh-person" href={qs({ who: String(u._id), page: null })}>{u.name}</Link>
                     ))}
                 </span>

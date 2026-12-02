@@ -9,7 +9,7 @@ export async function availableNav(user: SessionUser): Promise<NavDef[]> {
   const ok: Record<string, boolean> = {
     "/overview": canViewAllTeams(user),
     "/pipeline": features.pipeline,
-    "/shoots": features.pipeline || features.stats, // 촬영을 관리하는 과
+    "/shoots": features.pipeline, // 촬영 진행을 쓰는 과(사진과)만
     "/assignments": features.assignments,
     "/stats": lead && features.stats,
     "/team": lead,
@@ -32,7 +32,7 @@ export async function deptNavChoices(teamId: string): Promise<NavDef[]> {
   const ok: Record<string, boolean> = {
     "/overview": false, // 부장단·관리자 전용 — 과 설정 대상 아님
     "/pipeline": !!f?.pipeline,
-    "/shoots": !!(f?.pipeline || f?.stats),
+    "/shoots": !!f?.pipeline,
     "/assignments": !!f?.assignments,
     "/stats": !!f?.stats,
     "/contests": !!f?.contests,

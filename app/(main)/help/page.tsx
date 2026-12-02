@@ -37,7 +37,7 @@ export default function HelpPage() {
     ["calendar", "달력·업무"],
     ["personal", "내 캘린더"],
     ["pipeline", "촬영 진행"],
-    ["team", "과원 현황·부재"],
+    ["team", "과원 일정·부재"],
     ["resources", "장비 예약"],
     ["assignments", "과제"],
     ["stats", "통계"],
@@ -106,7 +106,7 @@ export default function HelpPage() {
         </div>
       </Sec>
 
-      <Sec id="team" icon="users" tint="#12b3a6" title="과원 현황 · 부재">
+      <Sec id="team" icon="users" tint="#12b3a6" title="과원 일정 · 부재">
         <div className="help-rows">
           <Row k="겹쳐보기">과원들의 개인 일정을 색으로 구분해 한 달력에 모아 봐요. 이름 칩으로 켜고 끌 수 있어요.</Row>
           <Row k="부재 등록">연차·반차·출장·교육을 등록하면 달력에 표시되고, 업무 담당자로 지정할 때 경고가 떠요.</Row>
@@ -225,7 +225,7 @@ export default function HelpPage() {
       <Sec id="depts" icon="users" tint="#12b3a6" title="여러 과">
         <div className="help-rows">
           <Row k="과별로">과장·부과장·과원은 <b>우리 과</b> 일정·행사·장비·공지·TODO만 봐요. 다른 과 일정은 보이지 않아요.</Row>
-          <Row k="부장단">모든 과를 보고, 달력·통계·과원 현황에서 과를 골라 볼 수 있어요. 일정·행사·예약을 등록할 때는 어느 과 것인지 골라요.</Row>
+          <Row k="부장단">모든 과를 보고, 달력·통계·과원 일정에서 과를 골라 볼 수 있어요. 일정·행사·예약을 등록할 때는 어느 과 것인지 골라요.</Row>
           <Row k="과별 기능">촬영 진행·과제·행사 포지션·촬영 통계·공모전·전시는 과마다 켜고 끌 수 있어요(관리자 → 과 관리). 꺼진 과에는 메뉴가 보이지 않아요.</Row>
           <Row k="분류">일정 분류는 <b>과 전용</b> 또는 <b>전체 공통</b>이에요. 과장·부과장은 관리자 → 카테고리에서 <b>우리 과 분류</b>를 직접 추가·수정해요. 등록 창에는 그 과 분류와 공통 분류만 보여요.</Row>
           <Row k="텔레그램">부장단이 봇으로 일정을 등록할 때는 <code>@과명</code>을 붙여요. 예) <code>/일정 회의 내일 14-15 @사진과</code></Row>
