@@ -22,6 +22,16 @@ const ContestSchema = new Schema(
     firstSeenAt: { type: Date, default: Date.now }, // 처음 발견한 때 (NEW 표시·아침 보고 기준)
     reported: { type: Boolean, default: false }, // 아침 보고에 포함됨
     stars: [{ type: Schema.Types.ObjectId, ref: "User" }], // 관심 표시한 사람
+    // 출품 — 과마다 하나. [출품 준비]를 누르면 마감일 일정(담당자 지정)이 생기고 결과까지 기록
+    entries: [{
+      _id: false,
+      teamId: { type: Schema.Types.ObjectId, ref: "Team", required: true },
+      taskId: { type: Schema.Types.ObjectId, ref: "Task", default: null },
+      createdBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+      result: { type: String, enum: ["", "submitted", "award", "none"], default: "" }, // 준비 중 / 출품함 / 입상 / 미입상
+      resultNote: { type: String, default: "", maxlength: 200 }, // 예: 장려상
+      at: { type: Date, default: Date.now },
+    }],
   },
   { timestamps: true }
 );

@@ -22,6 +22,14 @@ const ExhibitionSchema = new Schema(
     firstSeenAt: { type: Date, default: Date.now },
     reported: { type: Boolean, default: false },
     stars: [{ type: Schema.Types.ObjectId, ref: "User" }],
+    // 같이 가기 — [같이 가기]로 만든 모임 일정 (과마다, 참석 확인 붙음)
+    outings: [{
+      _id: false,
+      teamId: { type: Schema.Types.ObjectId, ref: "Team", required: true },
+      taskId: { type: Schema.Types.ObjectId, ref: "Task", required: true },
+      date: { type: Date, required: true },
+      createdBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    }],
   },
   { timestamps: true }
 );

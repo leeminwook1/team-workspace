@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 export type IconName =
   | "calendar" | "resources" | "admin" | "logout" | "plus" | "chevronL" | "chevronR"
   | "check" | "clock" | "mapPin" | "userLine" | "inbox" | "filter" | "board" | "home" | "search" | "bell" | "users" | "gear"
-  | "megaphone" | "chat" | "menu" | "book" | "camera" | "chart" | "trophy";
+  | "megaphone" | "chat" | "menu" | "book" | "camera" | "chart" | "trophy" | "link" | "grid" | "images";
 
 const PATHS: Record<IconName, ReactNode> = {
   calendar: (
@@ -122,6 +122,24 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   chart: <path d="M4.5 19.5h15M7.5 16v-4.5M12 16V7.5M16.5 16v-7" />,
+  // 협업 요청 — 이어진 고리
+  link: <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" />,
+  // 한눈 보기 — 네 칸
+  grid: (
+    <>
+      <rect x="4" y="4" width="7" height="7" rx="1.8" />
+      <rect x="13" y="4" width="7" height="7" rx="1.8" />
+      <rect x="4" y="13" width="7" height="7" rx="1.8" />
+      <rect x="13" y="13" width="7" height="7" rx="1.8" />
+    </>
+  ),
+  // 촬영 아카이브 — 겹친 사진
+  images: (
+    <>
+      <rect x="7" y="3.5" width="13.5" height="13.5" rx="2.5" />
+      <path d="M4 7.5v10A2.5 2.5 0 0 0 6.5 20h10M10.5 14l2.6-3 2.1 2.2 1.6-1.6 2.2 2.4" />
+    </>
+  ),
   trophy: (
     <>
       <path d="M7.5 4.5h9v5a4.5 4.5 0 0 1-9 0v-5z" />

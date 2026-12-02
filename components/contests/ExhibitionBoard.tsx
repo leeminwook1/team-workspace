@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
+import { ModalClose } from "@/components/ModalClose";
+import { DateField, TimeField } from "@/components/DateTimePicker";
 import { VoteBar, type Voter } from "./VoteBar";
 import { FieldChips, FieldTags } from "./FieldChips";
 import { fieldLabel, type FieldKey } from "@/lib/fields";
@@ -26,7 +28,9 @@ export type ExhibitionItem = {
   firstSeenAt: string;
   voters: Voter[]; // 가고 싶어요 체크한 사람
   starred: boolean; // 내가 체크
+  outings: Outing[]; // 같이 가기로 잡은 모임
 };
+type Outing = { taskId: string; date: string; teamName: string };
 
 const SITE_LABEL: Record<string, string> = { seoul: "서울문화포털", museumhanmi: "뮤지엄한미", kpgallery: "KP갤러리", groundseesaw: "그라운드시소" };
 const NEW_DAYS = 3;
@@ -40,7 +44,7 @@ function md(iso: string | null) {
 
 type Tab = "now" | "soon" | "star";
 
-export default function ExhibitionBoard({ items: initial, fields, switcher }: { items: ExhibitionItem[]; fields: FieldKey[]; switcher?: React.ReactNode }) {
+export default function ExhibitionBoard({ items: initial, fields, switcher, outingDepts = [] }: { items: ExhibitionItem[]; fields: FieldKey[]; switcher?: React.ReactNode; outingDepts?: { id: string; name: string }[] }) {
   const [items, setItems] = useState(initial);
   const me = useSession().data?.user as { id?: string; name?: string } | undefined;
   const [tab, setTab] = useState<Tab>("now");
@@ -133,7 +137,10 @@ export default function ExhibitionBoard({ items: initial, fields, switcher }: { 
         </p>
       ) : (
         <div className="ct-list">
-          {shown.map((e) => <ExhibitionCard key={e.id} e={e} onStar={() => toggleStar(e)} />)}
+          {shown.map((e) => (
+            <ExhibitionCard key={e.id} e={e} onStar={() => toggleStar(e)} outingDepts={outingDepts}
+              onOuting={(o) => setItems((all) => all.map((x) => (x.id === e.id ? { ...x, outings: [...x.outings, o] } : x)))} />
+          ))}
         </div>
       )}
       <p className="ct-foot">
@@ -143,8 +150,9 @@ export default function ExhibitionBoard({ items: initial, fields, switcher }: { 
   );
 }
 
-function ExhibitionCard({ e, onStar }: { e: ExhibitionItem; onStar: () => void }) {
+function ExhibitionCard({ e, onStar, outingDepts, onOuting }: { e: ExhibitionItem; onStar: () => void; outingDepts: { id: string; name: string }[]; onOuting: (o: Outing) => void }) {
   const [open, setOpen] = useState(false);
+  const [planning, setPlanning] = useState(false);
   const [imgOk, setImgOk] = useState(!!e.image);
   const toStart = daysFromToday(e.start);
   const toEnd = daysFromToday(e.end);
@@ -195,7 +203,75 @@ function ExhibitionCard({ e, onStar }: { e: ExhibitionItem; onStar: () => void }
           {e.homepage && <a className="btn btn-line btn-xs" href={e.homepage} target="_blank" rel="noopener noreferrer">홈페이지 ↗</a>}
         </div>
         <VoteBar label="가고 싶어요" voters={e.voters} mine={e.starred} onToggle={onStar} />
+        <div className="ct-entry">
+          {e.outings.map((o) => (
+            <a key={o.taskId} className="ct-entry-row r-prep ct-entry-info" href={`/calendar?task=${o.taskId}`}>
+              🖼 {o.teamName && <b>{o.teamName} </b>}{whenLabel(o.date)} 같이 가요<span>참석 확인 보기 →</span>
+            </a>
+          ))}
+          <button type="button" className="btn btn-line btn-xs" onClick={() => setPlanning(true)}>
+            🗓 같이 가기{e.voters.length >= 2 ? ` (${e.voters.length}명 관심)` : ""}
+          </button>
+        </div>
       </div>
+      {planning && <OutingModal e={e} depts={outingDepts} onClose={() => setPlanning(false)} onCreated={(o) => { setPlanning(false); onOuting(o); }} />}
     </article>
+  );
+}
+
+function whenLabel(iso: string) {
+  const d = new Date(new Date(iso).getTime() + 9 * 3600_000);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${"일월화수목금토"[d.getUTCDay()]}) ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+}
+
+/** 같이 가기 — 날짜·시간을 잡으면 모임 일정 + 참석 확인(텔레그램 버튼)이 간다 */
+function OutingModal({ e, depts, onClose, onCreated }: { e: ExhibitionItem; depts: { id: string; name: string }[]; onClose: () => void; onCreated: (o: Outing) => void }) {
+  const kday = (t: number) => new Date(t + 9 * 3600_000).toISOString().slice(0, 10);
+  const minDay = kday(Math.max(Date.now(), e.start ? new Date(e.start).getTime() : 0));
+  const maxDay = e.end ? kday(new Date(e.end).getTime()) : undefined;
+  const [teamId, setTeamId] = useState(depts[0]?.id ?? "");
+  const [date, setDate] = useState(minDay);
+  const [time, setTime] = useState("14:00");
+  const [who, setWho] = useState<"voters" | "all">(e.voters.length >= 2 ? "voters" : "all");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  async function submit() {
+    setErr(""); setBusy(true);
+    const res = await fetch(`/api/exhibitions/${e.id}/outing`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date, time, who, teamId: teamId || undefined }) });
+    const d = await res.json().catch(() => ({} as any));
+    setBusy(false);
+    if (!res.ok) { setErr(d.error ?? "만들지 못했어요."); return; }
+    onCreated({ taskId: d.taskId, date: d.date, teamName: depts.find((x) => x.id === teamId)?.name ?? "" });
+  }
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal modal-sm" onClick={(ev) => ev.stopPropagation()}>
+        <ModalClose onClose={onClose} />
+        <h2>전시 같이 가기</h2>
+        <p className="page-sub" style={{ margin: "-8px 0 14px" }}><b>{e.title}</b>{e.venue && ` · ${e.venue}`}<br />모임 일정이 생기고, 텔레그램으로 참석 확인 버튼이 가요.</p>
+        {depts.length > 0 && (
+          <div className="field"><label>어느 과 모임</label>
+            <select value={teamId} onChange={(ev) => setTeamId(ev.target.value)}>{depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+          </div>
+        )}
+        <div className="form-grid-2">
+          <div className="field"><label>날짜</label><DateField value={date} min={minDay} max={maxDay} onChange={setDate} /></div>
+          <div className="field"><label>만날 시각</label><TimeField value={time} onChange={setTime} /></div>
+        </div>
+        <div className="field"><label>누구에게 물어볼까요</label>
+          <div className="tf-chips">
+            <button type="button" className={`chip chip-btn${who === "voters" ? " sel" : ""}`} disabled={e.voters.length === 0} onClick={() => setWho("voters")}>
+              가고 싶어요 누른 사람{e.voters.length ? ` (${e.voters.map((v) => v.name).join("·")})` : ""}
+            </button>
+            <button type="button" className={`chip chip-btn${who === "all" ? " sel" : ""}`} onClick={() => setWho("all")}>과 전체</button>
+          </div>
+        </div>
+        {e.hours && <p className="muted-note" style={{ margin: "0 0 8px" }}>관람 시간: {e.hours}</p>}
+        {err && <p className="err-msg">{err}</p>}
+        <div className="modal-actions"><button className="btn btn-primary" disabled={busy} onClick={submit}>{busy ? "만드는 중…" : "일정 만들고 참석 확인 보내기"}</button></div>
+      </div>
+    </div>
   );
 }

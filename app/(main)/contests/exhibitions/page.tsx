@@ -5,7 +5,9 @@ import { connectDB } from "@/lib/mongodb";
 import { Contest } from "@/models/Contest";
 import { Exhibition } from "@/models/Exhibition";
 import { contestFieldsFor } from "@/lib/dept";
-import type { SessionUser } from "@/lib/permissions";
+import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
+import { Task } from "@/models/Task";
+import { getDepts } from "@/lib/dept";
 import { votersOf } from "@/lib/voters";
 import ExhibitionBoard, { type ExhibitionItem } from "@/components/contests/ExhibitionBoard";
 import { ContestSwitch } from "@/components/contests/ContestSwitch";
@@ -29,6 +31,14 @@ export default async function ExhibitionsPage() {
   ]);
 
   const voters = await votersOf(rows, user);
+
+  // 같이 가기 — 아직 안 지난 모임만, 우리 과(부장단은 전체). 일정이 지워졌으면 숨김
+  const org = canViewAllTeams(user);
+  const depts = (await getDepts()).filter((d) => d.features.contests);
+  const deptName = new Map(depts.map((d) => [d.id, d.name]));
+  const recent = (o: any) => new Date(o.date).getTime() >= now.getTime() - 3 * 3600_000 && (org || String(o.teamId) === user.teamId);
+  const outingIds = rows.flatMap((e) => (e.outings ?? []).filter(recent).map((o: any) => o.taskId));
+  const alive = new Set(outingIds.length ? ((await Task.find({ _id: { $in: outingIds } }).select("_id").lean()) as any[]).map((t) => String(t._id)) : []);
   const items: ExhibitionItem[] = rows.map((e, i) => ({
     id: String(e._id),
     title: e.title,
@@ -49,12 +59,15 @@ export default async function ExhibitionsPage() {
     voters: voters[i],
     starred: (e.stars ?? []).some((s: any) => String(s) === user.id),
     fields: fields.length > 1 ? (e.fields ?? []).filter((f: string) => fields.includes(f as any)) : [],
+    outings: (e.outings ?? []).filter((o: any) => recent(o) && alive.has(String(o.taskId)))
+      .map((o: any) => ({ taskId: String(o.taskId), date: new Date(o.date).toISOString(), teamName: org ? deptName.get(String(o.teamId)) ?? "" : "" })),
   }));
 
   return (
     <ExhibitionBoard
       items={items}
       fields={fields}
+      outingDepts={org ? depts.map((d) => ({ id: d.id, name: d.name })) : []}
       switcher={<ContestSwitch current="exhibitions" contests={contestCount} exhibitions={items.length} />}
     />
   );

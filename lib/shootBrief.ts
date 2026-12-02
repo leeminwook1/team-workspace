@@ -48,8 +48,8 @@ export async function sendShootBrief(t: any, titlePrefix: string) {
     await notify([uid], {
       type: "shoot",
       title: `${titlePrefix} — ${t.title}`,
-      body: lines.join("\n"),
-      link: `/calendar?task=${String(t._id)}`,
+      body: `${lines.join("\n")}\n📋 집합·포지션·필수 컷은 콜시트에서`,
+      link: `/callsheet/${String(t._id)}`,
     });
   }
   return people.length;

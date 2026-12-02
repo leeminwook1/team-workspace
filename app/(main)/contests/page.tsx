@@ -6,7 +6,9 @@ import { Contest } from "@/models/Contest";
 import { Exhibition } from "@/models/Exhibition";
 import { ContestSwitch } from "@/components/contests/ContestSwitch";
 import { contestFieldsFor } from "@/lib/dept";
-import type { SessionUser } from "@/lib/permissions";
+import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
+import { Task } from "@/models/Task";
+import { getDepts } from "@/lib/dept";
 import { votersOf } from "@/lib/voters";
 import ContestBoard, { type ContestItem } from "@/components/contests/ContestBoard";
 
@@ -32,6 +34,15 @@ export default async function ContestsPage() {
   const openCount = rows.filter((c) => !c.endDate || new Date(c.endDate).getTime() >= now).length;
 
   const voters = await votersOf(rows, user);
+
+  // 출품 — 과원은 우리 과 것만, 부장단·관리자는 모든 과. 일정이 지워졌으면 출품 기록도 없는 것으로
+  const org = canViewAllTeams(user);
+  const depts = (await getDepts()).filter((d) => d.features.contests);
+  const deptName = new Map(depts.map((d) => [d.id, d.name]));
+  const entryTaskIds = rows.flatMap((c) => (c.entries ?? []).filter((e: any) => e.taskId && (org || String(e.teamId) === user.teamId)).map((e: any) => e.taskId));
+  const entryTasks: any[] = entryTaskIds.length ? await Task.find({ _id: { $in: entryTaskIds } }).select("assignees endDate status").populate("assignees", "name").lean() : [];
+  const taskById = new Map(entryTasks.map((t) => [String(t._id), t]));
+
   const items: ContestItem[] = rows.map((c, i) => ({
     id: String(c._id),
     title: c.title,
@@ -51,6 +62,17 @@ export default async function ContestsPage() {
     firstSeenAt: new Date(c.firstSeenAt).toISOString(),
     voters: voters[i],
     starred: (c.stars ?? []).some((s: any) => String(s) === user.id),
+    entries: (c.entries ?? [])
+      .filter((e: any) => (org || String(e.teamId) === user.teamId) && e.taskId && taskById.has(String(e.taskId)))
+      .map((e: any) => {
+        const t = taskById.get(String(e.taskId));
+        return {
+          teamId: String(e.teamId), teamName: deptName.get(String(e.teamId)) ?? "", taskId: String(e.taskId),
+          result: e.result ?? "", note: e.resultNote ?? "",
+          assignees: (t.assignees ?? []).map((a: any) => a?.name).filter(Boolean),
+          deadline: t.endDate ? new Date(t.endDate).toISOString() : null,
+        };
+      }),
   }));
 
   return (
@@ -59,6 +81,8 @@ export default async function ContestsPage() {
       items={items}
       fields={fields}
       canSync={["admin", "leader", "vice_leader"].includes(user.role)}
+      entryDepts={org ? depts.map((d) => ({ id: d.id, name: d.name })) : []}
+      myTeamId={user.teamId}
       lastFound={lastSync?.firstSeenAt ? new Date(lastSync.firstSeenAt).toISOString() : null}
     />
   );

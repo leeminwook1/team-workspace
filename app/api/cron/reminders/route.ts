@@ -392,7 +392,20 @@ export async function GET(req: Request) {
     selectNotified += to.length;
   }
 
+  // 공모전 출품 마감 3일 전 — 담당자(없으면 만든 사람). 당일은 위 "오늘 마감" 알림이 간다
+  const d3 = await Task.find({
+    "origin.kind": "contest", status: { $ne: "done" },
+    endDate: { $gte: new Date(start.getTime() + 3 * 86_400_000), $lt: new Date(end.getTime() + 3 * 86_400_000) },
+  }).select("title assignees createdBy").lean();
+  let entryNotified = 0;
+  for (const t of d3 as any[]) {
+    const to = (t.assignees?.length ? t.assignees : [t.createdBy]).filter(Boolean).map(String);
+    await notify(to, { type: "due", title: "📮 공모전 출품 마감 3일 전이에요", body: t.title.replace(/^📮 출품 — /, ""), link: `/calendar?task=${String(t._id)}` });
+    entryNotified += to.length;
+  }
+
   return json({
+    contestEntryD3: d3.length, entryNotified,
     shootTasks: shoot.tasks.length, shootNotified: shoot.notified, rsvpReminded, weeklySent,
     eventDayEvents: eventDay.events, eventDayNotified: eventDay.notified,
     assignmentWeek: asgWeek.assignments, assignmentWeekNotified: asgWeek.notified,

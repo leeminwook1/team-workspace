@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ModalClose } from "@/components/ModalClose";
+import { DateField } from "@/components/DateTimePicker";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useSession } from "next-auth/react";
 import { VoteBar, type Voter } from "./VoteBar";
@@ -25,7 +27,9 @@ export type ContestItem = {
   firstSeenAt: string;
   voters: Voter[]; // 하고 싶어요 체크한 사람
   starred: boolean; // 내가 체크
+  entries: Entry[]; // 출품 (우리 과 · 부장단은 전체)
 };
+export type Entry = { teamId: string; teamName: string; taskId: string; result: "" | "submitted" | "award" | "none"; note: string; assignees: string[]; deadline: string | null };
 
 const SITE_LABEL: Record<string, string> = { wevity: "위비티", contestkorea: "콘테스트코리아", seoul: "서울시 문화행사" };
 const NEW_DAYS = 3;
@@ -44,7 +48,7 @@ function md(iso: string | null) {
 
 type Tab = "open" | "star" | "past";
 
-export default function ContestBoard({ items: initial, fields, canSync, lastFound, switcher }: { items: ContestItem[]; fields: FieldKey[]; canSync: boolean; lastFound: string | null; switcher?: React.ReactNode }) {
+export default function ContestBoard({ items: initial, fields, canSync, lastFound, switcher, entryDepts = [], myTeamId = null }: { items: ContestItem[]; fields: FieldKey[]; canSync: boolean; lastFound: string | null; switcher?: React.ReactNode; entryDepts?: { id: string; name: string }[]; myTeamId?: string | null }) {
   const confirm = useConfirm();
   const me = useSession().data?.user as { id?: string; name?: string } | undefined;
   const [items, setItems] = useState(initial);
@@ -166,7 +170,7 @@ export default function ContestBoard({ items: initial, fields, canSync, lastFoun
       ) : (
         <div className="ct-list">
           {shown.map((c) => (
-            <ContestCard key={c.id} c={c} onStar={() => toggleStar(c)} />
+            <ContestCard key={c.id} c={c} onStar={() => toggleStar(c)} entryDepts={entryDepts} myTeamId={myTeamId} onEntries={(entries) => setItems((all) => all.map((x) => (x.id === c.id ? { ...x, entries } : x)))} />
           ))}
         </div>
       )}
@@ -177,7 +181,7 @@ export default function ContestBoard({ items: initial, fields, canSync, lastFoun
   );
 }
 
-function ContestCard({ c, onStar }: { c: ContestItem; onStar: () => void }) {
+function ContestCard({ c, onStar, entryDepts, myTeamId, onEntries }: { c: ContestItem; onStar: () => void; entryDepts: { id: string; name: string }[]; myTeamId: string | null; onEntries: (e: Entry[]) => void }) {
   const [open, setOpen] = useState(false);
   const [imgOk, setImgOk] = useState(!!c.image);
   const left = daysLeft(c.end);
@@ -228,7 +232,118 @@ function ContestCard({ c, onStar }: { c: ContestItem; onStar: () => void }) {
           ))}
         </div>
         <VoteBar label="하고 싶어요" voters={c.voters} mine={c.starred} onToggle={onStar} />
+        <EntryBox c={c} entryDepts={entryDepts} myTeamId={myTeamId} onEntries={onEntries} />
       </div>
     </article>
+  );
+}
+
+const RESULT_LABEL: Record<Entry["result"], string> = { "": "준비 중", submitted: "출품함", award: "🏆 입상", none: "미입상" };
+
+/** 출품 — [출품 준비]로 마감일 일정(담당자)을 만들고, 출품·입상 여부를 기록 */
+function EntryBox({ c, entryDepts, myTeamId, onEntries }: { c: ContestItem; entryDepts: { id: string; name: string }[]; myTeamId: string | null; onEntries: (e: Entry[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [err, setErr] = useState("");
+  const past = (daysLeft(c.end) ?? 0) < 0;
+  const org = entryDepts.length > 0;
+  const canStart = !past && (org ? entryDepts.some((d) => !c.entries.some((e) => e.teamId === d.id)) : !!myTeamId && !c.entries.some((e) => e.teamId === myTeamId));
+
+  async function record(e: Entry, result: Entry["result"]) {
+    setErr("");
+    let note = e.note;
+    if (result === "award") {
+      const v = window.prompt("어떤 상을 받았나요? (예: 장려상)", e.note);
+      if (v === null) return;
+      note = v;
+    }
+    const res = await fetch(`/api/contests/${c.id}/entry`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ teamId: e.teamId, result, note }) });
+    const d = await res.json().catch(() => ({} as any));
+    if (!res.ok) { setErr(d.error ?? "기록하지 못했어요."); return; }
+    onEntries(c.entries.map((x) => (x.teamId === e.teamId ? { ...x, result, note } : x)));
+  }
+
+  if (c.entries.length === 0 && !canStart) return null;
+  return (
+    <div className="ct-entry">
+      {c.entries.map((e) => (
+        <div key={e.teamId} className={`ct-entry-row r-${e.result || "prep"}`}>
+          <a className="ct-entry-info" href={`/calendar?task=${e.taskId}`}>
+            📮 {org && <b>{e.teamName} </b>}{RESULT_LABEL[e.result]}{e.result === "award" && e.note ? ` · ${e.note}` : ""}
+            <span>{e.assignees.length ? `담당 ${e.assignees.join("·")}` : "담당 미정"}{e.deadline ? ` · 마감 ${md(e.deadline)}` : ""}</span>
+          </a>
+          <select aria-label="출품 결과" value={e.result} onChange={(ev) => record(e, ev.target.value as Entry["result"])}>
+            {(Object.keys(RESULT_LABEL) as Entry["result"][]).map((k) => <option key={k} value={k}>{RESULT_LABEL[k]}</option>)}
+          </select>
+        </div>
+      ))}
+      {canStart && <button type="button" className="btn btn-line btn-xs" onClick={() => setOpen(true)}>📮 출품 준비</button>}
+      {err && <p className="err-msg">{err}</p>}
+      {open && (
+        <EntryModal c={c} depts={org ? entryDepts.filter((d) => !c.entries.some((e) => e.teamId === d.id)) : []} myTeamId={myTeamId}
+          onClose={() => setOpen(false)} onCreated={(e) => { setOpen(false); onEntries([...c.entries, e]); }} />
+      )}
+    </div>
+  );
+}
+
+function EntryModal({ c, depts, myTeamId, onClose, onCreated }: { c: ContestItem; depts: { id: string; name: string }[]; myTeamId: string | null; onClose: () => void; onCreated: (e: Entry) => void }) {
+  const kstDay = (iso: string) => { const d = new Date(new Date(iso).getTime() + 9 * 3600_000); return d.toISOString().slice(0, 10); };
+  const [teamId, setTeamId] = useState(depts[0]?.id ?? myTeamId ?? "");
+  const [deadline, setDeadline] = useState(c.end ? kstDay(c.end) : "");
+  const [members, setMembers] = useState<{ id: string; name: string }[] | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    if (!teamId) return;
+    setMembers(null); setPicked([]);
+    fetch(`/api/users?team=${teamId}`).then((r) => (r.ok ? r.json() : { users: [] }))
+      .then((d) => setMembers((d.users ?? []).filter((u: any) => ["leader", "vice_leader", "member"].includes(u.role))))
+      .catch(() => setMembers([]));
+  }, [teamId]);
+  // 하고 싶어요 누른 사람을 먼저
+  const voterIds = new Set(c.voters.map((v) => v.id));
+  const sorted = (members ?? []).slice().sort((a, b) => Number(voterIds.has(b.id)) - Number(voterIds.has(a.id)));
+
+  async function submit() {
+    setErr("");
+    if (!deadline) { setErr("마감일을 정해주세요."); return; }
+    setBusy(true);
+    const res = await fetch(`/api/contests/${c.id}/entry`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ teamId, assignees: picked, deadline }) });
+    const d = await res.json().catch(() => ({} as any));
+    setBusy(false);
+    if (!res.ok) { setErr(d.error ?? "만들지 못했어요."); return; }
+    const names = new Map((members ?? []).map((m) => [m.id, m.name]));
+    onCreated({ teamId, teamName: depts.find((x) => x.id === teamId)?.name ?? "", taskId: d.taskId, result: "", note: "", assignees: picked.map((id) => names.get(id) ?? ""), deadline: new Date(deadline).toISOString() });
+  }
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal modal-sm" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
+        <h2>출품 준비</h2>
+        <p className="page-sub" style={{ margin: "-8px 0 14px" }}><b>{c.title}</b><br />마감일에 일정이 생기고, 3일 전·당일 아침에 담당자에게 알림이 가요.</p>
+        {depts.length > 0 && (
+          <div className="field"><label>출품하는 과</label>
+            <select value={teamId} onChange={(e) => setTeamId(e.target.value)}>{depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+          </div>
+        )}
+        <div className="field"><label>마감일</label><DateField value={deadline} onChange={setDeadline} /></div>
+        <div className="field"><label>담당자</label>
+          {members === null ? <div className="tf-loading">불러오는 중…</div> : (
+            <div className="tf-chips">
+              {sorted.map((m) => (
+                <button key={m.id} type="button" className={`chip chip-btn${picked.includes(m.id) ? " sel" : ""}`}
+                  onClick={() => setPicked((p) => (p.includes(m.id) ? p.filter((x) => x !== m.id) : [...p, m.id]))}>
+                  {m.name}{voterIds.has(m.id) && " 🙋"}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {err && <p className="err-msg">{err}</p>}
+        <div className="modal-actions"><button className="btn btn-primary" disabled={busy} onClick={submit}>{busy ? "만드는 중…" : "출품 일정 만들기"}</button></div>
+      </div>
+    </div>
   );
 }

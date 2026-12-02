@@ -15,6 +15,7 @@ import GlobalSearch from "@/components/GlobalSearch";
 import NotificationBell from "@/components/NotificationBell";
 import ErrorReporter from "@/components/ErrorReporter";
 import { InstallBanner } from "@/components/PwaSupport";
+import { pendingCollabCount } from "@/lib/collab";
 import { Icon } from "@/components/icons";
 import { featuresFor, getDeptById, APP_NAME } from "@/lib/dept";
 import { ownOrSharedFilter } from "@/lib/scope";
@@ -51,11 +52,12 @@ export default async function MainLayout({ children }: { children: React.ReactNo
 
   const user = session.user as SessionUser & { name: string };
   const showAdmin = canApproveUsers(user) || canManageTeams(user);
-  const [todoBadge, noticeBadge, features, myDept] = await Promise.all([
+  const [todoBadge, noticeBadge, features, myDept, collabBadge] = await Promise.all([
     pendingDirectiveCount(user),
     unreadNoticeCount(user),
     featuresFor(user),
     getDeptById(user.teamId),
+    pendingCollabCount(user).catch(() => 0),
   ]);
   // 브랜드 — 소속 과 이름 (부장단·관리자는 앱 이름)
   const brandName = myDept?.name ?? APP_NAME;
@@ -69,9 +71,12 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   const showTeamBoard = canViewAllTeams(user) || user.role === "leader" || user.role === "vice_leader";
   const navItems: NavItem[] = [
     { href: "/home", label: "홈", icon: "home" },
+    ...(canViewAllTeams(user) ? [{ href: "/overview", label: "한눈 보기", icon: "grid" as const }] : []),
     { href: "/calendar", label: "달력", icon: "calendar" },
     { href: "/personal", label: "내 캘린더", icon: "userLine" },
     ...(features.pipeline ? [{ href: "/pipeline", label: "촬영 진행", icon: "check" as const }] : []),
+    ...(features.pipeline ? [{ href: "/archive", label: "촬영 아카이브", icon: "images" as const }] : []),
+    { href: "/collab", label: "협업 요청", icon: "link", badge: collabBadge },
     ...(showTeamBoard ? [{ href: "/team", label: "과원 현황", icon: "users" as const }] : []),
     { href: "/resources", label: "자원 예약", icon: "resources" },
     { href: "/events", label: "행사 관리", icon: "board" },

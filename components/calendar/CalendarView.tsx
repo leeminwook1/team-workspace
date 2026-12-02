@@ -1,6 +1,7 @@
 "use client";
 import { DateField, TimeField } from "@/components/DateTimePicker";
 import RsvpPanel from "@/components/rsvp/RsvpPanel";
+import ShootHighlights from "./ShootHighlights";
 import { ModalClose } from "@/components/ModalClose";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1662,6 +1663,7 @@ function TaskDetailModal({
   const [progHydrated, setProgHydrated] = useState(task.program !== undefined);
   const [progEdit, setProgEdit] = useState(false); // 식순 편집 모달
   const [progFull, setProgFull] = useState(false); // 식순 전체보기(큐시트)
+  const [highlights, setHighlights] = useState<{ pathname: string; caption: string }[] | null>(null); // 대표컷 (상세 조회 후)
 
   // 식순 저장 — 낙관적 반영 후 PATCH. 식순만 바꾸므로 다른 로직(알림·예약·시리즈)은 타지 않는다.
   const persistProgram = useCallback(async (rows: ProgramRow[]) => {
@@ -1681,6 +1683,7 @@ function TaskDetailModal({
       .then((d) => {
         if (!alive) return;
         if (d?.task?.program) setProgram(d.task.program);
+        if (d?.task) setHighlights(d.task.highlights ?? []);
         if (d?.task) setProgHydrated(true); // 서버 응답 확인 후에만 식순 영역 판단
       })
       .catch(() => {});
@@ -1946,6 +1949,16 @@ function TaskDetailModal({
           canEdit={canEdit && (pipelineAllowed || !!task.pipeline)}
           onChanged={onChanged}
         />
+
+        {/* 촬영 콜시트 · 대표컷 */}
+        {task.pipeline && (
+          <div className="cs-link-row">
+            <a className="btn btn-line btn-sm" href={`/callsheet/${task.id}`}>📋 콜시트 (현장용 한 장)</a>
+          </div>
+        )}
+        {highlights !== null && (
+          <ShootHighlights taskId={task.id} initial={highlights} canEdit={canStatus} isShoot={!!task.pipeline} />
+        )}
 
         {/* 상태 변경 */}
         {canStatus && (
