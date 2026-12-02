@@ -1,7 +1,7 @@
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
 import { requireActiveUser, json, badId } from "@/lib/api";
-import { canApproveUsers, canApproveInto } from "@/lib/permissions";
+import { canApproveUsers, canApproveInto, BOARD_ROLES } from "@/lib/permissions";
 import { approveSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
 import { notify } from "@/lib/notify";
@@ -22,9 +22,12 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const { role } = parsed.data;
   const isOrgRole = ["admin", "manager", "deputy", "secretary"].includes(role);
 
-  // 부장단·시스템 관리자 직급 부여는 시스템 관리자만 가능
-  if (isOrgRole && user.role !== "admin") {
-    return json({ error: "부장단 직급은 시스템 관리자만 부여할 수 있습니다." }, 403);
+  // 부장단 직급은 시스템 관리자·부장단이, 시스템 관리자 직급은 시스템 관리자만 부여
+  if (role === "admin" && user.role !== "admin") {
+    return json({ error: "시스템 관리자 직급은 시스템 관리자만 부여할 수 있습니다." }, 403);
+  }
+  if (isOrgRole && !(user.role === "admin" || BOARD_ROLES.includes(user.role))) {
+    return json({ error: "부장단 직급은 시스템 관리자·부장단만 부여할 수 있습니다." }, 403);
   }
 
   await connectDB();

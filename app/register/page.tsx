@@ -10,12 +10,20 @@ const ROLE_OPTS = [
   { value: "vice_leader", label: "부과장" },
   { value: "leader", label: "과장" },
 ];
+// 부장단 — 소속 과 없이 전체 과를 본다 (승인하는 사람이 직급을 확정)
+const BOARD_OPTS = [
+  { value: "manager", label: "부장" },
+  { value: "deputy", label: "총교관" },
+  { value: "secretary", label: "서무" },
+];
+const BOARD = "board"; // 소속 선택값 — 부장단
 
 export default function RegisterPage() {
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [teams, setTeams] = useState<TeamOpt[]>([]);
   const [teamId, setTeamId] = useState("");
   const [role, setRole] = useState("member");
+  const isBoard = teamId === BOARD;
   const [err, setErr] = useState("");
   const [done, setDone] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -36,12 +44,12 @@ export default function RegisterPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErr("");
-    if (teams.length > 1 && !teamId) { setErr("소속 과를 골라주세요."); return; }
+    if (teams.length > 1 && !teamId) { setErr("소속을 골라주세요."); return; }
     setLoading(true);
     const res = await fetch("/api/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...form, teamId: teamId || null, role }),
+      body: JSON.stringify({ ...form, teamId: teamId && teamId !== BOARD ? teamId : null, role }),
     });
     const data = await res.json();
     setLoading(false);
@@ -100,23 +108,29 @@ export default function RegisterPage() {
               onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={8}
             />
           </div>
-          {teams.length > 1 && (
+          {teams.length > 0 && (
             <div className="field">
-              <label>소속 과</label>
-              <div className="tf-chips" role="radiogroup" aria-label="소속 과">
+              <label>소속</label>
+              <div className="tf-chips" role="radiogroup" aria-label="소속">
                 {teams.map((t) => (
                   <button type="button" key={t.id} role="radio" aria-checked={teamId === t.id}
-                    className={`chip chip-btn${teamId === t.id ? " sel" : ""}`} onClick={() => setTeamId(t.id)}>
+                    className={`chip chip-btn${teamId === t.id ? " sel" : ""}`}
+                    onClick={() => { setTeamId(t.id); if (isBoard) setRole("member"); }}>
                     <span className="dot" style={{ background: t.color }} />{t.name}
                   </button>
                 ))}
+                <button type="button" role="radio" aria-checked={isBoard}
+                  className={`chip chip-btn${isBoard ? " sel" : ""}`}
+                  onClick={() => { setTeamId(BOARD); if (!isBoard) setRole("manager"); }}>
+                  부장단
+                </button>
               </div>
             </div>
           )}
           <div className="field">
-            <label htmlFor="role">직급 (부장단은 승인 시 관리자가 지정해요)</label>
+            <label htmlFor="role">직급{isBoard ? " (부장단은 전체 과를 봐요)" : ""}</label>
             <select id="role" value={role} onChange={(e) => setRole(e.target.value)}>
-              {ROLE_OPTS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+              {(isBoard ? BOARD_OPTS : ROLE_OPTS).map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
             </select>
           </div>
           {err && <p className="err-msg">{err}</p>}

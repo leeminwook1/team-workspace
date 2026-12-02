@@ -65,7 +65,7 @@ export default function HelpPage() {
 
       <Sec id="start" icon="home" tint="var(--primary)" title="시작하기">
         <div className="help-rows">
-          <Row k="1. 가입">이름·이메일·<b>소속 과</b>·직급으로 신청하면 그 과 과장이 승인해요 (부장단 직급은 관리자가 승인). 승인 후 바로 로그인.</Row>
+          <Row k="1. 가입">이름·이메일·<b>소속</b>·직급으로 신청하면 그 과 과장이 승인해요. 부장·총교관·서무는 소속에서 <b>부장단</b>을 고르면 관리자나 부장단이 승인해요. 승인 후 바로 로그인.</Row>
           <Row k="2. 홈 꾸미기">홈의 <b>위젯 편집</b>으로 미니 달력, 내 담당 업무, 오늘 예약을 원하는 순서로 배치해요.</Row>
           <Row k="3. 알림 연결"><Link href="/settings">설정</Link>에서 텔레그램(알림·명령)과 캘린더 구독(폰 연동)을 켜면 준비 끝.</Row>
         </div>

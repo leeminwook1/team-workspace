@@ -21,9 +21,10 @@ export const registerSchema = z.object({
   name: z.string().min(2, "이름은 2자 이상").max(30),
   email: z.string().email("올바른 이메일을 입력하세요"),
   password: z.string().min(8, "비밀번호는 8자 이상").max(100),
-  // 신청자가 희망 과·직급을 선택 (과장·부과장·과원만 — 부장단은 관리자가 승인 시 부여).
+  // 신청자가 희망 과·직급을 선택 — 과원 직급(과장·부과장·과원)은 소속 과, 부장단(부장·총교관·서무)은 소속 과 없음.
+  // 신청일 뿐이고 승인하는 사람이 직급을 확정한다.
   teamId: z.string().min(1).nullable().optional().default(null),
-  role: z.enum(["member", "vice_leader", "leader"]).optional().default("member"),
+  role: z.enum(["member", "vice_leader", "leader", "manager", "deputy", "secretary"]).optional().default("member"),
 });
 
 export const taskCreateSchema = z.object({

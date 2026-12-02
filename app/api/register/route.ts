@@ -27,9 +27,11 @@ export async function POST(req: Request) {
   if (exists) return json({ error: "이미 가입 신청된 이메일입니다." }, 409);
 
   // 희망 과 — 활성 과만. 과가 하나뿐이면 그 과로 (희망 과·직급은 승인 화면에 미리 선택됨)
+  // 부장단(부장·총교관·서무) 신청은 소속 과 없이
+  const board = ["manager", "deputy", "secretary"].includes(role);
   const depts = await getDepts();
-  const validTeamId = (await getDeptById(teamId))?.id ?? (depts.length === 1 ? depts[0].id : null);
-  if (!validTeamId) return json({ error: "소속 과를 골라주세요." }, 400);
+  const validTeamId = board ? null : (await getDeptById(teamId))?.id ?? (depts.length === 1 ? depts[0].id : null);
+  if (!board && !validTeamId) return json({ error: "소속 과를 골라주세요." }, 400);
 
   const passwordHash = await bcrypt.hash(password, 10);
   await User.create({ name, email, passwordHash, status: "pending", role, teamId: validTeamId });

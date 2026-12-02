@@ -10,8 +10,8 @@ type PendingUser = {
 
 const TEAM_ROLE_VALUES = ["leader", "vice_leader", "member"];
 const isTeamRole = (r: string) => TEAM_ROLE_VALUES.includes(r);
-// 부장단·시스템 관리자 직급은 시스템 관리자만 부여 (서버에서도 검증)
-function roleOptions(isAdmin: boolean) {
+// 부장단 직급은 시스템 관리자·부장단이, 시스템 관리자 직급은 시스템 관리자만 부여 (서버에서도 검증)
+function roleOptions(isAdmin: boolean, isBoard: boolean) {
   const base = [
     { value: "member", label: "과원" },
     { value: "vice_leader", label: "부과장" },
@@ -21,14 +21,14 @@ function roleOptions(isAdmin: boolean) {
     { value: "deputy", label: "총교관 (부장단)" },
     { value: "secretary", label: "서무 (부장단)" },
     { value: "manager", label: "부장 (부장단)" },
-    { value: "admin", label: "시스템 관리자" },
   ];
-  return isAdmin ? [...base, ...board] : base;
+  if (isAdmin) return [...base, ...board, { value: "admin", label: "시스템 관리자" }];
+  return isBoard ? [...base, ...board] : base;
 }
 
 type Dept = { id: string; name: string; color: string };
 
-export default function ApprovalList({ isAdmin, depts = [], canPickDept = false }: { isAdmin: boolean; depts?: Dept[]; canPickDept?: boolean }) {
+export default function ApprovalList({ isAdmin, isBoard = false, depts = [], canPickDept = false }: { isAdmin: boolean; isBoard?: boolean; depts?: Dept[]; canPickDept?: boolean }) {
   const [users, setUsers] = useState<PendingUser[]>([]);
   const [loaded, setLoaded] = useState(false);
   // 사용자별 선택값 (역할 하나 + 소속 팀)
@@ -36,7 +36,7 @@ export default function ApprovalList({ isAdmin, depts = [], canPickDept = false 
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
   const confirm = useConfirm();
-  const ROLES = roleOptions(isAdmin);
+  const ROLES = roleOptions(isAdmin, isBoard);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/pending");
@@ -51,7 +51,7 @@ export default function ApprovalList({ isAdmin, depts = [], canPickDept = false 
 
   function getSel(u: PendingUser) {
     // 관리자가 바꾸기 전에는 신청자가 희망한 역할·팀이 기본 선택
-    const wantedRole = u.role && TEAM_ROLE_VALUES.includes(u.role) ? u.role : "member";
+    const wantedRole = u.role && ROLES.some((r) => r.value === u.role) ? u.role : "member";
     const wantedTeam = u.teamId ?? "";
     return sel[u.id] ?? { role: wantedRole, teamId: wantedTeam };
   }

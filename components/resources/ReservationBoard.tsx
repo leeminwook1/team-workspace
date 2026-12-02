@@ -451,7 +451,7 @@ export default function ReservationBoard({
     }
   }
 
-  const isReturnManager = ["admin", "manager", "deputy"].includes(user?.role ?? "");
+  const isReturnManager = ["admin", "manager", "deputy", "secretary"].includes(user?.role ?? ""); // 관리자·부장단 (서버 canMarkReturned와 같게)
   function canReturnUi(r: ReservationItem) {
     if (r.reservedBy?.id === user?.id || isReturnManager) return true;
     const res = resources.find((x) => x.id === r.resource?.id);
