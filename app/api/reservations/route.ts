@@ -10,7 +10,9 @@ import { postCreateGuard } from "@/lib/taskReservations";
 import { logActivity, reservationLabel } from "@/lib/activity";
 import { Resource } from "@/models/Resource";
 import { resolveDeptId } from "@/lib/dept";
-import { foreignResources, foreignMessage } from "@/lib/resourceAccess";
+import { ownerLeaders } from "@/lib/resourceAccess";
+import { HOLD_STATUSES } from "@/lib/taskReservations";
+import { notify } from "@/lib/notify";
 
 // GET /api/reservations?resource=&from=&to= — 예약 조회 (예약 현황은 모든 과가 같이 본다)
 export async function GET(req: Request) {
@@ -23,7 +25,7 @@ export async function GET(req: Request) {
   const to = url.searchParams.get("to");
 
   await connectDB();
-  const q: any = { status: { $in: ["booked", "returned"] } }; // 반납 완료도 이력으로 표시
+  const q: any = { status: { $in: ["booked", "returned", "pending"] } }; // 반납 완료도 이력으로, 승인 대기 대여 요청도 표시
   if (resource) q.resourceId = resource;
   if (from && to) {
     q.startAt = { $lt: new Date(to) };
@@ -35,7 +37,7 @@ export async function GET(req: Request) {
   }
 
   const list = await Reservation.find(q)
-    .populate("resourceId", "name")
+    .populate("resourceId", "name ownerTeamId")
     .populate("reservedBy", "name")
     .populate("teamId", "name color")
     .populate("returnedBy", "name")
@@ -45,7 +47,7 @@ export async function GET(req: Request) {
   return json({
     reservations: list.map((r: any) => ({
       id: String(r._id),
-      resource: r.resourceId ? { id: String(r.resourceId._id), name: r.resourceId.name } : null,
+      resource: r.resourceId ? { id: String(r.resourceId._id), name: r.resourceId.name, ownerTeamId: r.resourceId.ownerTeamId ? String(r.resourceId.ownerTeamId) : null } : null,
       reservedBy: r.reservedBy ? { id: String(r.reservedBy._id), name: r.reservedBy.name } : null,
       team: r.teamId ? { id: String(r.teamId._id), name: r.teamId.name, color: r.teamId.color } : null,
       startAt: r.startAt,
@@ -86,10 +88,11 @@ export async function POST(req: Request) {
 
   await connectDB();
   // 장비 상태 확인 — 수리중/고장 장비는 예약 불가
-  const resDoc: any = await Resource.findById(d.resourceId).select("name status isActive").lean();
+  const resDoc: any = await Resource.findById(d.resourceId).select("name status isActive ownerTeamId").lean();
   if (!resDoc || !resDoc.isActive) return json({ error: "예약할 수 없는 장비입니다." }, 400);
-  const foreign = await foreignResources([d.resourceId], deptId);
-  if (foreign.length) return json({ error: foreignMessage(foreign) }, 403);
+  // 다른 과 장비 — 대여 요청으로 받아 그 과 과장이 승인하면 확정 (그동안 시간은 잡아 둔다)
+  const ownerTeam = resDoc.ownerTeamId ? String(resDoc.ownerTeamId) : null;
+  const isRequest = ownerTeam != null && ownerTeam !== deptId;
   if (resDoc.status && resDoc.status !== "available") {
     const label = resDoc.status === "maintenance" ? "수리·점검 중" : "고장";
     return json({ error: `${resDoc.name}은(는) 현재 ${label}이라 예약할 수 없어요.` }, 409);
@@ -97,7 +100,7 @@ export async function POST(req: Request) {
   // [startAt, endAt) 구간 겹침 검사 — 같은 자원의 booked 예약과 겹치면 거절
   const conflict = await Reservation.findOne({
     resourceId: d.resourceId,
-    status: "booked",
+    status: { $in: HOLD_STATUSES }, // 승인 대기 요청도 시간을 잡고 있다
     startAt: { $lt: endAt },
     endAt: { $gt: startAt },
   })
@@ -123,6 +126,7 @@ export async function POST(req: Request) {
     startAt,
     endAt,
     note: d.note,
+    status: isRequest ? "pending" : "booked",
   });
   // 동시 요청 이중예약 방어 — 생성 후 재검사, 겹침이 보이면 내 예약을 물린다
   const raced = await postCreateGuard(r);
@@ -132,6 +136,18 @@ export async function POST(req: Request) {
   await logActivity({
     actorId: user.id, actorName: user.name, action: "create", targetType: "reservation",
     targetTitle: reservationLabel(resDoc.name ?? "자원", startAt, endAt),
+    ...(isRequest ? { meta: { detail: "대여 요청" } } : {}),
   });
+  if (isRequest) {
+    // 장비 과 과장에게 승인 요청
+    const leaders = (await ownerLeaders(ownerTeam!)).filter((id) => id !== user.id);
+    await notify(leaders, {
+      type: "reservation",
+      title: `${user.name ?? "다른 과"}님이 장비 대여를 요청했어요`,
+      body: reservationLabel(resDoc.name ?? "자원", startAt, endAt),
+      link: "/resources?requests=1",
+    });
+    return json({ id: String(r._id), pending: true }, 201);
+  }
   return json({ id: String(r._id) }, 201);
 }

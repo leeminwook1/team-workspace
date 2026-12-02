@@ -34,7 +34,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   // 겹침 검사 — 같은 자원의 다른 booked 예약과 겹치면 거절 (자기 자신 제외)
   const conflict: any = await Reservation.findOne({
     _id: { $ne: r._id },
-    resourceId: r.resourceId, status: "booked",
+    resourceId: r.resourceId, status: { $in: ["booked", "pending"] },
     startAt: { $lt: endAt }, endAt: { $gt: startAt },
   }).populate("reservedBy", "name").lean();
   if (conflict) {

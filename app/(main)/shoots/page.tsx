@@ -6,7 +6,7 @@ import { connectDB } from "@/lib/mongodb";
 import { Task } from "@/models/Task";
 import { Category } from "@/models/Category";
 import { User } from "@/models/User";
-import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
+import { BOARD_ROLES, canViewAllTeams, type SessionUser } from "@/lib/permissions";
 import { teamFilter } from "@/lib/scope";
 import { getDepts } from "@/lib/dept";
 import { DeptTabs } from "@/components/DeptTabs";
@@ -86,11 +86,12 @@ export default async function ShootsPage({ searchParams }: { searchParams: { q?:
   ]);
 
   // 촬영자 고르기 — 볼 수 있는 과의 활성 구성원
-  const peopleQ: any = { status: "active", role: { $in: ["leader", "vice_leader", "member"] }, teamId: { $in: team ? [team] : isOrg ? deptIds : [String(user.teamId)] } };
+  // 촬영자 고르기 — 촬영 과 사람 + 부장단
+  const peopleQ: any = { status: "active", $or: [{ role: { $in: ["leader", "vice_leader", "member"] }, teamId: { $in: team ? [team] : isOrg ? deptIds : [String(user.teamId)] } }, { role: { $in: BOARD_ROLES } }] };
   const people: any[] = await User.find(peopleQ).select("name").sort({ name: 1 }).lean();
-  // 촬영자 — 촬영 과 사람만 (협업 일정에 들어간 다른 과 담당자는 빼고)
+  // 촬영자 — 촬영 과 사람 + 부장단 (협업 일정에 들어간 다른 과 담당자는 빼고)
   const crewIds = new Set(
-    ((await User.find({ teamId: { $in: deptIds } }).select("_id").lean()) as any[]).map((u) => String(u._id))
+    ((await User.find({ $or: [{ teamId: { $in: deptIds } }, { role: { $in: BOARD_ROLES } }] }).select("_id").lean()) as any[]).map((u) => String(u._id))
   );
   const deptName = new Map(depts.map((d) => [d.id, d]));
 

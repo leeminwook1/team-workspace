@@ -238,6 +238,19 @@ export function canManageAbsence(u: SessionUser, target: { id: string; teamId: s
     && String(u.teamId) === String(target.teamId);
 }
 
+// ── 장비(자원) ──
+// 장비는 소속 과가 관리한다 — 그 과 과장이 추가·수정·삭제, 공용(소속 없음)은 시스템 관리자만.
+// 다른 과 장비 대여 요청도 그 과 과장이 승인한다.
+export function canManageResourceOf(u: SessionUser, ownerTeamId: string | null | undefined) {
+  if (!isActive(u)) return false;
+  if (u.role === "admin") return true;
+  return u.role === "leader" && ownerTeamId != null && inTeam(u, String(ownerTeamId));
+}
+/** 자원 관리 화면을 열 수 있는가 — 관리자, 소속 과가 있는 과장 */
+export function canOpenResourceAdmin(u: SessionUser) {
+  return isActive(u) && (u.role === "admin" || (u.role === "leader" && !!u.teamId));
+}
+
 export function canManageTeams(u: SessionUser) {
   return isActive(u) && u.role === "admin"; // 시스템 관리 = 시스템 관리자만
 }

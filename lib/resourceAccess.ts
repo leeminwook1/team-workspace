@@ -1,17 +1,18 @@
 import { Resource } from "@/models/Resource";
-import { visibleTeamIds, type SessionUser } from "./permissions";
+import { User } from "@/models/User";
+import { type SessionUser } from "./permissions";
 
-// 장비 소속 — ownerTeamId가 있으면 그 과 장비, null이면 공용(모든 과가 예약).
-// 과원은 자기 과 장비 + 공용만 보고 예약한다. 부장단·관리자는 전부 본다(예약은 일정 과 기준).
+// 장비 소속 — ownerTeamId가 있으면 그 과 장비, null이면 공용.
+// 장비는 모든 과에 다 보인다. 우리 과·공용 장비는 바로 예약하고,
+// 다른 과 장비는 대여 요청(pending)을 보내 그 과 과장이 승인하면 대여된다.
+// 장비 추가·수정·삭제는 그 과 과장(공용은 시스템 관리자)만 — lib/permissions canManageResourceOf
 
-/** 이 사용자가 볼 수 있는 장비 조건 */
-export function resourceScope(user: SessionUser): Record<string, any> {
-  const scope = visibleTeamIds(user);
-  if (scope === "all") return {};
-  return { ownerTeamId: { $in: [...scope, null] } };
+/** 이 사용자가 볼 수 있는 장비 조건 — 모두 본다 */
+export function resourceScope(_user: SessionUser): Record<string, any> {
+  return {};
 }
 
-/** 이 과가 예약할 수 없는(다른 과 전용) 장비 이름 — 비어 있으면 모두 가능 */
+/** 이 과가 바로 예약할 수 없는(다른 과 소속) 장비 이름 — 비어 있으면 모두 바로 예약 가능 */
 export async function foreignResources(resourceIds: string[], deptId: string): Promise<string[]> {
   if (resourceIds.length === 0) return [];
   const list: any[] = await Resource.find({
@@ -20,6 +21,13 @@ export async function foreignResources(resourceIds: string[], deptId: string): P
   }).select("name").lean();
   return list.map((r) => r.name);
 }
+/** 일정·텔레그램에서 다른 과 장비를 고른 경우 — 대여 요청은 자원 예약 화면에서 */
 export function foreignMessage(names: string[]) {
-  return `다른 과 전용 장비라 예약할 수 없어요: ${names.join(", ")}`;
+  return `다른 과 장비는 자원 예약 화면에서 대여 요청을 보내 그 과 과장 승인을 받아야 해요: ${names.join(", ")}`;
+}
+
+/** 대여 요청을 승인할 사람 — 장비 소속 과의 과장 */
+export async function ownerLeaders(ownerTeamId: string): Promise<string[]> {
+  const xs: any[] = await User.find({ teamId: ownerTeamId, role: "leader", status: "active" }).select("_id").lean();
+  return xs.map((u) => String(u._id));
 }

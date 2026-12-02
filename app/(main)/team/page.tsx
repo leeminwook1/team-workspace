@@ -8,7 +8,7 @@ import AutoRefresh from "@/components/AutoRefresh";
 
 export const dynamic = "force-dynamic";
 
-// 과원 일정 — 과장·부과장(자기 과)·부장단·admin(과 선택). 과원 개인일정 겹쳐보기·부재 관리
+// 과원 일정 — 과장·부과장(자기 과)·부장단·admin(과 선택). 과원 개인일정 겹쳐보기
 export default async function TeamPage({ searchParams }: { searchParams: { team?: string } }) {
   const session = await getServerSession(authOptions);
   if (!session) redirect("/login");

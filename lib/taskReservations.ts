@@ -1,6 +1,9 @@
 import { Reservation } from "@/models/Reservation";
 import { Resource } from "@/models/Resource";
 
+/** 장비 시간을 차지하는 예약 상태 — 확정(booked) + 승인 대기 중인 대여 요청(pending) */
+export const HOLD_STATUSES = ["booked", "pending"];
+
 // 업무 ↔ 자원(장비) 예약 연동.
 // 업무 기간을 예약 시간창으로 변환하고, 선택된 장비 목록과 기존 연동 예약을 동기화한다.
 
@@ -24,7 +27,7 @@ export async function findConflicts(
   if (resourceIds.length === 0) return [];
   const q: any = {
     resourceId: { $in: resourceIds },
-    status: "booked",
+    status: { $in: HOLD_STATUSES }, // 승인 대기 중인 대여 요청도 시간을 잡고 있다
     startAt: { $lt: window.endAt },
     endAt: { $gt: window.startAt },
   };
@@ -51,7 +54,7 @@ export async function postCreateGuard(resv: { _id: any; resourceId: any; startAt
   const other: any = await Reservation.findOne({
     _id: { $ne: resv._id },
     resourceId: resv.resourceId,
-    status: "booked",
+    status: { $in: HOLD_STATUSES },
     startAt: { $lt: resv.endAt },
     endAt: { $gt: resv.startAt },
   }).lean();

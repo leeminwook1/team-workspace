@@ -29,7 +29,7 @@ export async function listFree(user: SessionUser, args: string): Promise<TgReply
   const endAt = time ? kstDate(date.start, time.eh, time.em) : kstDate(date.end, 24, 0);
 
   const all: any[] = await Resource.find({ isActive: true, ...resourceScope(user) }).populate("categoryId", "name order").select("name status categoryId").lean();
-  const busy: any[] = await Reservation.find({ status: "booked", startAt: { $lt: endAt }, endAt: { $gt: startAt } }).select("resourceId").lean();
+  const busy: any[] = await Reservation.find({ status: { $in: ["booked", "pending"] }, startAt: { $lt: endAt }, endAt: { $gt: startAt } }).select("resourceId").lean();
   const busySet = new Set(busy.map((r) => String(r.resourceId)));
   const free = all.filter((r) => (r.status ?? "available") === "available" && !busySet.has(String(r._id)));
   const freeIds = new Set(free.map((r) => String(r._id)));

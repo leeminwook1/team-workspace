@@ -1,7 +1,7 @@
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
-import { canManageTeams, type SessionUser } from "@/lib/permissions";
+import { canOpenResourceAdmin, type SessionUser } from "@/lib/permissions";
 import { Resource } from "@/models/Resource";
 import { ResourceCategory } from "@/models/ResourceCategory";
 import { User } from "@/models/User";
@@ -13,7 +13,9 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminResourcesPage() {
   const session = await getServerSession(authOptions);
-  if (!session || !canManageTeams(session.user as SessionUser)) redirect("/calendar");
+  if (!session || !canOpenResourceAdmin(session.user as SessionUser)) redirect("/calendar");
+  const user = session.user as SessionUser;
+  const isAdmin = user.role === "admin";
 
   await ensureResourceCategories();
   const depts = await getDepts();
@@ -24,11 +26,14 @@ export default async function AdminResourcesPage() {
       .sort({ name: 1 })
       .lean(),
     ResourceCategory.find().sort({ order: 1, name: 1 }).lean(),
-    User.find({ status: "active", teamId: { $in: depts.map((d) => d.id) } }).select("name teamId").sort({ name: 1 }).lean(),
+    // 담당자 후보 — 관리자는 모든 과, 과장은 우리 과 사람만
+    User.find({ status: "active", teamId: { $in: isAdmin ? depts.map((d) => d.id) : [user.teamId] } }).select("name teamId").sort({ name: 1 }).lean(),
   ]);
 
   return (
     <ResourceManager
+      isAdmin={isAdmin}
+      myTeamId={isAdmin ? null : user.teamId}
       depts={depts.map((d) => ({ id: d.id, name: d.name, color: d.color }))}
       initialCategories={categories.map((c: any) => ({ id: String(c._id), name: c.name, color: c.color || "#8b95a1", isActive: c.isActive }))}
       members={(members as any[]).map((m) => ({ id: String(m._id), name: m.name, teamId: m.teamId ? String(m.teamId) : null }))}

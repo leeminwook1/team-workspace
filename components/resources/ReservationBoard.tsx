@@ -19,20 +19,20 @@ type ResourceOpt = {
 type TeamOpt = { id: string; name: string; color: string };
 type ReservationItem = {
   id: string;
-  resource: { id: string; name: string } | null;
+  resource: { id: string; name: string; ownerTeamId?: string | null } | null;
   reservedBy: { id: string; name: string } | null;
   team: { id: string; name: string; color: string } | null;
   startAt: string;
   endAt: string;
   note: string;
-  status: "booked" | "returned";
+  status: "booked" | "returned" | "pending"; // pending = 다른 과 장비 대여 요청 (그 과 과장 승인 대기)
   returnedAt: string | null;
   returnedByName: string | null;
   relatedTaskId?: string | null; // 일정 연동 예약이면 그 업무 id
 };
 
 // 예약 한 건의 진행 상태 — 예정 / 사용 중 / 미반납(지연) / 반납 완료
-type RsvState = "upcoming" | "inuse" | "overdue" | "returned";
+type RsvState = "pending" | "upcoming" | "inuse" | "overdue" | "returned";
 const GRACE_MS = 10 * 60_000; // 종료 후 10분 유예
 function addDays(ymd: string, days: number) {
   const d = new Date(ymd + "T00:00:00");
@@ -42,15 +42,16 @@ function addDays(ymd: string, days: number) {
 }
 function rsvState(r: ReservationItem): RsvState {
   if (r.status === "returned") return "returned";
+  if (r.status === "pending") return "pending";
   const now = Date.now();
   if (now < new Date(r.startAt).getTime()) return "upcoming";
   if (now <= new Date(r.endAt).getTime() + GRACE_MS) return "inuse";
   return "overdue";
 }
 const STATE_LABEL: Record<RsvState, string> = {
-  upcoming: "예정", inuse: "사용 중", overdue: "미반납", returned: "반납 완료",
+  pending: "승인 대기", upcoming: "예정", inuse: "사용 중", overdue: "미반납", returned: "반납 완료",
 };
-const STATE_ORDER: RsvState[] = ["overdue", "inuse", "upcoming", "returned"]; // 정렬 우선순위
+const STATE_ORDER: RsvState[] = ["overdue", "pending", "inuse", "upcoming", "returned"]; // 정렬 우선순위
 
 export default function ReservationBoard({
   resources, teams, initialFavs,
@@ -364,9 +365,11 @@ export default function ReservationBoard({
     return [];
   }, [teams, user, isOrgEditor, canReserveOwn]);
   const canReserve = reservableTeams.length > 0;
-  // 예약 현황은 모든 과가 같이 보지만, 다른 과 전용 장비는 예약할 수 없다
-  const canBook = useCallback(
-    (r?: ResourceOpt | null) => !!r && (!r.ownerTeam || reservableTeams.some((t) => t.id === r.ownerTeam!.id)),
+  // 장비는 모든 과가 보고 예약할 수 있다 — 다른 과 장비는 대여 요청(그 과 과장 승인)으로
+  const canBook = useCallback((r?: ResourceOpt | null) => !!r && reservableTeams.length > 0, [reservableTeams]);
+  // 우리 과 장비가 아님 (예약하면 승인 요청이 된다)
+  const isForeign = useCallback(
+    (r?: ResourceOpt | null) => !!r?.ownerTeam && !reservableTeams.some((t) => t.id === r.ownerTeam!.id),
     [reservableTeams]
   );
 
@@ -517,6 +520,9 @@ export default function ReservationBoard({
 
       {err && <p className="err-msg">{err}</p>}
 
+      {/* 다른 과 장비 대여 요청 — 승인할 것(과장) · 내가 보낸 것 */}
+      <BorrowRequests onChanged={() => refreshRef.current?.()} />
+
       {/* 장비별 타임라인 — 왼쪽 분류·장비 패널 + 하루 가로 타임라인 / 장비 주간 뷰 */}
       {view === "rtl" && (() => {
         const hm = (iso: string) => {
@@ -545,7 +551,7 @@ export default function ReservationBoard({
                     onClick={() => setRtlSel({ type: "res", id: r.id })}
                     title={r.name}
                   >
-                    {r.name}{statusDot(r)}{teams.length > 1 && (!r.ownerTeam ? <span className="rtl-shared">공용</span> : !canBook(r) && <span className="rtl-shared" title="다른 과 전용 — 현황만 볼 수 있어요">{r.ownerTeam.name}</span>)}
+                    {r.name}{statusDot(r)}{teams.length > 1 && (!r.ownerTeam ? <span className="rtl-shared">공용</span> : isForeign(r) && <span className="rtl-shared" title="다른 과 장비 — 예약하면 그 과 과장에게 승인 요청이 가요">{r.ownerTeam.name}</span>)}
                   </button>
                 ))}
                 <div className="rtl-side-sep" />
@@ -573,7 +579,7 @@ export default function ReservationBoard({
                       onClick={() => setRtlSel({ type: "res", id: r.id })}
                       title={r.name}
                     >
-                      {r.name}{statusDot(r)}{teams.length > 1 && (!r.ownerTeam ? <span className="rtl-shared">공용</span> : !canBook(r) && <span className="rtl-shared" title="다른 과 전용 — 현황만 볼 수 있어요">{r.ownerTeam.name}</span>)}
+                      {r.name}{statusDot(r)}{teams.length > 1 && (!r.ownerTeam ? <span className="rtl-shared">공용</span> : isForeign(r) && <span className="rtl-shared" title="다른 과 장비 — 예약하면 그 과 과장에게 승인 요청이 가요">{r.ownerTeam.name}</span>)}
                     </button>
                   ))
                 ) : null}
@@ -598,7 +604,7 @@ export default function ReservationBoard({
                 <div className="rsv2-filters rtw-toolbar">
                   <span className="rtw-title">
                     {selRes?.name ?? "장비"}
-                    {selRes?.ownerTeam && !canBook(selRes) && <span className="rtl-shared" title="다른 과 전용 — 현황만 볼 수 있어요">{selRes.ownerTeam.name} 전용 · 보기만</span>}
+                    {selRes?.ownerTeam && isForeign(selRes) && <span className="rtl-shared" title="다른 과 장비 — 예약하면 그 과 과장에게 승인 요청이 가요">{selRes.ownerTeam.name} 장비 · 승인 필요</span>}
                     {selRes && (
                       <button
                         type="button"
@@ -675,6 +681,7 @@ export default function ReservationBoard({
                             >
                               {blocks.map((r) => {
                                 const returned = r.status === "returned";
+                                const pending = r.status === "pending";
                                 const adj = !returned && barAdj?.id === r.id ? barAdj : null;
                                 const s0 = new Date(r.startAt).getTime() + (adj?.dS ?? 0) * 3600_000;
                                 const e0 = new Date(r.endAt).getTime() + (adj?.dE ?? 0) * 3600_000;
@@ -683,7 +690,7 @@ export default function ReservationBoard({
                                 const bottom = (Math.min(e0, dEnd) - dStart) / 86_400_000 * 100;
                                 const color = resources.find((x) => x.id === r.resource?.id)?.category?.color ?? "#8b95a1"; // 장비 분류 색
                                 const mine = r.reservedBy?.id === user?.id;
-                                const movable = !returned && (mine || user?.role === "admin");
+                                const movable = !returned && !pending && (mine || user?.role === "admin");
                                 // 라벨 — 이 날에 걸친 구간만 (하루 전체면 '종일')
                                 const hmOf = (t: number) => { const d2 = new Date(t); return `${String(d2.getHours()).padStart(2, "0")}:${String(d2.getMinutes()).padStart(2, "0")}`; };
                                 const clS = s0 < dStart ? "00:00" : hmOf(s0);
@@ -692,9 +699,9 @@ export default function ReservationBoard({
                                 return (
                                   <button
                                     key={r.id} type="button"
-                                    className={`rtw-block${mine ? " mine" : ""}${returned ? " done" : ""}${movable ? " movable" : ""}${adj ? " moving" : ""}`}
+                                    className={`rtw-block${mine ? " mine" : ""}${returned ? " done" : ""}${pending ? " pending" : ""}${movable ? " movable" : ""}${adj ? " moving" : ""}`}
                                     style={{ top: `${top}%`, height: `${Math.max(2.4, bottom - top)}%`, background: `color-mix(in srgb, ${color} ${returned ? 8 : 18}%, transparent)`, borderColor: returned ? `color-mix(in srgb, ${color} 45%, transparent)` : color, color }}
-                                    title={`${r.reservedBy?.name ?? "?"}\n${fmtShort(r.startAt)} ~ ${fmtShort(r.endAt)}${returned ? "\n반납 완료" : ""}${r.note ? `\n${r.note}` : ""}${movable ? "\n위아래로 끌면 시간 이동" : ""}`}
+                                    title={`${r.reservedBy?.name ?? "?"}\n${fmtShort(r.startAt)} ~ ${fmtShort(r.endAt)}${returned ? "\n반납 완료" : ""}${pending ? "\n대여 요청 — 장비 과 과장 승인 대기" : ""}${r.note ? `\n${r.note}` : ""}${movable ? "\n위아래로 끌면 시간 이동" : ""}`}
                                     onMouseDown={(e) => {
                                       e.stopPropagation();
                                       if (e.button !== 0) return;
@@ -704,7 +711,7 @@ export default function ReservationBoard({
                                       dragRef.current = { kind: "vmove", resId: rtlSel.id, r, canMove: movable, rect, startX: e.clientX, startY: e.clientY, moved: false };
                                     }}
                                   >
-                                    {r.reservedBy?.name ?? ""} {timeLabel}{returned ? " ✓" : ""}
+                                    {pending ? "⏳ " : ""}{r.reservedBy?.name ?? ""} {timeLabel}{returned ? " ✓" : ""}
                                   </button>
                                 );
                               })}
@@ -825,8 +832,8 @@ export default function ReservationBoard({
                                   <button type="button" className="rtl-res-link" title={`${res.name} — 주간 보기`} onClick={() => setRtlSel({ type: "res", id: res.id })}>
                                     {res.name}
                                   </button>
-                                  {res.ownerTeam && !canBook(res) && (
-                                    <span className="rtl-shared rtl-owner" style={{ ["--c" as string]: res.ownerTeam.color }} title={`${res.ownerTeam.name} 전용 — 현황만 볼 수 있어요`} aria-label={`${res.ownerTeam.name} 전용`}>
+                                  {res.ownerTeam && isForeign(res) && (
+                                    <span className="rtl-shared rtl-owner" style={{ ["--c" as string]: res.ownerTeam.color }} title={`${res.ownerTeam.name} 장비 — 예약하면 그 과 과장에게 승인 요청이 가요`} aria-label={`${res.ownerTeam.name} 장비`}>
                                       {res.ownerTeam.name}
                                     </span>
                                   )}
@@ -850,6 +857,7 @@ export default function ReservationBoard({
                                 >
                                   {items.map((r) => {
                                     const returned = r.status === "returned";
+                                    const pending = r.status === "pending";
                                     const adj = !returned && barAdj?.id === r.id ? barAdj : null;
                                     const s0 = new Date(r.startAt).getTime() + (adj?.dS ?? 0) * 3600_000;
                                     const e0 = new Date(r.endAt).getTime() + (adj?.dE ?? 0) * 3600_000;
@@ -859,14 +867,14 @@ export default function ReservationBoard({
                                     const width = Math.min(100 - left, Math.max(2.2, ((e - s) / winSpan) * 100));
                                     const color = resources.find((x) => x.id === r.resource?.id)?.category?.color ?? "#8b95a1"; // 장비 분류 색
                                     const mine = r.reservedBy?.id === user?.id;
-                                    const movable = !returned && (mine || user?.role === "admin");
+                                    const movable = !returned && !pending && (mine || user?.role === "admin"); // 승인 대기 요청은 옮길 수 없다
                                     const contL = s0 < dayStart, contR = e0 > dayEnd;
                                     return (
                                       <button
                                         key={r.id} type="button"
-                                        className={`rtl-bar${mine ? " mine" : ""}${returned ? " done" : ""}${contL ? " cl" : ""}${contR ? " cr" : ""}${movable ? " movable" : ""}${adj ? " moving" : ""}`}
+                                        className={`rtl-bar${mine ? " mine" : ""}${returned ? " done" : ""}${pending ? " pending" : ""}${contL ? " cl" : ""}${contR ? " cr" : ""}${movable ? " movable" : ""}${adj ? " moving" : ""}`}
                                         style={{ left: `${left}%`, width: `${width}%`, background: `color-mix(in srgb, ${color} ${returned ? 8 : 16}%, transparent)`, borderColor: returned ? `color-mix(in srgb, ${color} 45%, transparent)` : color, color }}
-                                        title={`${r.resource?.name ?? ""} · ${r.reservedBy?.name ?? "?"}\n${fmtShort(r.startAt)} ~ ${fmtShort(r.endAt)}${returned ? "\n반납 완료" : ""}${r.note ? `\n${r.note}` : ""}${movable ? "\n좌우로 끌면 이동 · 끝을 잡으면 시간 조절" : ""}`}
+                                        title={`${r.resource?.name ?? ""} · ${r.reservedBy?.name ?? "?"}\n${fmtShort(r.startAt)} ~ ${fmtShort(r.endAt)}${returned ? "\n반납 완료" : ""}${pending ? "\n대여 요청 — 장비 과 과장 승인 대기" : ""}${r.note ? `\n${r.note}` : ""}${movable ? "\n좌우로 끌면 이동 · 끝을 잡으면 시간 조절" : ""}`}
                                         onMouseDown={(e) => {
                                           e.stopPropagation();
                                           if (e.button !== 0) return;
@@ -888,7 +896,7 @@ export default function ReservationBoard({
                                           />
                                         )}
                                         <span className="rtl-bar-nm">
-                                          {contL ? "◀ " : ""}{r.reservedBy?.name ?? ""} {hm(r.startAt)}~{hm(r.endAt)}{returned ? " ✓" : ""}{contR ? " ▶" : ""}
+                                          {contL ? "◀ " : ""}{pending ? "⏳ " : ""}{r.reservedBy?.name ?? ""} {hm(r.startAt)}~{hm(r.endAt)}{returned ? " ✓" : ""}{contR ? " ▶" : ""}
                                         </span>
                                         {movable && !contR && (
                                           <i
@@ -998,7 +1006,7 @@ export default function ReservationBoard({
                 // 본인이 올린 예약 또는 시스템 관리자 — 삭제는 모든 상태, 수정은 진행 중(반납 전)만
                 const isOwnerOrAdmin = r.reservedBy?.id === user?.id || user?.role === "admin";
                 const canDelete = isOwnerOrAdmin;
-                const canEdit = isOwnerOrAdmin && st !== "returned";
+                const canEdit = isOwnerOrAdmin && st !== "returned" && st !== "pending"; // 승인 대기 요청은 취소 후 다시 요청
                 const canReturn = (st === "inuse" || st === "overdue") && canReturnUi(r);
                 return (
                   <div className={`rsv2-item${st === "returned" ? " done" : ""}${single ? "" : " rsv2-item-group"}`} key={key}>
@@ -1135,7 +1143,7 @@ export default function ReservationBoard({
                           if (await markReturned(r.id)) setTlGroup((g) => g?.map((x) => x.id === r.id ? { ...x, status: "returned" as const } : x) ?? null);
                         }}>반납</button>
                       )}
-                      {isOwnerOrAdmin && st !== "returned" && (
+                      {isOwnerOrAdmin && st !== "returned" && st !== "pending" && (
                         <button className="btn btn-line btn-sm" onClick={() => { setTlGroup(null); setEditing(r); }}>수정</button>
                       )}
                       {isOwnerOrAdmin && (
@@ -1275,11 +1283,9 @@ function ReserveModal({
   initial?: { resourceIds?: string[]; startDate?: string; startTime?: string; endTime?: string } | null; // 타임라인에서 장비·날짜·시간대 지정 진입
   onClose: () => void; onRefresh: () => void;
 }) {
-  const today = new Date().toISOString().slice(0, 10);
-  const [resIds, setResIds] = useState<Set<string>>(new Set((initial?.resourceIds ?? []).filter((id) => {
-    const r = resources.find((x) => x.id === id);
-    return !!r && (!r.ownerTeam || teams.some((t) => t.id === r.ownerTeam!.id));
-  })));
+  const today = new Date().toLocaleDateString("sv-SE"); // 기기 시간대 기준 오늘 (toISOString은 UTC라 KST 0~9시엔 어제가 됨)
+  const confirm = useConfirm();
+  const [resIds, setResIds] = useState<Set<string>>(new Set((initial?.resourceIds ?? []).filter((id) => resources.some((x) => x.id === id))));
   const [resQuery, setResQuery] = useState("");
   const [form, setForm] = useState({
     teamId: teams.length === 1 ? teams[0].id : "", // 부장단·관리자는 예약할 과를 고른다
@@ -1303,8 +1309,9 @@ function ReserveModal({
   useEffect(() => {
     fetch(`/api/resource-sets${form.teamId ? `?team=${form.teamId}` : ""}`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d?.sets) setSets(d.sets); }).catch(() => {});
   }, [form.teamId]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 고른 과가 쓸 수 있는 장비 = 그 과 장비 + 공용
-  const usable = (r: ResourceOpt) => !form.teamId || !r.ownerTeam || r.ownerTeam.id === form.teamId;
+  // 장비는 모두 고를 수 있다 — 다른 과 장비는 대여 요청(그 과 과장 승인)이 된다
+  const usable = (_r: ResourceOpt) => true;
+  const foreignOf = (r: ResourceOpt) => !!r.ownerTeam && !!form.teamId && r.ownerTeam.id !== form.teamId;
   const setPickable = (st: { resources: { id: string }[] }) => st.resources.map((r) => r.id).filter((id) => {
     const res = resources.find((x) => x.id === id);
     return !!res && (!res.status || res.status === "available") && !busyMap.get(id);
@@ -1324,7 +1331,7 @@ function ReserveModal({
         const data = await res.json();
         const map = new Map<string, string>();
         for (const r of data.reservations ?? []) {
-          if (r.status !== "booked" || !r.resource) continue;
+          if ((r.status !== "booked" && r.status !== "pending") || !r.resource) continue; // 승인 대기 요청도 시간을 잡고 있다
           if (!map.has(r.resource.id)) map.set(r.resource.id, r.reservedBy?.name ?? "?");
         }
         if (alive) setBusyMap(map);
@@ -1385,18 +1392,29 @@ function ReserveModal({
           }),
         });
         const data = await res.json().catch(() => ({}));
-        return { id, ok: res.ok, reason: data.error ?? "예약 실패" };
+        return { id, ok: res.ok, pending: !!data.pending, reason: data.error ?? "예약 실패" };
       } catch {
-        return { id, ok: false, reason: "네트워크 오류" };
+        return { id, ok: false, pending: false, reason: "네트워크 오류" };
       }
     }));
     const failures = results.filter((r) => !r.ok).map((r) => ({
       id: r.id, name: resources.find((x) => x.id === r.id)?.name ?? "장비", reason: r.reason,
     }));
     const okCount = results.length - failures.length;
+    const pendingNames = results.filter((r) => r.ok && r.pending).map((r) => resources.find((x) => x.id === r.id)?.name ?? "장비");
     setBusy(false);
     onRefresh(); // 성공분은 즉시 목록 반영
-    if (failures.length === 0) { onClose(); return; }
+    if (failures.length === 0) {
+      onClose();
+      if (pendingNames.length > 0) {
+        await confirm({
+          title: "대여 요청을 보냈어요",
+          message: `다른 과 장비 ${pendingNames.length}개(${pendingNames.join(", ")})는 그 과 과장이 승인하면 대여돼요. 승인·거절되면 알림이 가요.${okCount > pendingNames.length ? `\n나머지 ${okCount - pendingNames.length}개는 바로 예약됐어요.` : ""}`,
+          confirmText: "확인", alert: true,
+        });
+      }
+      return;
+    }
     // 일부 실패 — 실패한 장비만 선택으로 남기고 사유 표시
     setResIds(new Set(failures.map((f) => f.id)));
     setFails(failures.map((f) => ({ name: f.name, reason: f.reason })));
@@ -1417,7 +1435,7 @@ function ReserveModal({
                 {teams.map((t) => (
                   <button type="button" role="radio" key={t.id} aria-checked={form.teamId === t.id}
                     className={`chip chip-btn${form.teamId === t.id ? " sel" : ""}`}
-                    onClick={() => { setForm((f) => ({ ...f, teamId: t.id })); setResIds((prev) => new Set(Array.from(prev).filter((id) => { const r = resources.find((x) => x.id === id); return !r?.ownerTeam || r.ownerTeam.id === t.id; }))); }}>
+                    onClick={() => setForm((f) => ({ ...f, teamId: t.id }))}>
                     <span className="dot" style={{ background: t.color }} />{t.name}
                   </button>
                 ))}
@@ -1480,9 +1498,12 @@ function ReserveModal({
                             </span>
                           );
                         }
+                        const foreign = foreignOf(r);
                         return (
-                          <button type="button" key={r.id} className={`chip chip-btn${resIds.has(r.id) ? " sel" : ""}`} onClick={() => toggleRes(r.id)}>
+                          <button type="button" key={r.id} className={`chip chip-btn${resIds.has(r.id) ? " sel" : ""}${foreign ? " rsv2-foreign" : ""}`} onClick={() => toggleRes(r.id)}
+                            title={foreign ? `${r.ownerTeam!.name} 장비 — 예약하면 그 과 과장에게 승인 요청이 가요` : undefined}>
                             {resIds.has(r.id) && <span aria-hidden style={{ marginRight: 3 }}>✓</span>}{r.name}
+                            {foreign && <em className="rsv2-req-tag">{r.ownerTeam!.name} 승인</em>}
                           </button>
                         );
                       })}
@@ -1491,7 +1512,7 @@ function ReserveModal({
                 ))}
               </div>
             </div>
-            <p className="rsv2-picker-hint">카메라·렌즈·배터리·메모리처럼 <b>여러 개를 한 번에</b> 골라 같은 기간으로 예약할 수 있어요.</p>
+            <p className="rsv2-picker-hint">카메라·렌즈·배터리·메모리처럼 <b>여러 개를 한 번에</b> 골라 같은 기간으로 예약할 수 있어요. <b>다른 과 장비</b>는 그 과 과장에게 대여 요청이 가고, 승인되면 대여돼요.</p>
           </div>
 
           {/* 기간 */}
@@ -1589,6 +1610,100 @@ function ReturnCheckModal({ count, onClose, onSubmit }: {
           <button className="btn btn-primary" onClick={submit}>반납 완료</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/* ── 장비 대여 요청 패널 — 우리 과 장비로 온 요청(과장 승인·거절) + 내가 보낸 요청(대기·거절) ── */
+type BorrowReq = {
+  id: string; resource: { id: string; name: string } | null; by: { id: string; name: string } | null;
+  team: { id: string; name: string; color: string } | null; startAt: string; endAt: string; note: string;
+  status: "pending" | "rejected"; decidedBy: string | null;
+};
+function BorrowRequests({ onChanged }: { onChanged: () => void }) {
+  const confirm = useConfirm();
+  const [data, setData] = useState<{ incoming: BorrowReq[]; mine: BorrowReq[] }>({ incoming: [], mine: [] });
+  const [busy, setBusy] = useState("");
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/reservations/requests");
+      if (res.ok) setData(await res.json());
+    } catch {}
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  useAutoRefresh(load, ["reservation"]);
+  const ref = useRef<HTMLDivElement>(null);
+  // 알림 링크(?requests=1)로 들어오면 패널로 스크롤
+  useEffect(() => {
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("requests") && ref.current) ref.current.scrollIntoView({ block: "start" });
+  }, [data.incoming.length, data.mine.length]);
+
+  const when = (r: BorrowReq) => {
+    const f = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" });
+    return `${f(r.startAt)} ~ ${f(r.endAt)}`;
+  };
+  async function decide(r: BorrowReq, approve: boolean) {
+    if (!approve && !(await confirm({ title: "대여 요청 거절", message: `${r.by?.name ?? "?"}님의 ${r.resource?.name ?? "장비"} 대여 요청을 거절할까요?`, confirmText: "거절", danger: true }))) return;
+    setBusy(r.id);
+    const res = await fetch(`/api/reservations/${r.id}/decide`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ approve }) });
+    const d = await res.json().catch(() => ({}));
+    setBusy("");
+    if (!res.ok) await confirm({ title: "처리 실패", message: d.error ?? "처리하지 못했어요.", confirmText: "확인", alert: true });
+    load(); onChanged();
+  }
+  async function cancel(r: BorrowReq) {
+    if (!(await confirm({ title: "요청 취소", message: `${r.resource?.name ?? "장비"} 대여 요청을 취소할까요?`, confirmText: "요청 취소", danger: true }))) return;
+    setBusy(r.id);
+    await fetch(`/api/reservations/${r.id}`, { method: "DELETE" }).catch(() => {});
+    setBusy("");
+    load(); onChanged();
+  }
+
+  const myPending = data.mine.filter((r) => r.status === "pending");
+  const myRejected = data.mine.filter((r) => r.status === "rejected");
+  if (data.incoming.length === 0 && data.mine.length === 0) return null;
+  return (
+    <div className="br-panel" ref={ref}>
+      {data.incoming.length > 0 && (
+        <>
+          <h3>📥 승인할 대여 요청 <span className="kb-count">{data.incoming.length}</span></h3>
+          {data.incoming.map((r) => (
+            <div className="br-row" key={r.id}>
+              <div className="br-main">
+                <b>{r.resource?.name ?? "장비"}</b>
+                <span>{r.team ? `${r.team.name} · ` : ""}{r.by?.name ?? "?"} · {when(r)}{r.note ? ` · ${r.note}` : ""}</span>
+              </div>
+              <div className="br-actions">
+                <button className="btn btn-primary btn-sm" disabled={busy === r.id} onClick={() => decide(r, true)}>승인</button>
+                <button className="btn btn-line btn-sm" disabled={busy === r.id} onClick={() => decide(r, false)}>거절</button>
+              </div>
+            </div>
+          ))}
+        </>
+      )}
+      {myPending.length > 0 && (
+        <>
+          <div className="br-sub">⏳ 내가 보낸 대여 요청 — 장비 과 과장 승인 대기</div>
+          {myPending.map((r) => (
+            <div className="br-row" key={r.id}>
+              <div className="br-main"><b>{r.resource?.name ?? "장비"}</b><span>{when(r)}</span></div>
+              <span className="br-state">승인 대기</span>
+              <button className="btn btn-line btn-xs" disabled={busy === r.id} onClick={() => cancel(r)}>요청 취소</button>
+            </div>
+          ))}
+        </>
+      )}
+      {myRejected.length > 0 && (
+        <>
+          <div className="br-sub">거절된 요청 (최근 2주)</div>
+          {myRejected.map((r) => (
+            <div className="br-row" key={r.id}>
+              <div className="br-main"><b>{r.resource?.name ?? "장비"}</b><span>{when(r)}</span></div>
+              <span className="br-state no">거절됨{r.decidedBy ? ` · ${r.decidedBy}` : ""}</span>
+            </div>
+          ))}
+        </>
+      )}
     </div>
   );
 }

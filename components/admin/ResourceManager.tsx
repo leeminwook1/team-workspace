@@ -37,13 +37,17 @@ function OwnerBadge({ id, depts }: { id: string | null; depts: Dept[] }) {
 }
 
 export default function ResourceManager({
-  initialResources, initialCategories, members, depts,
+  initialResources, initialCategories, members, depts, isAdmin = true, myTeamId = null,
 }: {
   initialResources: ResourceRow[]; initialCategories: Cat[]; members: Member[]; depts: Dept[]; // members: 과 소속 전원 (담당자 후보)
+  isAdmin?: boolean; // 시스템 관리자 — 분류·세트·공용 장비·모든 과 장비 관리
+  myTeamId?: string | null; // 과장 — 우리 과 장비만 추가·수정·삭제 (다른 과 장비는 보기만)
 }) {
   const router = useRouter();
   const confirm = useConfirm();
-  const [form, setForm] = useState({ name: "", categoryId: initialCategories[0]?.id ?? "", managerId: "", ownerTeamId: depts.length === 1 ? depts[0].id : "" });
+  const [form, setForm] = useState({ name: "", categoryId: initialCategories[0]?.id ?? "", managerId: "", ownerTeamId: !isAdmin && myTeamId ? myTeamId : depts.length === 1 ? depts[0].id : "" });
+  // 이 장비를 고칠 수 있는가 — 관리자는 전부, 과장은 우리 과 장비만 (서버 canManageResourceOf와 같게)
+  const canEdit = (r: { ownerTeamId: string | null }) => isAdmin || (!!myTeamId && r.ownerTeamId === myTeamId);
   const [ownerFilter, setOwnerFilter] = useState<string>("all"); // all | shared | 과 id
   const shownResources = initialResources.filter((r) => ownerFilter === "all" || (ownerFilter === "shared" ? !r.ownerTeamId : r.ownerTeamId === ownerFilter));
   const [newCat, setNewCat] = useState("");
@@ -131,7 +135,13 @@ export default function ResourceManager({
 
   return (
     <div style={{ maxWidth: 720 }}>
-      {/* 장비 분류 관리 */}
+      {!isAdmin && (
+        <p className="page-sub" style={{ margin: "0 0 12px" }}>
+          모든 과의 장비를 볼 수 있고, <b>우리 과 장비</b>만 추가·수정·삭제할 수 있어요. 다른 과 장비는 자원 예약에서 대여 요청을 보내면 그 과 과장이 승인해요.
+        </p>
+      )}
+      {/* 장비 분류 관리 (관리자) */}
+      {isAdmin && (
       <div className="card" style={{ padding: 22 }}>
         <h2 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 14px" }}>장비 분류</h2>
         <div className="rc-cats">
@@ -153,12 +163,13 @@ export default function ResourceManager({
           <button className="btn btn-line btn-sm" disabled={!newCat.trim()}>+ 분류 추가</button>
         </form>
       </div>
+      )}
 
-      {/* 장비 세트 — 자주 같이 빌리는 묶음 */}
-      <SetManager resources={initialResources.filter((r) => r.isActive)} categories={initialCategories} depts={depts} />
+      {/* 장비 세트 — 자주 같이 빌리는 묶음 (관리자) */}
+      {isAdmin && <SetManager resources={initialResources.filter((r) => r.isActive)} categories={initialCategories} depts={depts} />}
 
       {/* 새 장비 등록 */}
-      <div className="card" style={{ padding: 22, marginTop: 16 }}>
+      <div className="card" style={{ padding: 22, marginTop: isAdmin ? 16 : 0 }}>
         <h2 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 14px" }}>새 장비 등록</h2>
         <form onSubmit={create}>
           <div className="form-grid-2 wide-first">
@@ -175,8 +186,12 @@ export default function ResourceManager({
           </div>
           <div className="form-grid-2">
             <div className="field">
-              <label>소속</label>
-              <OwnerSelect value={form.ownerTeamId} onChange={(v) => setForm({ ...form, ownerTeamId: v, managerId: "" })} depts={depts} />
+              <label>관리 과</label>
+              {isAdmin ? (
+                <OwnerSelect value={form.ownerTeamId} onChange={(v) => setForm({ ...form, ownerTeamId: v, managerId: "" })} depts={depts} />
+              ) : (
+                <div className="rc-owner-fixed">{depts.find((d) => d.id === myTeamId)?.name ?? "우리 과"}</div>
+              )}
             </div>
             <div className="field">
               <label>담당자 (선택) · 반납 책임·문의처</label>
@@ -229,8 +244,12 @@ export default function ResourceManager({
                       )}
                     </div>
                     <div className="admin-item-actions">
-                      <button className="btn btn-line btn-sm" onClick={() => setEditing(r)}>수정</button>
-                      <button className="btn btn-danger btn-sm" onClick={() => remove(r)}>삭제</button>
+                      {canEdit(r) ? (
+                        <>
+                          <button className="btn btn-line btn-sm" onClick={() => setEditing(r)}>수정</button>
+                          <button className="btn btn-danger btn-sm" onClick={() => remove(r)}>삭제</button>
+                        </>
+                      ) : <span className="rc-viewonly">보기만</span>}
                     </div>
                   </div>
                 ))}
@@ -249,8 +268,12 @@ export default function ResourceManager({
               <div className="admin-item" key={r.id}>
                 <div className="admin-item-main"><span className="admin-item-title">{r.name}</span></div>
                 <div className="admin-item-actions">
-                  <button className="btn btn-line btn-sm" onClick={() => setEditing(r)}>수정</button>
-                  <button className="btn btn-danger btn-sm" onClick={() => remove(r)}>삭제</button>
+                  {canEdit(r) ? (
+                    <>
+                      <button className="btn btn-line btn-sm" onClick={() => setEditing(r)}>수정</button>
+                      <button className="btn btn-danger btn-sm" onClick={() => remove(r)}>삭제</button>
+                    </>
+                  ) : <span className="rc-viewonly">보기만</span>}
                 </div>
               </div>
             ))}
@@ -258,16 +281,16 @@ export default function ResourceManager({
         </section>
       )}
 
-      {editing && <EditModal res={editing} categories={initialCategories} members={members} depts={depts} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); router.refresh(); }} />}
+      {editing && <EditModal res={editing} categories={initialCategories} members={members} depts={depts} isAdmin={isAdmin} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); router.refresh(); }} />}
       {editCat && <CategoryEditModal cat={editCat} onClose={() => setEditCat(null)} onSaved={() => { setEditCat(null); router.refresh(); }} />}
     </div>
   );
 }
 
 function EditModal({
-  res, categories, members, depts, onClose, onSaved,
+  res, categories, members, depts, isAdmin = true, onClose, onSaved,
 }: {
-  res: ResourceRow; categories: Cat[]; members: Member[]; depts: Dept[]; onClose: () => void; onSaved: () => void;
+  res: ResourceRow; categories: Cat[]; members: Member[]; depts: Dept[]; isAdmin?: boolean; onClose: () => void; onSaved: () => void;
 }) {
   const [ownerTeamId, setOwnerTeamId] = useState(res.ownerTeamId ?? "");
   const [name, setName] = useState(res.name);
@@ -308,8 +331,12 @@ function EditModal({
             </select>
           </div>
           <div className="field">
-            <label>소속</label>
-            <OwnerSelect value={ownerTeamId} onChange={setOwnerTeamId} depts={depts} />
+            <label>관리 과</label>
+            {isAdmin ? (
+              <OwnerSelect value={ownerTeamId} onChange={setOwnerTeamId} depts={depts} />
+            ) : (
+              <div className="rc-owner-fixed">{depts.find((d) => d.id === ownerTeamId)?.name ?? "우리 과"} <em>(관리 과 변경은 시스템 관리자에게)</em></div>
+            )}
           </div>
           <div className="field">
             <label>담당자 · 반납 책임·문의처</label>

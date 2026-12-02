@@ -4,7 +4,7 @@ import "@/models/ResourceCategory";
 import "@/models/Team";
 import "@/models/User";
 import { requireActiveUser, json } from "@/lib/api";
-import { canManageTeams } from "@/lib/permissions";
+import { canManageResourceOf, canOpenResourceAdmin } from "@/lib/permissions";
 import { resourceSchema } from "@/lib/validations";
 import { ensureResourceCategories } from "@/lib/resourceCategories";
 import { resourceScope } from "@/lib/resourceAccess";
@@ -40,11 +40,11 @@ export async function GET(req: Request) {
   });
 }
 
-// POST /api/resources — 자원 등록 (Admin)
+// POST /api/resources — 자원 등록 (관리자: 아무 과·공용, 과장: 우리 과 장비로)
 export async function POST(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
-  if (!canManageTeams(user)) return json({ error: "자원 등록 권한이 없습니다." }, 403);
+  if (!canOpenResourceAdmin(user)) return json({ error: "자원 등록 권한이 없습니다." }, 403);
 
   const body = await req.json().catch(() => null);
   const parsed = resourceSchema.safeParse(body);
@@ -53,7 +53,10 @@ export async function POST(req: Request) {
   await connectDB();
   const d = parsed.data;
   // 관리 과 — 활성 과만, 없으면 공용
-  const owner = d.ownerTeamId && (await getDeptById(d.ownerTeamId)) ? d.ownerTeamId : null;
+  const owner = user.role === "admin"
+    ? (d.ownerTeamId && (await getDeptById(d.ownerTeamId)) ? d.ownerTeamId : null)
+    : String(user.teamId); // 과장은 우리 과 장비만
+  if (!canManageResourceOf(user, owner)) return json({ error: "자원 등록 권한이 없습니다." }, 403);
   const r = await Resource.create({ ...d, ownerTeamId: owner });
   return json({ id: String(r._id) }, 201);
 }
