@@ -38,8 +38,10 @@ function serialize(d: any) {
       doneAt: a.doneAt ?? null,
       readAt: a.readAt ?? null,
       taskId: a.taskId ? String(a.taskId) : null,
+      personal: !!a.personalId, // 받은 과원의 개인 일정으로 등록됨
     })),
     converted: !!d.convertedTaskId, // 지시 전체가 일정으로 등록됐는지
+    convertedPersonal: !!d.convertedPersonalId, // 과장 개인 일정으로 등록됐는지
     createdAt: d.createdAt,
     readAt: d.readAt ?? null, // 팀장 열람 시각 (읽음 확인)
     doneAt: d.doneAt ?? null, // 완료 시각 (처리 소요 리포트)

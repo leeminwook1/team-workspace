@@ -9,7 +9,8 @@ const AssignmentSchema = new Schema(
     done: { type: Boolean, default: false },
     doneAt: { type: Date, default: null }, // 과원이 완료 체크한 시각
     readAt: { type: Date, default: null }, // 과원이 처음 열람한 시각 — 읽음 확인
-    taskId: { type: Schema.Types.ObjectId, ref: "Task", default: null }, // 일정으로 등록 시 연결
+    taskId: { type: Schema.Types.ObjectId, ref: "Task", default: null }, // 과 일정으로 등록 시 연결
+    personalId: { type: Schema.Types.ObjectId, ref: "PersonalEvent", default: null }, // 받은 과원의 개인 일정(내 캘린더)으로 등록 시 연결
   },
   { _id: true }
 );
@@ -26,6 +27,7 @@ const DirectiveSchema = new Schema(
     status: { type: String, enum: ["todo", "in_progress", "done", "hold"], default: "todo" },
     assignments: { type: [AssignmentSchema], default: [] }, // 팀장의 팀원 재분배
     convertedTaskId: { type: Schema.Types.ObjectId, ref: "Task", default: null }, // 지시 전체를 일정으로 등록 시 연결(중복 방지)
+    convertedPersonalId: { type: Schema.Types.ObjectId, ref: "PersonalEvent", default: null }, // 지시 전체를 과장 개인 일정으로 등록 시 연결
     readAt: { type: Date, default: null }, // (이전 방식) 과장 열람 시각 — 지금은 과원별 assignments.readAt
     readBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     doneAt: { type: Date, default: null }, // 완료 처리 시각 — 처리 소요 리포트용

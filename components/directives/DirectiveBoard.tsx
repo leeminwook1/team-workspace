@@ -12,7 +12,7 @@ import { useAutoRefresh } from "@/components/useAutoRefresh";
 
 type Team = { id: string; name: string; color: string };
 type Person = { id: string; name: string } | null;
-type Assignment = { id: string; user: Person; note: string; done: boolean; doneAt: string | null; readAt: string | null; taskId: string | null };
+type Assignment = { id: string; user: Person; note: string; done: boolean; doneAt: string | null; readAt: string | null; taskId: string | null; personal: boolean };
 type Directive = {
   id: string;
   title: string;
@@ -24,6 +24,7 @@ type Directive = {
   status: "todo" | "in_progress" | "done" | "hold";
   assignments: Assignment[];
   converted: boolean;
+  convertedPersonal: boolean; // 과장 개인 일정으로 등록됨
   createdAt: string;
   doneAt: string | null; // 완료 시각
 };
@@ -171,6 +172,8 @@ function DirectiveCard({
   const [busy, setBusy] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  // 일정으로 등록 — 과 일정 / 개인 일정 고르기 (assignmentId 없음 = TODO 전체)
+  const [pick, setPick] = useState<{ assignmentId?: string; name?: string } | null>(null);
   const [stLabel, stColor] = STATUS[dir.status];
   const prio = PRIO[dir.priority] ?? PRIO.normal;
   const due = fmtDue(dir.dueDate);
@@ -202,18 +205,20 @@ function DirectiveCard({
     onChanged();
   }
   const doneN = dir.assignments.filter((a) => a.done).length;
-  async function convert(assignmentId?: string) {
+  async function convert(assignmentId: string | undefined, target: "team" | "personal", whose?: string) {
     if (busy) return; // 중복 클릭 방지
+    setPick(null);
     setBusy(true);
     const res = await fetch(`/api/directives/${dir.id}/convert`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(assignmentId ? { assignmentId } : {}),
+      body: JSON.stringify({ ...(assignmentId ? { assignmentId } : {}), target }),
     });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     onChanged();
     if (res.ok) {
-      await confirm({ title: "등록 완료", message: "달력에 일정으로 등록되었습니다.", confirmText: "확인", alert: true });
+      const message = target === "team" ? "달력에 과 일정으로 등록되었습니다." : whose ? `${whose}님의 내 캘린더에 등록했어요.` : "내 캘린더에 등록했어요.";
+      await confirm({ title: "등록 완료", message, confirmText: "확인", alert: true });
     } else {
       await confirm({ title: "알림", message: data.error ?? "일정 등록에 실패했습니다.", confirmText: "확인", alert: true });
     }
@@ -272,11 +277,15 @@ function DirectiveCard({
                   <Icon name="check" size={13} strokeWidth={2.6} /> 완료
                 </span>
               ) : null}
-              {a.taskId ? (
-                <span className="dir-conv-done"><Icon name="check" size={13} strokeWidth={2.6} /> 일정 등록됨</span>
-              ) : canManage && !a.done ? (
-                <button className="btn btn-line btn-xs" disabled={busy} onClick={() => convert(a.id)}>일정으로 등록</button>
-              ) : null}
+              {a.taskId && <span className="dir-conv-done"><Icon name="check" size={13} strokeWidth={2.6} /> 일정 등록됨</span>}
+              {a.personal && <span className="dir-conv-done"><Icon name="check" size={13} strokeWidth={2.6} /> 내 캘린더</span>}
+              {!a.done && !(a.taskId && a.personal) && (
+                canManage ? (
+                  <button className="btn btn-line btn-xs" disabled={busy} onClick={() => setPick({ assignmentId: a.id, name: a.user?.name })}>일정으로 등록</button>
+                ) : a.user?.id === meId && !a.personal ? (
+                  <button className="btn btn-line btn-xs" disabled={busy} onClick={() => convert(a.id, "personal")}>내 캘린더에 추가</button>
+                ) : null
+              )}
             </div>
           ))}
         </div>
@@ -295,11 +304,13 @@ function DirectiveCard({
                 <Icon name="userLine" size={14} /> 받는 과원
               </button>
               {dir.assignments.length === 0 && (
-                dir.converted ? (
-                  <span className="dir-conv-done"><Icon name="check" size={13} strokeWidth={2.6} /> 일정 등록됨</span>
-                ) : (
-                  <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => convert()}>일정으로 등록</button>
-                )
+                <>
+                  {dir.converted && <span className="dir-conv-done"><Icon name="check" size={13} strokeWidth={2.6} /> 일정 등록됨</span>}
+                  {dir.convertedPersonal && <span className="dir-conv-done"><Icon name="check" size={13} strokeWidth={2.6} /> 내 캘린더</span>}
+                  {!(dir.converted && dir.convertedPersonal) && (
+                    <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setPick({})}>일정으로 등록</button>
+                  )}
+                </>
               )}
             </>
           )}
@@ -318,6 +329,31 @@ function DirectiveCard({
       {editOpen && (
         <EditModal dir={dir} onClose={() => setEditOpen(false)} onSaved={() => { setEditOpen(false); onChanged(); }} />
       )}
+      {pick && (() => {
+        const a = pick.assignmentId ? dir.assignments.find((x) => x.id === pick.assignmentId) : null;
+        const teamDone = a ? !!a.taskId : dir.converted;
+        const personalDone = a ? a.personal : dir.convertedPersonal;
+        const forOther = a && a.user?.id !== meId ? a.user?.name : undefined;
+        return (
+          <div className="modal-overlay">
+            <div className="modal dir-pick" onClick={(e) => e.stopPropagation()}>
+              <ModalClose onClose={() => setPick(null)} />
+              <h2>일정으로 등록</h2>
+              <p className="page-sub" style={{ marginTop: -4 }}>{dir.dueDate ? `마감일(${due})` : "오늘"} 하루 종일 일정으로 등록해요.</p>
+              <div className="dir-pick-opts">
+                <button type="button" className="dir-pick-opt" disabled={busy || teamDone} onClick={() => convert(pick.assignmentId, "team")}>
+                  <b>📅 과 일정</b>
+                  <span>{teamDone ? "이미 등록됨" : `달력에 올라가 과원 모두가 봐요${a ? ` · 담당 ${a.user?.name ?? ""}` : ""}`}</span>
+                </button>
+                <button type="button" className="dir-pick-opt" disabled={busy || personalDone} onClick={() => convert(pick.assignmentId, "personal", forOther)}>
+                  <b>👤 개인 일정</b>
+                  <span>{personalDone ? "이미 등록됨" : forOther ? `${forOther}님의 내 캘린더에 넣어요 (알림이 가요)` : "내 캘린더에만 넣어요"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
