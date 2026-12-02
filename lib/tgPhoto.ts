@@ -8,6 +8,7 @@ import { blobEnabled, ownPrefix, MAX_PHOTOS } from "./assignmentPhotos";
 import { notify } from "./notify";
 import { touchChanged } from "./changes";
 import { getDraft, clearDraft } from "./tgDraft";
+import { mySubmissionQuery } from "./assignmentTeam";
 import type { TgReply } from "./telegramCommands";
 
 // 사진 보내면 과제 제출 — 1:1 대화방에 사진(앨범 가능)을 보내면 [과제 선택] 버튼 → 내 제출물에 사진 추가
@@ -82,7 +83,8 @@ export async function handleAssignmentCallback(p: { user: SessionUser; chatId: s
   if (!canSubmitAssignment(p.user, String(a.teamId))) { await fail("❌ 이 과제에 제출할 권한이 없어요."); return; }
   if (a.closed) { await fail("❌ 마감된 과제라 제출할 수 없어요."); return; }
 
-  const existing: any = await Submission.findOne({ assignmentId: a._id, userId: p.user.id });
+  // 같이 하기를 수락한 과제면 그 제출물에 사진을 더한다
+  const existing: any = await Submission.findOne(mySubmissionQuery(a._id, p.user.id));
   const have = existing?.photos?.length ?? 0;
   const room = MAX_PHOTOS - have;
   if (room <= 0) { await fail(`❌ 이미 ${MAX_PHOTOS}장을 제출해서 더 올릴 수 없어요. 웹에서 정리해주세요.`); return; }

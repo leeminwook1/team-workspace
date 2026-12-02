@@ -21,8 +21,10 @@ type Assignment = {
 type Sub = {
   id: string; user: Person | null; photos: Photo[]; myRefs?: Photo[]; note: string; // myRefs: 제출자가 참고한 레퍼런스
   feedback: string; feedbackBy: string | null; feedbackAt: string | null; updatedAt: string;
+  members?: Person[]; invited?: Person[]; // 같이 하기 — 함께 낸 사람(제출자 포함)·수락 대기
 };
-type Data = { assignment: Assignment; submissions: Sub[]; pending: Person[]; canManage: boolean; canSubmit: boolean };
+type Mate = Person & { done: boolean };
+type Data = { assignment: Assignment; submissions: Sub[]; pending: Person[]; teammates?: Mate[]; canManage: boolean; canSubmit: boolean };
 
 async function toggleBest(assignmentId: string, pathname: string, best: boolean) {
   const res = await fetch(`/api/assignments/${assignmentId}/best`, {
@@ -71,7 +73,8 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
   if (!data) return <p className="muted-note">불러오는 중…</p>;
 
   const { assignment: a, submissions, pending, canManage, canSubmit } = data;
-  const mine = submissions.find((s) => s.user?.id === meId) ?? null;
+  const mine = submissions.find((s) => (s.members ?? []).some((m) => m.id === meId) || s.user?.id === meId) ?? null;
+  const invites = submissions.filter((s) => (s.invited ?? []).some((m) => m.id === meId));
   const due = !a.closed ? dueLabel(a.dueDate) : null;
   const allPhotos = submissions.flatMap((s) => s.photos.map((p) => ({ ...p, who: s.user?.name ?? "?" })));
 
@@ -149,8 +152,11 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
       </section>
 
       {/* 내 제출 */}
+      {canSubmit && !a.closed && invites.map((s) => (
+        <InviteBanner key={s.id} assignmentId={a.id} s={s} hasOwn={!!mine} onDone={load} />
+      ))}
       {canSubmit && (
-        <MySubmission assignmentId={a.id} mine={mine} closed={a.closed} onSaved={load} />
+        <MySubmission assignmentId={a.id} mine={mine} closed={a.closed} onSaved={load} meId={meId} teammates={data.teammates ?? []} />
       )}
 
       {/* 제출 현황 */}
@@ -225,10 +231,15 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
 }
 
 /* ── 내 제출 (작성·수정·취소) ── */
-function MySubmission({ assignmentId, mine, closed, onSaved }: {
-  assignmentId: string; mine: Sub | null; closed: boolean; onSaved: () => void;
+function MySubmission({ assignmentId, mine, closed, onSaved, meId, teammates }: {
+  assignmentId: string; mine: Sub | null; closed: boolean; onSaved: () => void; meId: string; teammates: Mate[];
 }) {
   const confirm = useConfirm();
+  // 같이 하기 — 제출한 사람만 초대·변경. 수락한 사람은 사진·노트만 함께 고친다
+  const isOwner = !mine || mine.user?.id === meId;
+  const partnersOf = (m: Sub | null) => [...(m?.members ?? []).filter((p) => p.id !== m?.user?.id).map((p) => p.id), ...(m?.invited ?? []).map((p) => p.id)];
+  const [partners, setPartners] = useState<string[]>(partnersOf(mine));
+  const [withOthers, setWithOthers] = useState(partnersOf(mine).length > 0);
   const [editing, setEditing] = useState(!mine);
   const [photos, setPhotos] = useState<Photo[]>(mine?.photos ?? []);
   const [note, setNote] = useState(mine?.note ?? "");
@@ -243,7 +254,9 @@ function MySubmission({ assignmentId, mine, closed, onSaved }: {
     if (!editing) {
       setPhotos(mine?.photos ?? []); setNote(mine?.note ?? "");
       setMyRefs(mine?.myRefs ?? []); setUseOwnRef((mine?.myRefs ?? []).length > 0);
+      setPartners(partnersOf(mine)); setWithOthers(partnersOf(mine).length > 0);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mine, editing]);
 
   async function save() {
@@ -252,7 +265,7 @@ function MySubmission({ assignmentId, mine, closed, onSaved }: {
     if (useOwnRef && myRefs.length === 0) { setErr("참고한 레퍼런스 사진을 올리거나 체크를 풀어주세요."); return; }
     setBusy(true);
     const res = await fetch(`/api/assignments/${assignmentId}/submission`, {
-      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ photos, note, myRefs: useOwnRef ? myRefs : [] }),
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ photos, note, myRefs: useOwnRef ? myRefs : [], ...(isOwner ? { partners: withOthers ? partners : [] } : {}) }),
     });
     const d = await res.json().catch(() => ({} as any));
     setBusy(false);
@@ -265,8 +278,21 @@ function MySubmission({ assignmentId, mine, closed, onSaved }: {
     const ok = await confirm({ title: "제출 취소", message: "제출한 사진과 설명이 모두 삭제돼요.", confirmText: "제출 취소", danger: true });
     if (!ok) return;
     const res = await fetch(`/api/assignments/${assignmentId}/submission`, { method: "DELETE" });
-    if (res.ok) { setPhotos([]); setNote(""); setMyRefs([]); setUseOwnRef(false); setEditing(true); onSaved(); }
+    if (res.ok) { setPhotos([]); setNote(""); setMyRefs([]); setUseOwnRef(false); setPartners([]); setWithOthers(false); setEditing(true); onSaved(); }
   }
+
+  async function leave() {
+    const ok = await confirm({ title: "같이 하기 빠지기", message: "이 과제에서 빠지면 내 몫은 미제출이 돼요. 사진은 그대로 남아요.", confirmText: "빠지기", danger: true });
+    if (!ok || !mine) return;
+    const res = await fetch(`/api/assignments/${assignmentId}/partner`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "leave", submissionId: mine.id }) });
+    const d = await res.json().catch(() => ({} as any));
+    if (!res.ok) { setErr(d.error ?? "처리하지 못했어요."); return; }
+    onSaved();
+  }
+
+  const accepted = (mine?.members ?? []).filter((p) => p.id !== meId);
+  const waiting = mine?.invited ?? [];
+  const mates = teammates.filter((t) => t.id !== meId);
 
   if (closed && !mine) {
     return <div className="card asg-mine"><p className="muted-note" style={{ padding: 0 }}>마감된 과제예요. 제출하지 않았어요.</p></div>;
@@ -275,7 +301,7 @@ function MySubmission({ assignmentId, mine, closed, onSaved }: {
   return (
     <section className={`card asg-mine${mine && !editing ? " done" : ""}`}>
       <div className="asg-mine-head">
-        <h2>{mine ? (editing ? "내 제출 수정" : "✅ 제출 완료") : "내 과제 제출"}</h2>
+        <h2>{mine ? (editing ? "내 제출 수정" : accepted.length ? "✅ 같이 제출 완료" : "✅ 제출 완료") : "내 과제 제출"}</h2>
         {editing && (
           <label className="asg-ownref-check" title="과제 레퍼런스가 아닌 다른 사진을 보고 찍었다면 체크하고 그 사진을 올려주세요">
             <input type="checkbox" checked={useOwnRef} onChange={(e) => setUseOwnRef(e.target.checked)} />
@@ -285,7 +311,9 @@ function MySubmission({ assignmentId, mine, closed, onSaved }: {
         {mine && !editing && !closed && (
           <div style={{ display: "flex", gap: 6 }}>
             <button className="btn btn-line btn-sm" onClick={() => setEditing(true)}>수정</button>
-            <button className="btn btn-ghost btn-sm" onClick={cancelSubmission}>제출 취소</button>
+            {isOwner
+              ? <button className="btn btn-ghost btn-sm" onClick={cancelSubmission}>제출 취소</button>
+              : <button className="btn btn-ghost btn-sm" onClick={leave}>빠지기</button>}
           </div>
         )}
       </div>
@@ -300,6 +328,33 @@ function MySubmission({ assignmentId, mine, closed, onSaved }: {
           )}
           {useOwnRef && <div className="asg-ownref-label" style={{ marginTop: 14 }}>📸 내가 찍은 사진</div>}
           <PhotoUploader value={photos} onChange={setPhotos} captionPlaceholder="이 컷의 의도·설정 (선택)" />
+          {isOwner && mates.length > 0 && (
+            <div className="asg-mates">
+              <label className="asg-ownref-check">
+                <input type="checkbox" checked={withOthers} onChange={(e) => setWithOthers(e.target.checked)} />
+                🤝 다른 과원과 같이 했어요
+              </label>
+              {withOthers && (
+                <>
+                  <div className="tf-chips">
+                    {mates.map((m) => {
+                      const on = partners.includes(m.id);
+                      const isAcc = accepted.some((p) => p.id === m.id);
+                      const blocked = m.done && !on; // 이미 따로 낸 사람
+                      return (
+                        <button key={m.id} type="button" disabled={blocked} title={blocked ? "이미 과제를 냈어요" : undefined}
+                          className={`chip chip-btn${on ? " sel" : ""}`}
+                          onClick={() => setPartners((p) => (on ? p.filter((x) => x !== m.id) : [...p, m.id]))}>
+                          {m.name}{on && (isAcc ? " ✓" : mine ? " · 대기" : "")}{blocked && " (제출함)"}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="asg-mates-hint">고른 사람에게 알림이 가고, 상대가 수락하면 같이 낸 걸로 돼요.</p>
+                </>
+              )}
+            </div>
+          )}
           <div className="field" style={{ marginTop: 12 }}>
             <label>촬영 노트</label>
             <textarea
@@ -316,11 +371,47 @@ function MySubmission({ assignmentId, mine, closed, onSaved }: {
       ) : mine && (
         <>
           <p className="asg-mine-sum">사진 {mine.photos.length}장{(mine.myRefs ?? []).length > 0 && ` · 참고 레퍼런스 ${mine.myRefs!.length}장`} · {relTime(mine.updatedAt)} 저장</p>
+          {(accepted.length > 0 || waiting.length > 0) && (
+            <p className="asg-mates-sum">
+              🤝 {accepted.length > 0 && <>같이 한 사람: <b>{accepted.map((p) => p.name).join(", ")}</b></>}
+              {waiting.length > 0 && <span>{accepted.length > 0 && " · "}수락 대기: {waiting.map((p) => p.name).join(", ")}</span>}
+            </p>
+          )}
+          {err && <p className="err-msg">{err}</p>}
           {mine.feedback && (
             <div className="asg-feedback"><b>💬 {mine.feedbackBy ?? "과장"}</b> {mine.feedback}</div>
           )}
         </>
       )}
+    </section>
+  );
+}
+
+/* ── 같이 하기 초대 받음 ── */
+function InviteBanner({ assignmentId, s, hasOwn, onDone }: { assignmentId: string; s: Sub; hasOwn: boolean; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  async function act(action: "accept" | "decline") {
+    setBusy(true); setErr("");
+    const res = await fetch(`/api/assignments/${assignmentId}/partner`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, submissionId: s.id }) });
+    const d = await res.json().catch(() => ({} as any));
+    setBusy(false);
+    if (!res.ok) { setErr(d.error ?? "처리하지 못했어요."); return; }
+    onDone();
+  }
+  const owner = s.members?.[0]?.name ?? s.user?.name ?? "";
+  return (
+    <section className="card asg-invite">
+      <div>
+        <b>🤝 {owner} 님이 이 과제를 같이 하자고 해요</b>
+        <p>사진 {s.photos.length}장{s.note ? ` · ${s.note.slice(0, 40)}${s.note.length > 40 ? "…" : ""}` : ""}. 수락하면 같이 낸 걸로 되고, 사진도 함께 고칠 수 있어요.</p>
+        {hasOwn && <p className="asg-invite-warn">이미 따로 낸 제출이 있어요. 수락하려면 내 제출을 먼저 취소해주세요.</p>}
+        {err && <p className="err-msg">{err}</p>}
+      </div>
+      <div className="asg-invite-actions">
+        <button className="btn btn-primary btn-sm" disabled={busy || hasOwn} onClick={() => act("accept")}>수락</button>
+        <button className="btn btn-line btn-sm" disabled={busy} onClick={() => act("decline")}>거절</button>
+      </div>
     </section>
   );
 }
@@ -334,7 +425,7 @@ function SubmissionCard({ s, assignmentId, canManage, onOpen, onOpenRef, onChang
       <div className="asg-sub-head">
         <span className="avatar" aria-hidden>{s.user?.name?.slice(0, 1) ?? "?"}</span>
         <b>{s.user?.name ?? "?"}</b>
-        <span className="asg-sub-meta">사진 {s.photos.length}장 · {relTime(s.updatedAt)}</span>
+        <span className="asg-sub-meta">{(s.members?.length ?? 1) > 1 && "🤝 "}사진 {s.photos.length}장 · {relTime(s.updatedAt)}{(s.invited?.length ?? 0) > 0 && ` · 수락 대기 ${s.invited!.map((p) => p.name).join(", ")}`}</span>
       </div>
       {s.note && <p className="asg-sub-note">{s.note}</p>}
       {(s.myRefs ?? []).length > 0 && (

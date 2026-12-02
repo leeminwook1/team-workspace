@@ -6,6 +6,7 @@ import { requireActiveUser, json, badId } from "@/lib/api";
 import { canManageAssignments, canViewAssignment, canSubmitAssignment } from "@/lib/permissions";
 import { sanitizePhotos, removedPhotos, deletePhotos } from "@/lib/assignmentPhotos";
 import { touchChanged } from "@/lib/changes";
+import { expectedSubmitters, submitterIds } from "@/lib/assignmentTeam";
 import { logActivity } from "@/lib/activity";
 
 // GET /api/assignments/:id — 과제 + 팀원 전체 제출물 (점검용) + 미제출자
@@ -20,11 +21,15 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   const teamId = String(a.teamId?._id ?? a.teamId);
   if (!canViewAssignment(user, teamId)) return json({ error: "이 과제를 볼 권한이 없습니다." }, 403);
 
-  const [subs, members] = await Promise.all([
-    Submission.find({ assignmentId: a._id }).populate("userId", "name").populate("feedbackBy", "name").sort({ createdAt: 1 }).lean(),
-    User.find({ teamId, status: "active" }).select("name role").sort({ name: 1 }).lean(),
+  const [subs, expected, members] = await Promise.all([
+    Submission.find({ assignmentId: a._id }).populate("userId", "name").populate("partners.userId", "name").populate("feedbackBy", "name").sort({ createdAt: 1 }).lean() as Promise<any[]>,
+    expectedSubmitters(teamId, a.createdBy?._id), // 과장·부과장·출제자는 내도 되고 안 내도 됨
+    User.find({ teamId, status: "active", role: { $in: ["leader", "vice_leader", "member"] } }).select("name").sort({ name: 1 }).lean() as Promise<any[]>,
   ]);
-  const submittedIds = new Set(subs.map((s: any) => String(s.userId?._id ?? s.userId)));
+  const submittedIds = new Set(subs.flatMap(submitterIds));
+  const person = (u: any) => ({ id: String(u?._id ?? u), name: u?.name ?? "?" });
+  const accepted = (s: any) => (s.partners ?? []).filter((p: any) => p.status === "accepted" && p.userId).map((p: any) => person(p.userId));
+  const invitedOf = (s: any) => (s.partners ?? []).filter((p: any) => p.status === "pending" && p.userId).map((p: any) => person(p.userId));
 
   return json({
     assignment: {
@@ -40,7 +45,10 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     },
     submissions: subs.map((s: any) => ({
       id: String(s._id),
-      user: s.userId ? { id: String(s.userId._id), name: s.userId.name } : null,
+      // 같이 한 제출물은 이름을 "A · B"로 (id는 제출한 사람 — 피드백·취소 대상)
+      user: s.userId ? { id: String(s.userId._id), name: [s.userId.name, ...accepted(s).map((p: any) => p.name)].join(" · ") } : null,
+      members: [...(s.userId ? [person(s.userId)] : []), ...accepted(s)],
+      invited: invitedOf(s),
       photos: s.photos ?? [],
       myRefs: s.myRefs ?? [], // 제출자가 참고한 레퍼런스
       note: s.note,
@@ -49,9 +57,9 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       feedbackAt: s.feedbackAt,
       updatedAt: s.updatedAt,
     })),
-    pending: members
-      .filter((m: any) => !submittedIds.has(String(m._id)) && String(m._id) !== String(a.createdBy?._id))
-      .map((m: any) => ({ id: String(m._id), name: m.name })),
+    pending: expected.filter((m) => !submittedIds.has(m.id)),
+    // 같이 하기 초대 후보 — 같은 과 과원 (이미 낸 사람 표시)
+    teammates: members.map((m: any) => ({ id: String(m._id), name: m.name, done: submittedIds.has(String(m._id)) })),
     canManage: canManageAssignments(user, teamId),
     canSubmit: canSubmitAssignment(user, teamId),
   });

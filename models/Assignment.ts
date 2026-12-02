@@ -38,6 +38,12 @@ const SubmissionSchema = new Schema(
     photos: { type: [PhotoSchema], default: [] },
     // 과제 레퍼런스 대신 다른 사진을 보고 찍었을 때 — 제출자가 참고한 레퍼런스 (선택)
     myRefs: { type: [PhotoSchema], default: [] },
+    // 같이 하기 — 제출한 사람(userId)이 초대, 초대받은 사람이 수락하면 함께 낸 것으로 친다 (수락한 사람도 수정 가능)
+    partners: [{
+      _id: false,
+      userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+      status: { type: String, enum: ["pending", "accepted"], default: "pending" },
+    }],
     note: { type: String, default: "", maxlength: 2000 }, // 촬영 의도·설명
     feedback: { type: String, default: "", maxlength: 2000 }, // 팀장 피드백
     feedbackBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
@@ -48,6 +54,7 @@ const SubmissionSchema = new Schema(
 
 SubmissionSchema.index({ assignmentId: 1, userId: 1 }, { unique: true });
 SubmissionSchema.index({ "photos.pathname": 1 });
+SubmissionSchema.index({ assignmentId: 1, "partners.userId": 1 }); // 같이 하기 — 내 몫 찾기
 SubmissionSchema.index({ "myRefs.pathname": 1 }); // 사진 열람 권한 조회
 SubmissionSchema.index({ "photos.best": 1, updatedAt: -1 }); // 베스트 컷 아카이브
 

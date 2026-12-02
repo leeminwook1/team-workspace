@@ -4,6 +4,7 @@ import { requireActiveUser, json, badId } from "@/lib/api";
 import { canManageAssignments } from "@/lib/permissions";
 import { notify } from "@/lib/notify";
 import { touchChanged } from "@/lib/changes";
+import { submitterIds } from "@/lib/assignmentTeam";
 
 // POST /api/assignments/:id/feedback — 팀장 피드백 작성·수정. body: { userId, feedback } (빈 문자열 = 삭제)
 export async function POST(req: Request, { params }: { params: { id: string } }) {
@@ -30,8 +31,10 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   await s.save();
   await touchChanged("assignment");
 
-  if (text && !hadFeedback && targetId !== user.id) {
-    await notify([targetId], {
+  // 같이 낸 과제면 함께한 사람에게도
+  const to = submitterIds(s).filter((id) => id !== user.id);
+  if (text && !hadFeedback && to.length) {
+    await notify(to, {
       type: "assignment",
       title: "💬 과제에 피드백이 달렸어요",
       body: `${a.title} — ${text.length > 50 ? text.slice(0, 50) + "…" : text}`,

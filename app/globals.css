@@ -3356,6 +3356,16 @@ a { color: inherit; text-decoration: none; }
 .ct-fields { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
 .ct-tag.ct-field { font-weight: 600; }
 
+/* ── 과제 같이 하기 ── */
+.asg-mates { margin-top: 14px; display: grid; gap: 8px; }
+.asg-mates-hint { margin: 0; font-size: 12.5px; color: var(--ink-faint); }
+.asg-mates-sum { margin: 4px 0 0; font-size: 13.5px; color: var(--ink-soft); }
+.asg-invite { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 16px; margin-bottom: 12px; background: var(--accent-soft); border-color: transparent; }
+.asg-invite b { font-size: 15px; }
+.asg-invite p { margin: 4px 0 0; font-size: 13px; color: var(--ink-soft); }
+.asg-invite .asg-invite-warn { color: var(--warn-ink); }
+.asg-invite-actions { display: flex; gap: 6px; }
+
 /* ── 협업 요청 ── */
 .cb-tabs { margin: 4px 0 14px; }
 .cb-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 11px; }

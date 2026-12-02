@@ -9,6 +9,7 @@ import { notify } from "@/lib/notify";
 import { touchChanged } from "@/lib/changes";
 import { logActivity } from "@/lib/activity";
 import { resolveDeptId, deptHas } from "@/lib/dept";
+import { submitterIds, SUBMIT_ROLES } from "@/lib/assignmentTeam";
 
 // GET /api/assignments?status=open|closed — 볼 수 있는 팀의 과제 목록 + 제출 현황
 export async function GET(req: Request) {
@@ -33,14 +34,21 @@ export async function GET(req: Request) {
 
   const ids = list.map((a) => a._id);
   const teamOids = Array.from(new Map(list.filter((a) => a.teamId?._id).map((a) => [String(a.teamId._id), a.teamId._id])).values());
-  const [counts, mine, members] = await Promise.all([
-    Submission.aggregate([{ $match: { assignmentId: { $in: ids } } }, { $group: { _id: "$assignmentId", n: { $sum: 1 } } }]),
-    Submission.find({ assignmentId: { $in: ids }, userId: user.id }).select("assignmentId").lean(),
-    User.aggregate([{ $match: { status: "active", teamId: { $in: teamOids } } }, { $group: { _id: "$teamId", n: { $sum: 1 } } }]),
+  // 제출 현황 = 낸 사람 수 (같이 한 사람 포함). 대상은 과원(member)만 (과장·부과장·출제자는 내도 되고 안 내도 됨)
+  const [subs, members] = await Promise.all([
+    Submission.find({ assignmentId: { $in: ids } }).select("assignmentId userId partners").lean() as Promise<any[]>,
+    User.find({ status: "active", teamId: { $in: teamOids }, role: { $in: SUBMIT_ROLES } }).select("teamId").lean() as Promise<any[]>,
   ]);
-  const countBy = new Map(counts.map((c: any) => [String(c._id), c.n]));
-  const mineSet = new Set(mine.map((m: any) => String(m.assignmentId)));
-  const memberBy = new Map(members.map((m: any) => [String(m._id), m.n]));
+  const doneBy = new Map<string, Set<string>>();
+  for (const s of subs) {
+    const k = String(s.assignmentId);
+    const set = doneBy.get(k) ?? new Set<string>();
+    submitterIds(s).forEach((id) => set.add(id));
+    doneBy.set(k, set);
+  }
+  const memberIdsBy = new Map<string, string[]>();
+  for (const m of members) memberIdsBy.set(String(m.teamId), [...(memberIdsBy.get(String(m.teamId)) ?? []), String(m._id)]);
+  const expectedOf = (a: any) => (memberIdsBy.get(String(a.teamId?._id)) ?? []).filter((id) => id !== String(a.createdBy?._id));
 
   return json({
     assignments: list.map((a) => ({
@@ -54,11 +62,9 @@ export async function GET(req: Request) {
       dueDate: a.dueDate,
       closed: a.closed,
       createdAt: a.createdAt,
-      submitted: countBy.get(String(a._id)) ?? 0,
-      // 제출 대상 인원 — 팀 인원에서 출제자(같은 팀일 때) 제외
-      expected: Math.max(0, (memberBy.get(String(a.teamId?._id)) ?? 0)
-        - (a.createdBy?.teamId && String(a.createdBy.teamId) === String(a.teamId?._id) ? 1 : 0)),
-      mySubmitted: mineSet.has(String(a._id)),
+      submitted: expectedOf(a).filter((id) => doneBy.get(String(a._id))?.has(id)).length,
+      expected: expectedOf(a).length,
+      mySubmitted: !!doneBy.get(String(a._id))?.has(user.id),
     })),
   });
 }

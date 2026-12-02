@@ -19,13 +19,15 @@ export async function GET() {
   const assignments: any[] = await Assignment.find(aq).select("title createdAt").lean();
   const byId = new Map(assignments.map((a) => [String(a._id), a]));
   const subs: any[] = await Submission.find({ assignmentId: { $in: assignments.map((a) => a._id) }, "photos.best": true })
-    .populate("userId", "name").sort({ updatedAt: -1 }).limit(200).lean();
+    .populate("userId", "name").populate("partners.userId", "name").sort({ updatedAt: -1 }).limit(200).lean();
+  // 같이 낸 과제는 "A · B"
+  const whoOf = (s: any) => [s.userId?.name ?? "?", ...(s.partners ?? []).filter((p: any) => p.status === "accepted" && p.userId?.name).map((p: any) => p.userId.name)].join(" · ");
 
   const photos = subs.flatMap((s) =>
     (s.photos ?? []).filter((p: any) => p.best).map((p: any) => ({
       pathname: p.pathname,
       caption: p.caption ?? "",
-      who: s.userId?.name ?? "?",
+      who: whoOf(s),
       assignmentId: String(s.assignmentId),
       assignmentTitle: byId.get(String(s.assignmentId))?.title ?? "",
     }))
