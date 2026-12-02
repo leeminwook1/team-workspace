@@ -96,14 +96,6 @@ const TaskSchema = new Schema(
       id: { type: Schema.Types.ObjectId, default: null },
     },
 
-    // 촬영 대표컷 — 결과 아카이브 (사진은 Blob private, 열람은 /api/assignments/photo 경유)
-    highlights: [{
-      _id: false,
-      pathname: { type: String, required: true },
-      caption: { type: String, default: "", maxlength: 300 },
-      by: { type: Schema.Types.ObjectId, ref: "User", default: null },
-    }],
-
     deletedAt: { type: Date, default: null }, // 소프트 삭제 — 30일 내 복구 가능, 이후 크론이 완전 삭제
   },
   { timestamps: true }
@@ -111,7 +103,6 @@ const TaskSchema = new Schema(
 
 // 설계 4.7 인덱스
 TaskSchema.index({ teamIds: 1, startDate: 1 });
-TaskSchema.index({ "highlights.pathname": 1 }); // 대표컷 열람 권한 확인
 TaskSchema.index({ "origin.kind": 1, endDate: 1 }); // 출품 마감 D-3 알림
 TaskSchema.index({ assignees: 1, startDate: 1 });
 TaskSchema.index({ assignees: 1, endDate: 1 }); // 내 담당(홈·iCal·/완료) — endDate 정렬

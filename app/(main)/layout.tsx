@@ -75,7 +75,6 @@ export default async function MainLayout({ children }: { children: React.ReactNo
     { href: "/calendar", label: "달력", icon: "calendar" },
     { href: "/personal", label: "내 캘린더", icon: "userLine" },
     ...(features.pipeline ? [{ href: "/pipeline", label: "촬영 진행", icon: "check" as const }] : []),
-    ...(features.pipeline ? [{ href: "/archive", label: "촬영 아카이브", icon: "images" as const }] : []),
     { href: "/collab", label: "협업 요청", icon: "link", badge: collabBadge },
     ...(showTeamBoard ? [{ href: "/team", label: "과원 현황", icon: "users" as const }] : []),
     { href: "/resources", label: "자원 예약", icon: "resources" },

@@ -74,7 +74,6 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       program: (t.program ?? []).map((p: any) => ({ id: String(p._id), time: p.time ?? "", title: p.title, note: p.note ?? "", must: !!p.must })),
       pipeline: serializePipeline(t.pipeline),
       rsvp: rsvpSummary(t.rsvp, user.id),
-      highlights: (t.highlights ?? []).map((h: any) => ({ pathname: h.pathname, caption: h.caption ?? "" })),
       origin: t.origin?.kind ? { kind: t.origin.kind, id: String(t.origin.id) } : null,
       // 반복 시리즈 전체 회차 수 — 전체 삭제 확인 문구용
       seriesCount: t.recurrenceId ? await Task.countDocuments({ recurrenceId: t.recurrenceId }) : 0,
