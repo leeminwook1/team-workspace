@@ -10,25 +10,29 @@ type PendingUser = {
 
 const TEAM_ROLE_VALUES = ["leader", "vice_leader", "member"];
 const isTeamRole = (r: string) => TEAM_ROLE_VALUES.includes(r);
-// 부장단 직급은 시스템 관리자·부장단이, 시스템 관리자 직급은 시스템 관리자만 부여 (서버에서도 검증)
-function roleOptions(isAdmin: boolean, isBoard: boolean) {
+// 부과장·과원은 승인 권한자 누구나, 과장 이상(과장·부장단·시스템 관리자)은 시스템 관리자만 (서버 canGrantRole과 같게)
+const ROLE_LABEL: Record<string, string> = {
+  member: "과원", vice_leader: "부과장", leader: "과장", deputy: "총교관", secretary: "서무", manager: "부장", admin: "시스템 관리자",
+};
+function roleOptions(isAdmin: boolean) {
   const base = [
     { value: "member", label: "과원" },
     { value: "vice_leader", label: "부과장" },
-    { value: "leader", label: "과장" },
   ];
-  const board = [
+  if (!isAdmin) return base;
+  return [
+    ...base,
+    { value: "leader", label: "과장" },
     { value: "deputy", label: "총교관 (부장단)" },
     { value: "secretary", label: "서무 (부장단)" },
     { value: "manager", label: "부장 (부장단)" },
+    { value: "admin", label: "시스템 관리자" },
   ];
-  if (isAdmin) return [...base, ...board, { value: "admin", label: "시스템 관리자" }];
-  return isBoard ? [...base, ...board] : base;
 }
 
 type Dept = { id: string; name: string; color: string };
 
-export default function ApprovalList({ isAdmin, isBoard = false, depts = [], canPickDept = false }: { isAdmin: boolean; isBoard?: boolean; depts?: Dept[]; canPickDept?: boolean }) {
+export default function ApprovalList({ isAdmin, depts = [], canPickDept = false }: { isAdmin: boolean; depts?: Dept[]; canPickDept?: boolean }) {
   const [users, setUsers] = useState<PendingUser[]>([]);
   const [loaded, setLoaded] = useState(false);
   // 사용자별 선택값 (역할 하나 + 소속 팀)
@@ -36,7 +40,7 @@ export default function ApprovalList({ isAdmin, isBoard = false, depts = [], can
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
   const confirm = useConfirm();
-  const ROLES = roleOptions(isAdmin, isBoard);
+  const ROLES = roleOptions(isAdmin);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/pending");
@@ -143,6 +147,10 @@ export default function ApprovalList({ isAdmin, isBoard = false, depts = [], can
                   >
                     {ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                   </select>
+                  {/* 과장 이상으로 신청했는데 관리자가 아니면 — 관리자 승인 대상이라고 알려준다 */}
+                  {!isAdmin && u.role && !ROLES.some((r) => r.value === u.role) && (
+                    <div className="appr-hint">{ROLE_LABEL[u.role] ?? u.role}(으)로 신청 · 관리자 승인 필요</div>
+                  )}
                 </td>
                 <td className="td-actions">
                   <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>

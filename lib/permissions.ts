@@ -201,6 +201,15 @@ export function canEditFeedback(u: SessionUser, createdById: string) {
 export function canApproveUsers(u: SessionUser) {
   return isActive(u) && APPROVERS.includes(u.role); // admin·부장단·과장·부과장
 }
+/**
+ * 승인하면서 줄 수 있는 직급 — 부과장·과원은 승인 권한자 누구나(과장은 자기 과),
+ * 과장 이상(과장·부장단·시스템 관리자)은 시스템 관리자만
+ */
+export const LEAD_GRANTABLE: Role[] = ["member", "vice_leader"];
+export function canGrantRole(u: SessionUser, role: string) {
+  if (!canApproveUsers(u)) return false;
+  return u.role === "admin" || LEAD_GRANTABLE.includes(role as Role);
+}
 /** 이 과로 신청한 사람을 승인할 수 있는가 — 과장·부과장은 자기 과만 */
 export function canApproveInto(u: SessionUser, teamId: string | null) {
   if (!canApproveUsers(u)) return false;

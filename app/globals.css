@@ -3250,7 +3250,11 @@ a { color: inherit; text-decoration: none; }
 .dept-feat-row b { font-size: 14px; font-weight: 700; color: var(--ink); }
 .dept-feat-row em { font-style: normal; font-size: 12px; color: var(--ink-faint); }
 .dept-badge.notice-all { color: var(--primary); background: var(--accent-soft); }
-.rtl-shared { margin-left: 5px; font-size: 10.5px; font-weight: 700; color: var(--ink-faint); border: 1px solid var(--line); border-radius: 999px; padding: 0 5px; }
+.rtl-shared { margin-left: 5px; font-size: 10.5px; font-weight: 700; color: var(--ink-faint); border: 1px solid var(--line); border-radius: 999px; padding: 0 5px; white-space: nowrap; flex: none; }
+/* 좁은 화면 — 장비 이름 칸이 좁아 다른 과 표시는 과 색 점으로 (이름은 말줄임, 과 이름은 툴팁) */
+@media (max-width: 640px) {
+  .rtl-res .rtl-owner { font-size: 0; width: 8px; height: 8px; padding: 0; margin-left: 2px; border: 0; background: var(--c, var(--ink-faint)); }
+}
 
 /* ── 공지 탭 (전체 공지 / 과 공지) ── */
 .notice-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 0 0 14px; }
@@ -3472,3 +3476,4 @@ a { color: inherit; text-decoration: none; }
 .dir-pick-opt b { font-size: 15px; font-weight: 800; }
 .dir-pick-opt span { font-size: 12.5px; color: var(--ink-faint); }
 .dir-pick-opt:disabled { opacity: 0.5; cursor: default; }
+.appr-hint { margin-top: 4px; font-size: 11.5px; font-weight: 600; color: var(--warn-ink); }

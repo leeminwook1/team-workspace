@@ -825,7 +825,11 @@ export default function ReservationBoard({
                                   <button type="button" className="rtl-res-link" title={`${res.name} — 주간 보기`} onClick={() => setRtlSel({ type: "res", id: res.id })}>
                                     {res.name}
                                   </button>
-                                  {res.ownerTeam && !canBook(res) && <span className="rtl-shared" title="다른 과 전용 — 현황만 볼 수 있어요">{res.ownerTeam.name}</span>}
+                                  {res.ownerTeam && !canBook(res) && (
+                                    <span className="rtl-shared rtl-owner" style={{ ["--c" as string]: res.ownerTeam.color }} title={`${res.ownerTeam.name} 전용 — 현황만 볼 수 있어요`} aria-label={`${res.ownerTeam.name} 전용`}>
+                                      {res.ownerTeam.name}
+                                    </span>
+                                  )}
                                   {bad && <span className={`status-pill ${res.status === "broken" ? "pill-broken" : "pill-maint"}`}>{res.status === "broken" ? "고장" : "수리중"}</span>}
                                 </div>
                                 <div
