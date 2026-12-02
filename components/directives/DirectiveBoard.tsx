@@ -64,7 +64,10 @@ export default function DirectiveBoard({ teams, canCreate }: { teams: Team[]; ca
   const [items, setItems] = useState<Directive[]>([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<string>("all"); // 상태 필터 칩
+  const [statusFilter, setStatusFilter] = useState<string>("all"); // 상태 필터 칩 ("late" = 마감 지남)
+  const [person, setPerson] = useState(""); // 받는 사람 필터
+  const [teamF, setTeamF] = useState(""); // 과 필터 (여러 과를 볼 때)
+  const [sort, setSort] = useState<"recent" | "due">("recent");
 
   // 전역 검색에서 TODO를 고르면 ?q=제목 으로 들어옴 — 제목으로 필터
   const searchParams = useSearchParams();
@@ -91,11 +94,33 @@ export default function DirectiveBoard({ teams, canCreate }: { teams: Team[]; ca
     user?.role === "admin" || ((user?.role === "leader" || user?.role === "vice_leader") && !!d.team && user?.teamId === d.team.id);
   const canDelete = (d: Directive) => user?.role === "admin" || d.createdBy?.id === user?.id;
 
-  const shown = items.filter((d) =>
-    (statusFilter === "all" || d.status === statusFilter) &&
-    (!q || (d.title ?? "").toLowerCase().includes(q.toLowerCase()))
+  // 마감 지남 — 완료·보류가 아니고 마감일(그날 끝)이 지난 것
+  const isLate = (d: Directive) => {
+    if (!d.dueDate || d.status === "done" || d.status === "hold") return false;
+    const due = new Date(d.dueDate);
+    return Date.now() > Date.UTC(due.getUTCFullYear(), due.getUTCMonth(), due.getUTCDate(), 15); // KST 자정
+  };
+  // 사람·과·검색으로 먼저 거르고, 상태 칩 숫자는 그 결과 기준으로
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const base = items.filter((d) =>
+    (!person || d.assignments.some((a) => a.user?.id === person)) &&
+    (!teamF || d.team?.id === teamF) &&
+    words.every((w) => `${d.title} ${d.body} ${d.assignments.map((a) => `${a.user?.name ?? ""} ${a.note}`).join(" ")}`.toLowerCase().includes(w))
   );
-  const countOf = (s: string) => items.filter((d) => d.status === s).length;
+  const byStatus = (d: Directive) => statusFilter === "all" || (statusFilter === "late" ? isLate(d) : d.status === statusFilter);
+  const dueKey = (d: Directive) => (d.dueDate ? new Date(d.dueDate).getTime() : Infinity);
+  const shown = base.filter(byStatus).sort((a, b) =>
+    sort === "due" ? dueKey(a) - dueKey(b) || b.createdAt.localeCompare(a.createdAt) : b.createdAt.localeCompare(a.createdAt)
+  );
+  const countOf = (s: string) => base.filter((d) => d.status === s).length;
+  const lateN = base.filter(isLate).length;
+  // 받는 사람 목록 (TODO 수 포함) — 과장 화면에서만 의미가 있다
+  const people = Array.from(
+    items.flatMap((d) => d.assignments.map((a) => a.user).filter((u): u is { id: string; name: string } => !!u))
+      .reduce((m, u) => m.set(u.id, { ...u, n: (m.get(u.id)?.n ?? 0) + 1 }), new Map<string, { id: string; name: string; n: number }>())
+      .values()
+  ).sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  const teamOpts = Array.from(new Map(items.filter((d) => d.team).map((d) => [d.team!.id, d.team!])).values());
 
   return (
     <div className="directives">
@@ -121,11 +146,36 @@ export default function DirectiveBoard({ teams, canCreate }: { teams: Team[]; ca
         <p className="muted-note">{canCreate ? "아직 보낸 TODO가 없어요." : "받은 TODO가 없어요."}</p>
       ) : (
         <>
+          {/* 검색·사람·과·정렬 */}
+          <div className="dir-tools">
+            <input className="ct-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="제목·내용·사람 검색" aria-label="TODO 검색" />
+            {people.length > 1 && (
+              <select className="ct-sort" value={person} onChange={(e) => setPerson(e.target.value)} aria-label="받는 사람">
+                <option value="">모든 사람</option>
+                {people.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.n})</option>)}
+              </select>
+            )}
+            {teamOpts.length > 1 && (
+              <select className="ct-sort" value={teamF} onChange={(e) => setTeamF(e.target.value)} aria-label="과">
+                <option value="">모든 과</option>
+                {teamOpts.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            )}
+            <select className="ct-sort" value={sort} onChange={(e) => setSort(e.target.value as "recent" | "due")} aria-label="정렬">
+              <option value="recent">최근 보낸 순</option>
+              <option value="due">마감 빠른 순</option>
+            </select>
+          </div>
           {/* 상태 필터 칩 */}
           <div className="dir-filters">
             <button className={`chip chip-btn${statusFilter === "all" ? " sel" : ""}`} onClick={() => setStatusFilter("all")}>
-              전체 <b className="dir-chip-n">{items.length}</b>
+              전체 <b className="dir-chip-n">{base.length}</b>
             </button>
+            {lateN > 0 && (
+              <button className={`chip chip-btn dir-chip-late${statusFilter === "late" ? " sel" : ""}`} onClick={() => setStatusFilter("late")}>
+                <span className="dot" style={{ background: "var(--danger)" }} />마감 지남 <b className="dir-chip-n">{lateN}</b>
+              </button>
+            )}
             {Object.entries(STATUS).map(([key, [label, color]]) => {
               const n = countOf(key);
               if (n === 0) return null;
@@ -140,7 +190,7 @@ export default function DirectiveBoard({ teams, canCreate }: { teams: Team[]; ca
           {shown.length === 0 ? (
             <p className="muted-note">조건에 맞는 TODO가 없습니다.</p>
           ) : (
-            <div className="dir-list">
+            <div className="dir-list dir-grid">
               {shown.map((d) => (
                 <DirectiveCard
                   key={d.id}
@@ -148,6 +198,7 @@ export default function DirectiveBoard({ teams, canCreate }: { teams: Team[]; ca
                   canManage={canManage(d)}
                   canDelete={canDelete(d)}
                   meId={user?.id ?? ""}
+                  late={isLate(d)}
                   onChanged={load}
                 />
               ))}
@@ -164,9 +215,9 @@ export default function DirectiveBoard({ teams, canCreate }: { teams: Team[]; ca
 }
 
 function DirectiveCard({
-  dir, canManage, canDelete, meId, onChanged,
+  dir, canManage, canDelete, meId, late, onChanged,
 }: {
-  dir: Directive; canManage: boolean; canDelete: boolean; meId: string; onChanged: () => void;
+  dir: Directive; canManage: boolean; canDelete: boolean; meId: string; late?: boolean; onChanged: () => void;
 }) {
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
@@ -232,7 +283,7 @@ function DirectiveCard({
   }
 
   return (
-    <div className={`dir-card${dir.status === "done" ? " done" : ""}`}>
+    <div className={`dir-card${dir.status === "done" ? " done" : ""}${late ? " late" : ""}`}>
       <div className="dir-top">
         <span className="badge" style={{ background: `color-mix(in srgb, ${stColor} 14%, transparent)`, color: stColor }}>
           <span className="badge-dot" style={{ background: stColor }} />{stLabel}
@@ -240,7 +291,7 @@ function DirectiveCard({
         {prio.show && (
           <span className="badge" style={{ background: `color-mix(in srgb, ${prio.color} 14%, transparent)`, color: prio.color }}>{prio.label}</span>
         )}
-        {due && <span className="dir-due">마감 {due}</span>}
+        {due && <span className={`dir-due${late ? " late" : ""}`}>{late ? "마감 지남 · " : "마감 "}{due}</span>}
         {dir.assignments.length > 0 && (
           <span className={`dir-read ${doneN === dir.assignments.length ? "ok" : "prog"}`}>
             완료 {doneN}/{dir.assignments.length}
@@ -250,7 +301,7 @@ function DirectiveCard({
       </div>
 
       <h3 className="dir-title">{dir.title}</h3>
-      {dir.body && <p className="dir-body">{dir.body}</p>}
+      {dir.body && <p className="dir-body dir-clamp" title={dir.body}>{dir.body}</p>}
 
       {dir.assignments.length > 0 && (
         <div className="dir-assigns">
@@ -295,20 +346,18 @@ function DirectiveCard({
         <div className="dir-actions">
           {canManage && (
             <>
-              <div className="seg dir-seg">
-                {Object.entries(STATUS).map(([key, [label]]) => (
-                  <button key={key} className={dir.status === key ? "on" : ""} disabled={busy} onClick={() => setStatus(key)}>{label}</button>
-                ))}
-              </div>
-              <button className="btn btn-line btn-sm" onClick={() => setAssignOpen(true)}>
-                <Icon name="userLine" size={14} /> 받는 과원
+              <select className="dir-status-select" value={dir.status} disabled={busy} onChange={(e) => setStatus(e.target.value)} aria-label="상태 변경">
+                {Object.entries(STATUS).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+              <button className="btn btn-line btn-xs" onClick={() => setAssignOpen(true)}>
+                <Icon name="userLine" size={13} /> 받는 과원
               </button>
               {dir.assignments.length === 0 && (
                 <>
                   {dir.converted && <span className="dir-conv-done"><Icon name="check" size={13} strokeWidth={2.6} /> 일정 등록됨</span>}
                   {dir.convertedPersonal && <span className="dir-conv-done"><Icon name="check" size={13} strokeWidth={2.6} /> 내 캘린더</span>}
                   {!(dir.converted && dir.convertedPersonal) && (
-                    <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setPick({})}>일정으로 등록</button>
+                    <button className="btn btn-ghost btn-xs" disabled={busy} onClick={() => setPick({})}>일정으로 등록</button>
                   )}
                 </>
               )}
