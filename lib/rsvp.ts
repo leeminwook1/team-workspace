@@ -9,6 +9,17 @@ import { esc, editTelegramMessage, sendTelegramWithId, telegramEnabled, type TgB
 export type RsvpStatus = "yes" | "no" | "maybe";
 export const RSVP_STATUSES: RsvpStatus[] = ["yes", "no", "maybe"];
 export const RSVP_LABEL: Record<RsvpStatus, string> = { yes: "참석", no: "불참", maybe: "미정" };
+// 촬영 가능 여부 (kind = shoot) — 담당자 없이 올린 촬영에 과원들이 가능·불가를 알려주고, 과장이 가능한 사람 중에서 담당자를 고른다
+export type RsvpKind = "meeting" | "shoot";
+export const KIND_LABEL: Record<RsvpKind, Record<RsvpStatus, string>> = {
+  meeting: RSVP_LABEL,
+  shoot: { yes: "가능", no: "불가", maybe: "미정" },
+};
+export const kindOf = (t: any): RsvpKind => (t?.rsvp?.kind === "shoot" ? "shoot" : "meeting");
+const ASK: Record<RsvpKind, { emoji: string; ask: string; again: string }> = {
+  meeting: { emoji: "🙋", ask: "참석 여부를 알려주세요", again: "아직 참석 여부를 안 알려주셨어요" },
+  shoot: { emoji: "📸", ask: "촬영 가능한지 알려주세요", again: "아직 촬영 가능 여부를 안 알려주셨어요" },
+};
 export const RSVP_EMOJI: Record<RsvpStatus, string> = { yes: "✅", no: "❌", maybe: "🤔" };
 const CODE: Record<string, RsvpStatus> = { y: "yes", n: "no", m: "maybe" };
 
@@ -31,11 +42,12 @@ export function defaultRsvpDeadline(start: Date) {
   return new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate() - 1, 23, 59) - KST);
 }
 
-export function rsvpButtons(taskId: string): TgButton[][] {
+export function rsvpButtons(taskId: string, kind: RsvpKind = "meeting"): TgButton[][] {
+  const L = KIND_LABEL[kind];
   return [[
-    { text: "✅ 참석", data: `rsvp:${taskId}:y` },
-    { text: "❌ 불참", data: `rsvp:${taskId}:n` },
-    { text: "🤔 미정", data: `rsvp:${taskId}:m` },
+    { text: `✅ ${L.yes}`, data: `rsvp:${taskId}:y` },
+    { text: `❌ ${L.no}`, data: `rsvp:${taskId}:n` },
+    { text: `🤔 ${L.maybe}`, data: `rsvp:${taskId}:m` },
   ]];
 }
 export function parseRsvpCode(c: string | undefined): RsvpStatus | null {
@@ -52,11 +64,13 @@ function whenText(t: any) {
 
 /** 텔레그램 메시지 본문 — 모임 정보 + 응답 인원수 + 받는 사람의 내 응답 */
 export function rsvpMessageText(t: any, forUserId: string, opts?: { reminder?: boolean }) {
+  const kind = kindOf(t);
+  const A = ASK[kind], L = KIND_LABEL[kind];
   const head = !t.rsvp?.on
-    ? `🙋 <b>참석 확인 — ${esc(t.title)}</b> (마감됨)`
+    ? `${A.emoji} <b>${kind === "shoot" ? "촬영 가능 여부" : "참석 확인"} — ${esc(t.title)}</b> (마감됨)`
     : opts?.reminder
-      ? `🙋 <b>아직 참석 여부를 안 알려주셨어요 — ${esc(t.title)}</b>`
-      : `🙋 <b>참석 여부를 알려주세요 — ${esc(t.title)}</b>`;
+      ? `${A.emoji} <b>${A.again} — ${esc(t.title)}</b>`
+      : `${A.emoji} <b>${A.ask} — ${esc(t.title)}</b>`;
   const lines = [head, `🗓 ${whenText(t)}${t.location ? ` · 📍 ${esc(t.location)}` : ""}`];
   if (t.rsvp?.deadline && t.rsvp?.on) lines.push(`⏰ ${whenText({ startDate: t.rsvp.deadline, allDay: true })}까지 알려주세요`);
 
@@ -65,18 +79,19 @@ export function rsvpMessageText(t: any, forUserId: string, opts?: { reminder?: b
   const resp = new Map<string, any>((t.rsvp?.responses ?? []).filter((r: any) => targets.includes(String(r.userId))).map((r: any) => [String(r.userId), r]));
   const cnt = (s: RsvpStatus) => Array.from(resp.values()).filter((r: any) => r.status === s).length;
   const maybe = cnt("maybe");
-  lines.push("", targets.length > 0 && cnt("yes") === targets.length
+  lines.push("", kind === "meeting" && targets.length > 0 && cnt("yes") === targets.length
     ? `🎉 <b>전원 참석</b> (${targets.length}명)`
-    : `✅ 참석 ${cnt("yes")} · ❌ 불참 ${cnt("no")}${maybe ? ` · 🤔 미정 ${maybe}` : ""} · ⏳ 미응답 ${targets.length - resp.size}`);
+    : `✅ ${L.yes} ${cnt("yes")} · ❌ ${L.no} ${cnt("no")}${maybe ? ` · 🤔 ${L.maybe} ${maybe}` : ""} · ⏳ 미응답 ${targets.length - resp.size}`);
 
   const mine = resp.get(forUserId)?.status as RsvpStatus | undefined;
-  if (t.rsvp?.on) lines.push("", mine ? `➡️ 내 응답: <b>${RSVP_EMOJI[mine]} ${RSVP_LABEL[mine]}</b> (바꾸려면 다른 버튼)` : "➡️ 아래 버튼으로 응답해 주세요");
+  if (t.rsvp?.on) lines.push("", mine ? `➡️ 내 응답: <b>${RSVP_EMOJI[mine]} ${L[mine]}</b> (바꾸려면 다른 버튼)` : "➡️ 아래 버튼으로 응답해 주세요");
+  if (kind === "shoot" && (t.assignees ?? []).length) lines.push("", "📌 담당자가 정해졌어요");
   return lines.join("\n");
 }
 
-function rsvpTgButtons(taskId: string): TgButton[][] {
+function rsvpTgButtons(taskId: string, kind: RsvpKind = "meeting"): TgButton[][] {
   const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
-  return [...rsvpButtons(taskId), ...(base ? [[{ text: "🔗 웹에서 보기", url: `${base}/calendar?task=${taskId}` }]] : [])];
+  return [...rsvpButtons(taskId, kind), ...(base ? [[{ text: "🔗 웹에서 보기", url: `${base}/calendar?task=${taskId}` }]] : [])];
 }
 
 
@@ -84,9 +99,10 @@ function rsvpTgButtons(taskId: string): TgButton[][] {
 export async function sendRsvpRequest(t: any, userIds: string[], opts?: { reminder?: boolean }) {
   if (userIds.length === 0) return;
   const deadline = t.rsvp?.deadline ? `\n⏰ ${whenText({ startDate: t.rsvp.deadline, allDay: true })}까지 알려주세요` : "";
+  const A = ASK[kindOf(t)];
   await notify(userIds, {
     type: "rsvp",
-    title: opts?.reminder ? `🙋 아직 참석 여부를 안 알려주셨어요 — ${t.title}` : `🙋 참석 여부를 알려주세요 — ${t.title}`,
+    title: `${A.emoji} ${opts?.reminder ? A.again : A.ask} — ${t.title}`,
     body: `🗓 ${whenText(t)}${t.location ? ` · 📍 ${t.location}` : ""}${deadline}`,
     link: `/calendar?task=${String(t._id)}`,
   }, { skipTelegram: true });
@@ -97,7 +113,7 @@ export async function sendRsvpRequest(t: any, userIds: string[], opts?: { remind
   const sent: { userId: string; chatId: string; messageId: number }[] = [];
   await Promise.allSettled(linked.map(async (u) => {
     const uid = String(u._id);
-    const mid = await sendTelegramWithId(u.telegramChatId, rsvpMessageText(t, uid, opts), { html: true, buttons: rsvpTgButtons(String(t._id)) });
+    const mid = await sendTelegramWithId(u.telegramChatId, rsvpMessageText(t, uid, opts), { html: true, buttons: rsvpTgButtons(String(t._id), kindOf(t)) });
     if (mid) sent.push({ userId: uid, chatId: u.telegramChatId, messageId: mid });
   }));
   if (sent.length) await Task.updateOne({ _id: t._id }, { $push: { "rsvp.tgMessages": { $each: sent } } });
@@ -113,7 +129,7 @@ export async function refreshRsvpMessages(taskId: string, extra?: { chatId: stri
   // 이 기능 이전에 보낸 메시지(번호 미저장)를 눌렀다면 그 메시지도 함께 갱신
   if (extra && !msgs.some((m) => m.chatId === extra.chatId && m.messageId === extra.messageId)) msgs.push(extra);
   if (msgs.length === 0) return;
-  const buttons = t.rsvp?.on ? rsvpTgButtons(String(t._id)) : undefined; // 끈 뒤에는 버튼 제거
+  const buttons = t.rsvp?.on ? rsvpTgButtons(String(t._id), kindOf(t)) : undefined; // 끈 뒤에는 버튼 제거
   await Promise.allSettled(msgs.map((m) =>
     editTelegramMessage(m.chatId, m.messageId, rsvpMessageText(t, m.userId), { html: true, buttons })
   ));
@@ -142,10 +158,11 @@ export function rsvpSummary(rsvp: any, meId?: string, nameById?: Map<string, str
   const yes = count("yes");
   return {
     on: !!rsvp.on,
+    kind: (rsvp.kind === "shoot" ? "shoot" : "meeting") as RsvpKind,
     deadline: rsvp.deadline ?? null,
     total: targets.length,
     yes, no: count("no"), maybe: count("maybe"),
-    allYes: targets.length > 0 && yes === targets.length, // 전원 참석
+    allYes: rsvp.kind !== "shoot" && targets.length > 0 && yes === targets.length, // 전원 참석 (모임만)
     none: targets.length - resp.length,
     isTarget: !!meId && targets.includes(meId),
     mine: mine as RsvpStatus | null,

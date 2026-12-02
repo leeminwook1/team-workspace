@@ -5,17 +5,23 @@ import { DateField } from "@/components/DateTimePicker";
 import { useConfirm } from "@/components/ConfirmProvider";
 
 // 일정 상세의 "참석 확인" — 내 응답 버튼, 현황 막대, 명단(응답별), 마감·재알림 (관리자)
+// kind = shoot 이면 "촬영 가능 여부" — 가능·불가·미정, 과장은 가능한 사람을 바로 담당자로 지정
 type Status = "yes" | "no" | "maybe";
-type Summary = { on: boolean; allYes: boolean; deadline: string | null; total: number; yes: number; no: number; maybe: number; none: number; isTarget: boolean; mine: Status | null };
-type Person = { id: string; name: string; status: Status | null; reason: string };
+type Kind = "meeting" | "shoot";
+type Summary = { on: boolean; kind?: Kind; allYes: boolean; deadline: string | null; total: number; yes: number; no: number; maybe: number; none: number; isTarget: boolean; mine: Status | null };
+type Person = { id: string; name: string; status: Status | null; reason: string; assigned?: boolean };
 
-const LABEL: Record<Status, string> = { yes: "참석", no: "불참", maybe: "미정" };
+const LABELS: Record<Kind, Record<Status, string>> = {
+  meeting: { yes: "참석", no: "불참", maybe: "미정" },
+  shoot: { yes: "가능", no: "불가", maybe: "미정" },
+};
 const EMOJI: Record<Status, string> = { yes: "✅", no: "❌", maybe: "🤔" };
 const KST = 9 * 3600_000;
 const kstDay = (v: string | null) => (v ? new Date(new Date(v).getTime() + KST).toISOString().slice(0, 10) : "");
 
-export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged }: {
+export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged, askKind = "meeting" }: {
   taskId: string; initialOn: boolean; canEdit: boolean; onChanged?: () => void;
+  askKind?: Kind; // 아직 묻지 않았을 때 보여줄 버튼 종류 — 담당자 없는 촬영이면 shoot
 }) {
   const confirm = useConfirm();
   const [sum, setSum] = useState<Summary | null>(null);
@@ -62,29 +68,37 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged }: {
 
   if (!loaded) return null;
   if (!sum) {
+    const shootAsk = askKind === "shoot";
     return canEdit ? (
       <button type="button" className="task-prog-add" disabled={busy}
         onClick={async () => {
-          const ok = await confirm({ title: "참석 확인 받기", message: "과원 전체에게 참석 여부를 묻는 알림(텔레그램 포함)을 보낼까요?", confirmText: "보내기" });
-          if (ok) { const d = await call("PATCH", { on: true }); if (d) setMsg(`${d.sent}명에게 알림을 보냈어요.`); }
+          const ok = await confirm(shootAsk
+            ? { title: "촬영 가능 여부 묻기", message: "과원 전체에게 이 촬영이 가능한지 묻는 알림(텔레그램 포함)을 보낼까요? 가능한 사람 중에서 담당자를 고를 수 있어요.", confirmText: "보내기" }
+            : { title: "참석 확인 받기", message: "과원 전체에게 참석 여부를 묻는 알림(텔레그램 포함)을 보낼까요?", confirmText: "보내기" });
+          if (ok) { const d = await call("PATCH", { on: true, kind: askKind }); if (d) setMsg(`${d.sent}명에게 알림을 보냈어요.`); }
         }}>
-        <span aria-hidden>🙋</span> 참석 확인 받기 <em>(과원 전체에게 참석·불참 묻기)</em>
+        {shootAsk
+          ? <><span aria-hidden>📸</span> 촬영 가능 여부 묻기 <em>(과원 전체에게 가능·불가 묻고 담당자 고르기)</em></>
+          : <><span aria-hidden>🙋</span> 참석 확인 받기 <em>(과원 전체에게 참석·불참 묻기)</em></>}
       </button>
     ) : null;
   }
 
+  const kind: Kind = sum.kind === "shoot" ? "shoot" : "meeting";
+  const LABEL = LABELS[kind];
+  const title = kind === "shoot" ? "촬영 가능 여부" : "참석 확인";
   const pct = (n: number) => (sum.total ? `${(n / sum.total) * 100}%` : "0%");
-  const groups: [Status | null, string][] = [["yes", "참석"], ["no", "불참"], ["maybe", "미정"], [null, "미응답"]];
+  const groups: [Status | null, string][] = [["yes", LABEL.yes], ["no", LABEL.no], ["maybe", LABEL.maybe], [null, "미응답"]];
   const needReason = sum.mine === "no" || sum.mine === "maybe";
 
   return (
     <div className="rsvp-panel">
       <div className="ps-head">
-        <div className="detail-status-label" style={{ margin: 0 }}>참석 확인{!sum.on && <span className="rsvp-closed">마감됨</span>}</div>
+        <div className="detail-status-label" style={{ margin: 0 }}>{title}{!sum.on && <span className="rsvp-closed">마감됨</span>}</div>
         {canEdit && (sum.on ? (
           <button type="button" className="rsv-linkbtn" disabled={busy}
             onClick={async () => {
-              const ok = await confirm({ title: "참석 확인 마감", message: "참석 확인을 마감할까요? 더 이상 응답을 받지 않아요. 받은 응답은 그대로 보이고, 다시 켜면 이어져요.", confirmText: "마감" });
+              const ok = await confirm({ title: `${title} 마감`, message: `${title}을(를) 마감할까요? 더 이상 응답을 받지 않아요. 받은 응답은 그대로 보이고, 다시 켜면 이어져요.`, confirmText: "마감" });
               if (ok) call("PATCH", { on: false });
             }}>마감하기</button>
         ) : (
@@ -109,7 +123,7 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged }: {
           {needReason && (
             <div className="rsvp-reason">
               <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200}
-                placeholder={sum.mine === "no" ? "불참 사유 (선택)" : "메모 (선택) — 예: 늦게 도착"} />
+                placeholder={sum.mine === "no" ? `${LABEL.no} 사유 (선택)` : kind === "shoot" ? "메모 (선택) — 예: 오후만 가능" : "메모 (선택) — 예: 늦게 도착"} />
               <button type="button" className="btn btn-line btn-sm" disabled={busy}
                 onClick={() => call("POST", { status: sum.mine, reason })}>저장</button>
             </div>
@@ -117,15 +131,15 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged }: {
         </div>
       )}
 
-      <div className="rsvp-bar" role="img" aria-label={`참석 ${sum.yes}, 불참 ${sum.no}, 미정 ${sum.maybe}, 미응답 ${sum.none}`}>
+      <div className="rsvp-bar" role="img" aria-label={`${LABEL.yes} ${sum.yes}, ${LABEL.no} ${sum.no}, ${LABEL.maybe} ${sum.maybe}, 미응답 ${sum.none}`}>
         {sum.yes > 0 && <span className="rsvp-yes" style={{ width: pct(sum.yes) }} />}
         {sum.no > 0 && <span className="rsvp-no" style={{ width: pct(sum.no) }} />}
         {sum.maybe > 0 && <span className="rsvp-maybe" style={{ width: pct(sum.maybe) }} />}
       </div>
       <div className="rsvp-counts">
-        <span><i className="rsvp-dot rsvp-yes" />참석 <b>{sum.yes}</b></span>
-        <span><i className="rsvp-dot rsvp-no" />불참 <b>{sum.no}</b></span>
-        <span><i className="rsvp-dot rsvp-maybe" />미정 <b>{sum.maybe}</b></span>
+        <span><i className="rsvp-dot rsvp-yes" />{LABEL.yes} <b>{sum.yes}</b></span>
+        <span><i className="rsvp-dot rsvp-no" />{LABEL.no} <b>{sum.no}</b></span>
+        <span><i className="rsvp-dot rsvp-maybe" />{LABEL.maybe} <b>{sum.maybe}</b></span>
         <span><i className="rsvp-dot rsvp-none" />미응답 <b>{sum.none}</b></span>
         <span className="rsvp-total">/ {sum.total}명</span>
       </div>
@@ -139,8 +153,17 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged }: {
               <div className="rsvp-group-label">{label} {list.length}</div>
               <div className="rsvp-names">
                 {list.map((p) => (
-                  <span key={p.id} className={`rsvp-name${s ? ` rsvp-name-${s}` : ""}`} title={p.reason || undefined}>
+                  <span key={p.id} className={`rsvp-name${s ? ` rsvp-name-${s}` : ""}${p.assigned ? " assigned" : ""}`} title={p.reason || undefined}>
                     {p.name}{p.reason && <em> · {p.reason}</em>}
+                    {/* 촬영 가능 여부 — 가능·미정인 사람을 바로 담당자로 */}
+                    {kind === "shoot" && canEdit && s !== "no" && s !== null && (
+                      p.assigned ? <b className="rsvp-assigned">담당</b> : (
+                        <button type="button" className="rsvp-assign" disabled={busy}
+                          onClick={async () => { const d = await call("PATCH", { assign: p.id }); if (d) setMsg(`${p.name}님을 담당자로 지정했어요.${sum.on ? " 촬영 가능 여부는 마감했어요." : ""}`); }}>
+                          담당자로 지정
+                        </button>
+                      )
+                    )}
                   </span>
                 ))}
               </div>

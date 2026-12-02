@@ -148,8 +148,8 @@ export async function POST(req: Request) {
   await connectDB();
   // 담당자는 관여 팀의 활성 소속자만 — 임의 userId 주입·알림 스팸 차단 (join과 동일 정책)
   const validAssignees = await filterValidAssignees(d.assignees ?? [], d.teamIds, { board: true });
-  const { repeat, repeatUntil, repeatDates, resourceIds, resourceOwners, pipelineOn: _pipelineOn, rsvpOn: _rsvpOn, ...fields } = d;
-  void _pipelineOn; void _rsvpOn;
+  const { repeat, repeatUntil, repeatDates, resourceIds, resourceOwners, pipelineOn: _pipelineOn, rsvpOn: _rsvpOn, availOn: _availOn, ...fields } = d;
+  void _pipelineOn; void _rsvpOn; void _availOn;
   // 장비별 담당자 — 이 일정의 담당자(또는 등록자)만 허용, 그 외 값은 무시(등록자로 대체)
   const ownerAllowed = new Set([...validAssignees, user.id]);
   const owners: Record<string, string> = {};
@@ -203,8 +203,11 @@ export async function POST(req: Request) {
 
   // 단건
   if (!repeat || repeat === "none") {
-    const rsvpTargets = rsvpOn ? await rsvpTargetIds([deptId]) : [];
-    const rsvp = rsvpOn ? { on: true, targets: rsvpTargets, deadline: defaultRsvpDeadline(start), responses: [] } : undefined;
+    // 촬영 가능 여부 — 담당자 없이 올린 일정에서 켰을 때 과원 전체에게 가능·불가를 묻는다 (모임 참석 확인보다 우선)
+    const availOn = !!d.availOn && validAssignees.length === 0;
+    const askOn = availOn || rsvpOn;
+    const rsvpTargets = askOn ? await rsvpTargetIds([deptId]) : [];
+    const rsvp = askOn ? { on: true, kind: availOn ? "shoot" : "meeting", targets: rsvpTargets, deadline: defaultRsvpDeadline(start), responses: [] } : undefined;
     const task = await Task.create({ ...base, startDate: start, endDate: end, ...(pipeline ? { pipeline } : {}), ...(rsvp ? { rsvp } : {}) });
     let raced: string[] = [];
     if (equip.length > 0) ({ raced } = await syncTaskReservations(task, equip, window, user.id, owners));

@@ -44,6 +44,8 @@ const TaskSchema = new Schema(
     // 참석 확인 (모임) — 켜면 과원 전체(targets)에게 참석/불참/미정 응답을 받는다 (lib/rsvp.ts)
     rsvp: {
       on: { type: Boolean, default: false },
+      // meeting = 모임 참석 확인(참석·불참·미정) · shoot = 촬영 가능 여부(가능·불가·미정, 담당자 없이 올린 촬영)
+      kind: { type: String, enum: ["meeting", "shoot"], default: "meeting" },
       deadline: { type: Date, default: null }, // 응답 마감 (이날 아침 미응답자 재알림)
       targets: [{ type: Schema.Types.ObjectId, ref: "User" }],
       responses: [{

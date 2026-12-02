@@ -41,7 +41,7 @@ type TaskItem = {
   resources?: { id: string; name: string; ownerId?: string; ownerName?: string }[]; // 연동된 대여 장비 (+장비별 담당자)
   program?: ProgramRow[]; // 식순·타임테이블 (촬영 등)
   pipeline?: PipelineState | null; // 촬영 진행 관리 (촬영→백업→셀렉→보정→보고)
-  rsvp?: { on: boolean; allYes: boolean; total: number; yes: number; no: number; maybe: number; none: number; isTarget: boolean; mine: "yes" | "no" | "maybe" | null; yesNames?: string[] } | null; // 모임 참석 확인 요약 (+ 참석자 이름)
+  rsvp?: { on: boolean; kind?: "meeting" | "shoot"; allYes: boolean; total: number; yes: number; no: number; maybe: number; none: number; isTarget: boolean; mine: "yes" | "no" | "maybe" | null; yesNames?: string[] } | null; // 모임 참석 확인 요약 (+ 참석자 이름)
 };
 
 type ResourceOpt = { id: string; name: string; category: { id: string; name: string; color?: string; order?: number } | null; status?: "available" | "maintenance" | "broken" };
@@ -226,8 +226,9 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
             extendedProps: {
               taskId: t.id, urgent: t.priority === "urgent", done: t.status === "done", rsvp: t.rsvp ?? null,
               // 칸 아래 이름 줄 — 모임은 참석자, 그 외는 담당자
-              names: t.rsvp ? (t.rsvp.allYes ? ["전원 참석"] : (t.rsvp.yesNames ?? [])) : t.assignees.map((a) => a.name),
-              namesKind: t.rsvp ? "참석" : "담당",
+              // 촬영 가능 여부는 담당자가 정해지면 담당자 이름, 그 전엔 가능한 사람
+              names: t.rsvp && !(t.rsvp.kind === "shoot" && t.assignees.length) ? (t.rsvp.allYes ? ["전원 참석"] : (t.rsvp.yesNames ?? [])) : t.assignees.map((a) => a.name),
+              namesKind: t.rsvp && !(t.rsvp.kind === "shoot" && t.assignees.length) ? (t.rsvp.kind === "shoot" ? "가능" : "참석") : "담당",
             },
           };
         }),
@@ -627,9 +628,10 @@ function namesLabel(names: string[]) {
 // 모임 참석 현황 배지 — 참석/전체. 내가 아직 답하지 않았으면 강조
 function RsvpBadge({ r, compact }: { r: NonNullable<TaskItem["rsvp"]>; compact?: boolean }) {
   const pending = r.on && r.isTarget && !r.mine; // 마감된 참석 확인은 응답 요청 표시 안 함
+  const shoot = r.kind === "shoot";
   return (
-    <b className={`rsvp-badge${pending ? " pending" : ""}${r.allYes ? " all" : ""}${compact ? " compact" : ""}`} title={pending ? "참석 여부를 알려주세요" : r.allYes ? "전원 참석" : `참석 ${r.yes} · 불참 ${r.no} · 미응답 ${r.none}`}>
-      👥{compact ? "" : " "}{r.allYes ? "전원" : `${r.yes}/${r.total}`}{pending && !compact && " · 응답 필요"}
+    <b className={`rsvp-badge${pending ? " pending" : ""}${r.allYes ? " all" : ""}${compact ? " compact" : ""}`} title={pending ? (shoot ? "촬영 가능한지 알려주세요" : "참석 여부를 알려주세요") : r.allYes ? "전원 참석" : shoot ? `가능 ${r.yes} · 불가 ${r.no} · 미응답 ${r.none}` : `참석 ${r.yes} · 불참 ${r.no} · 미응답 ${r.none}`}>
+      {shoot ? "📸" : "👥"}{compact ? "" : " "}{r.allYes ? "전원" : `${r.yes}/${r.total}`}{pending && !compact && " · 응답 필요"}
     </b>
   );
 }
@@ -716,9 +718,9 @@ function MobileMonthCal({ monthDate, tasks, selected, onSelect, onTaskClick, onA
                 <span className="mc-item-sub">
                   {t.allDay ? "하루 종일" : `${fmtT(t.startDate)}–${fmtT(t.endDate)}`}
                   {t.location && ` · ${t.location}`}
-                  {!t.rsvp && t.assignees.length > 0 && ` · ${namesLabel(t.assignees.map((a) => a.name))}`}
+                  {(!t.rsvp || t.rsvp.kind === "shoot") && t.assignees.length > 0 && ` · ${namesLabel(t.assignees.map((a) => a.name))}`}
                 </span>
-                {t.rsvp?.allYes ? <span className="mc-item-sub mc-item-att">🎉 전원 참석</span> : t.rsvp?.yesNames?.length ? <span className="mc-item-sub mc-item-att">✅ 참석 {namesLabel(t.rsvp.yesNames)}</span> : null}
+                {t.rsvp?.allYes ? <span className="mc-item-sub mc-item-att">🎉 전원 참석</span> : t.rsvp?.yesNames?.length && !(t.rsvp.kind === "shoot" && t.assignees.length) ? <span className="mc-item-sub mc-item-att">✅ {t.rsvp.kind === "shoot" ? "가능" : "참석"} {namesLabel(t.rsvp.yesNames)}</span> : null}
               </span>
               <span className={`wbadge${t.status === "in_progress" ? " prog" : t.status === "done" ? " done" : ""}`}>{stLabel}</span>
             </button>
@@ -773,7 +775,7 @@ function MobileWeekList({ weekStart, tasks, onTaskClick, onAddAt }: {
                       {t.location && ` · ${t.location}`}
                       {t.assignees.length > 0 && ` · ${t.assignees.map((a) => a.name).join(", ")}`}
                     </span>
-                    {t.rsvp?.allYes ? <span className="mc-item-sub mc-item-att">🎉 전원 참석</span> : t.rsvp?.yesNames?.length ? <span className="mc-item-sub mc-item-att">✅ 참석 {namesLabel(t.rsvp.yesNames)}</span> : null}
+                    {t.rsvp?.allYes ? <span className="mc-item-sub mc-item-att">🎉 전원 참석</span> : t.rsvp?.yesNames?.length && !(t.rsvp.kind === "shoot" && t.assignees.length) ? <span className="mc-item-sub mc-item-att">✅ {t.rsvp.kind === "shoot" ? "가능" : "참석"} {namesLabel(t.rsvp.yesNames)}</span> : null}
                   </span>
                   <span className={`wbadge${t.status === "in_progress" ? " prog" : t.status === "done" ? " done" : ""}`}>{stLabel}</span>
                 </button>
@@ -826,6 +828,8 @@ function TaskFormModal({
   // 참석 확인 — 새 단건 일정만. "모임" 카테고리를 고르면 자동으로 켬
   const [rsvpOn, setRsvpOn] = useState(false);
   const [rsvpTouched, setRsvpTouched] = useState(false);
+  // 촬영 가능 여부 묻기 — 새 단건 촬영을 담당자 없이 올릴 때 (기본 켬). 과원 전체에게 가능·불가를 묻고 담당자를 고른다
+  const [availOn, setAvailOn] = useState(true);
   useEffect(() => {
     if (task || rsvpTouched) return;
     setRsvpOn((categories.find((c) => c.id === categoryId)?.name ?? "").includes("모임"));
@@ -1175,6 +1179,7 @@ function TaskFormModal({
             repeatUntil: repeat !== "none" && repeat !== "dates" && repeatUntil ? repeatUntil : undefined,
             repeatDates: repeat === "dates" ? repeatDates.filter((x) => x > startDate) : undefined,
             pipelineOn: repeat === "none" ? pipelineOn : false, rsvpOn: repeat === "none" ? rsvpOn : false,
+            availOn: repeat === "none" && availOn && (pipelineOn || isShootCategory(categories.find((c) => c.id === categoryId)?.name)) && assignees.size === 0,
           }),
         }),
       });
@@ -1356,6 +1361,23 @@ function TaskFormModal({
                   type="button" role="switch" aria-checked={rsvpOn} aria-label="참석 확인 받기"
                   className={`toggle${rsvpOn ? " on" : ""}`}
                   onClick={() => { setRsvpTouched(true); setRsvpOn(!rsvpOn); }}
+                >
+                  <span className="toggle-knob" />
+                </button>
+              </div>
+            </div>
+          )}
+          {/* 촬영 가능 여부 묻기 — 촬영인데 담당자를 아직 안 골랐을 때만 */}
+          {!isEdit && repeat === "none" && (pipelineOn || isShootCategory(categories.find((c) => c.id === categoryId)?.name)) && assignees.size === 0 && (
+            <div className="field avail-ask">
+              <div className="switch-row">
+                <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
+                  📸 촬영 가능 여부 묻기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>담당자 없이 올리면 과원 전체에게 가능·불가를 물어요</em>
+                </span>
+                <button
+                  type="button" role="switch" aria-checked={availOn} aria-label="촬영 가능 여부 묻기"
+                  className={`toggle${availOn ? " on" : ""}`}
+                  onClick={() => setAvailOn(!availOn)}
                 >
                   <span className="toggle-knob" />
                 </button>
@@ -1971,7 +1993,8 @@ function TaskDetailModal({
         ))}
 
         {/* 모임 참석 확인 */}
-        <RsvpPanel taskId={task.id} initialOn={!!task.rsvp} canEdit={canEdit} onChanged={onChanged} />
+        <RsvpPanel taskId={task.id} initialOn={!!task.rsvp} canEdit={canEdit} onChanged={onChanged}
+          askKind={(task.pipeline || isShootCategory(task.category?.name)) && task.assignees.length === 0 ? "shoot" : "meeting"} />
 
         {/* 촬영 진행 단계 */}
         <PipelineStepper
@@ -1981,13 +2004,6 @@ function TaskDetailModal({
           canEdit={canEdit && (pipelineAllowed || !!task.pipeline)}
           onChanged={onChanged}
         />
-
-        {/* 촬영 콜시트 */}
-        {task.pipeline && (
-          <div className="cs-link-row">
-            <a className="btn btn-line btn-sm" href={`/callsheet/${task.id}`}>📋 콜시트 (현장용 한 장)</a>
-          </div>
-        )}
 
         {/* 상태 변경 */}
         {canStatus && (

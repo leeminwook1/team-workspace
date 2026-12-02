@@ -12,11 +12,12 @@ export async function GET() {
     "rsvp.targets": user.id,
     "rsvp.responses.userId": { $ne: user.id },
     endDate: { $gte: new Date() },
-  }).select("title startDate endDate allDay location rsvp.deadline").sort({ startDate: 1 }).limit(10).lean();
+  }).select("title startDate endDate allDay location rsvp.deadline rsvp.kind").sort({ startDate: 1 }).limit(10).lean();
   return json({
     items: list.map((t) => ({
       id: String(t._id), title: t.title, startDate: t.startDate, endDate: t.endDate, allDay: t.allDay,
       location: t.location ?? "", deadline: t.rsvp?.deadline ?? null,
+      kind: t.rsvp?.kind === "shoot" ? "shoot" : "meeting", // 촬영 가능 여부 / 모임 참석
     })),
   });
 }

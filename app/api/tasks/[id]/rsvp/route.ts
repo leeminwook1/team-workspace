@@ -5,6 +5,7 @@ import { requireActiveUser, json, badId } from "@/lib/api";
 import { canEditTaskDoc, canSeeTeams, isTeamRole } from "@/lib/permissions";
 import { touchChanged } from "@/lib/changes";
 import { logActivity } from "@/lib/activity";
+import { notify } from "@/lib/notify";
 import {
   RSVP_STATUSES, applyResponse, rsvpSummary, rsvpTargetIds, sendRsvpRequest, defaultRsvpDeadline, refreshRsvpMessages, type RsvpStatus,
 } from "@/lib/rsvp";
@@ -12,7 +13,9 @@ import {
 // /api/tasks/:id/rsvp — 모임 참석 확인
 //  GET    요약 + 명단(이름·응답·사유)
 //  POST   { status, reason? }          내 응답 (과원)
-//  PATCH  { on?, deadline?, remind? }  켜기/끄기·마감 변경·미응답자 재알림 (일정 수정 권한자)
+//  PATCH  { on?, kind?, deadline?, remind?, assign? }  켜기/끄기·마감 변경·미응답자 재알림·담당자 지정 (일정 수정 권한자)
+//         kind: "shoot"이면 촬영 가능 여부(가능·불가·미정)로 묻는다 — 처음 켤 때만
+//         assign: userId — 촬영 가능 여부에서 고른 사람을 담당자로 지정 (지정하면 묻기를 마감)
 
 async function load(id: string) {
   return Task.findById(id);
@@ -27,7 +30,8 @@ async function detail(task: any, meId: string) {
     const r: any = resp.get(id);
     return { id, name: byId.get(id)?.name ?? "?", status: (r?.status ?? null) as RsvpStatus | null, reason: r?.reason ?? "", at: r?.at ?? null };
   }).sort((a: any, b: any) => a.name.localeCompare(b.name, "ko"));
-  return { summary: rsvpSummary(task.rsvp, meId), people };
+  const assignees = (task.assignees ?? []).map(String);
+  return { summary: rsvpSummary(task.rsvp, meId), people: people.map((p: any) => ({ ...p, assigned: assignees.includes(p.id) })) };
 }
 
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
@@ -82,6 +86,29 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     return json({ error: "참석 확인을 관리할 권한이 없습니다." }, 403);
   }
 
+  // 담당자 지정 — 촬영 가능 여부에서 고른 사람 (응답과 무관하게 대상자면 지정 가능)
+  if (typeof body.assign === "string") {
+    const uid = body.assign;
+    const inTargets = (task.rsvp?.targets ?? []).some((x: any) => String(x) === uid);
+    if (!inTargets) return json({ error: "응답 대상인 과원만 담당자로 지정할 수 있어요." }, 400);
+    const already = (task.assignees ?? []).some((x: any) => String(x) === uid);
+    if (!already) task.assignees.push(uid);
+    const wasOn = !!task.rsvp?.on;
+    if (task.rsvp?.kind === "shoot") task.rsvp.on = false; // 담당자가 정해지면 더 묻지 않는다 (다시 켜기 가능)
+    task.markModified("rsvp");
+    await task.save();
+    if (!already) {
+      const u: any = await User.findById(uid).select("name").lean();
+      await notify([uid].filter((x) => x !== user.id), {
+        type: "task_assigned", title: "촬영 담당자로 지정됐어요", body: task.title, link: `/calendar?task=${String(task._id)}`,
+      });
+      await logActivity({ actorId: user.id, actorName: user.name, action: "update", targetTitle: task.title, meta: { detail: `담당자 지정 — ${u?.name ?? ""} (촬영 가능 여부)` } });
+    }
+    if (wasOn) await refreshRsvpMessages(String(task._id));
+    await touchChanged("task");
+    return json(await detail(task, user.id));
+  }
+
   let sendTo: string[] = [];
   let reminder = false;
   let toggled: "on" | "off" | null = null;
@@ -93,6 +120,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const targets = Array.from(new Set([...prev, ...current]));
     const answered = new Set((task.rsvp.responses ?? []).map((r: any) => String(r.userId)));
     task.rsvp.on = true;
+    if (!(task.rsvp.responses ?? []).length && (body.kind === "shoot" || body.kind === "meeting")) task.rsvp.kind = body.kind; // 처음 켤 때만 종류를 정한다
     task.rsvp.targets = targets;
     if (!task.rsvp.deadline) task.rsvp.deadline = defaultRsvpDeadline(task.startDate);
     sendTo = targets.filter((id) => id !== user.id && !answered.has(id));
@@ -120,7 +148,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     // 누가 켜고 껐는지 남긴다 (실수로 끈 경우 추적)
     await logActivity({
       actorId: user.id, actorName: user.name, action: "update", targetTitle: task.title,
-      meta: { detail: toggled === "on" ? "참석 확인 켬" : "참석 확인 끔" },
+      meta: { detail: `${task.rsvp?.kind === "shoot" ? "촬영 가능 여부" : "참석 확인"} ${toggled === "on" ? "켬" : "끔"}` },
     });
   }
   if (!reminder) await refreshRsvpMessages(String(task._id)); // 마감 변경·끄기도 기존 메시지에 반영
