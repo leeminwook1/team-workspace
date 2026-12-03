@@ -2970,6 +2970,10 @@ a { color: inherit; text-decoration: none; }
 .dtp-inline:hover:not(:disabled), .dtp-inline.open { background: var(--surface-2); border-color: var(--line); }
 .dtp-inline .dtp-ico { width: 14px; height: 14px; }
 .dtp-bare { background: none; border: 0; padding: 0; color: inherit; font: inherit; }
+/* 촬영 진행 카드의 셀렉 마감 — .dtp-bare가 뒤에 와서 알약 모양을 지우지 않게 */
+.dtp-bare.pl-seldue { width: fit-content; padding: 3px 9px; border: 1px dashed var(--line-strong); font-family: inherit; font-size: 11.5px; font-weight: 700; color: var(--ink-faint); }
+.dtp-bare.pl-seldue:hover { border-color: var(--primary); color: var(--primary); }
+.dtp-bare.pl-seldue.set { border-style: solid; color: var(--ink-soft); background: var(--surface-2); }
 
 /* 팝오버 */
 .dtp-pop {
@@ -3458,7 +3462,7 @@ a { color: inherit; text-decoration: none; }
 
 /* ── 촬영 목록 ── */
 .sh-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
-.sh-filters .btn { text-decoration: none; }
+.sh-filters .btn { text-decoration: none; align-self: stretch; display: inline-flex; align-items: center; } /* 검색창·선택 상자와 같은 높이 */
 .sh-count { margin: 0 0 8px; font-size: 13px; color: var(--ink-faint); }
 .sh-count b { color: var(--ink); }
 .sh-table { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); overflow: hidden; }

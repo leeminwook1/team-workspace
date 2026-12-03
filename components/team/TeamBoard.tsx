@@ -119,7 +119,7 @@ export default function TeamBoard({
       <div className="page-head">
         <div>
           <h1 className="page-title">
-            <span className="dot" style={{ background: teamColor, width: 12, height: 12, marginRight: 8 }} />
+            <span className="dot" style={{ background: teamColor, width: 12, height: 12, marginRight: 8, display: "inline-block", verticalAlign: "middle", position: "relative", top: -2 }} />
             {teams.length > 1 ? `${teamName} 과원 일정` : "과원 일정"}
           </h1>
           <p className="page-sub">과원들의 개인 일정을 한눈에 겹쳐서 확인하세요.</p>
