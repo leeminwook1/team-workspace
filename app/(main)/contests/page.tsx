@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { connectDB } from "@/lib/mongodb";
 import { Contest } from "@/models/Contest";
 import { Exhibition } from "@/models/Exhibition";
+import { Klass } from "@/models/Klass";
 import { ContestSwitch } from "@/components/contests/ContestSwitch";
 import { contestFieldsFor } from "@/lib/dept";
 import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
@@ -26,10 +27,11 @@ export default async function ContestsPage() {
   const now = Date.now();
   const mine = { fields: { $in: fields } };
   // 접수 중·예정 + 마감 30일 이내 (지난 공모전 보기)
-  const [rows, lastSync, exCount]: [any[], any, number] = await Promise.all([
+  const [rows, lastSync, exCount, clCount]: [any[], any, number, number] = await Promise.all([
     Contest.find({ ...mine, $or: [{ endDate: null }, { endDate: { $gte: new Date(now - 30 * 86_400_000) } }] }).sort({ endDate: 1 }).lean(),
     Contest.findOne(mine).sort({ firstSeenAt: -1 }).select("firstSeenAt").lean(),
     Exhibition.countDocuments({ ...mine, $or: [{ endDate: null }, { endDate: { $gte: new Date(now) } }] }),
+    Klass.countDocuments({ ...mine, $and: [{ $or: [{ endDate: null }, { endDate: { $gte: new Date(now) } }] }, { $or: [{ applyEnd: null }, { applyEnd: { $gte: new Date(now) } }] }] }),
   ]);
   const openCount = rows.filter((c) => !c.endDate || new Date(c.endDate).getTime() >= now).length;
 
@@ -77,7 +79,7 @@ export default async function ContestsPage() {
 
   return (
     <ContestBoard
-      switcher={<ContestSwitch current="contests" contests={openCount} exhibitions={exCount} />}
+      switcher={<ContestSwitch current="contests" contests={openCount} exhibitions={exCount} classes={clCount} />}
       items={items}
       fields={fields}
       canSync={["admin", "leader", "vice_leader"].includes(user.role)}

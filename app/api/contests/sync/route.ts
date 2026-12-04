@@ -2,6 +2,7 @@ import { json, limitWrites, requireActiveUser } from "@/lib/api";
 import { featuresFor } from "@/lib/dept";
 import { syncContests } from "@/lib/contests";
 import { syncExhibitions } from "@/lib/exhibitions";
+import { syncClasses } from "@/lib/classes";
 
 export const maxDuration = 120;
 
@@ -15,6 +16,6 @@ export async function POST() {
   }
   const limited = await limitWrites("contest-sync", 3, 10 * 60_000); // 사이트 부담 — 전체 10분에 3번
   if (limited) return limited;
-  const [r, ex] = await Promise.all([syncContests(), syncExhibitions()]);
-  return json({ added: r.added.length, exAdded: ex.added.length, sites: [...r.sites, ...ex.sites] });
+  const [r, ex, cl] = await Promise.all([syncContests(), syncExhibitions(), syncClasses()]);
+  return json({ added: r.added.length, exAdded: ex.added.length, clAdded: cl.added.length, sites: [...r.sites, ...ex.sites, ...cl.sites] });
 }

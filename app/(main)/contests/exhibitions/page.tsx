@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { connectDB } from "@/lib/mongodb";
 import { Contest } from "@/models/Contest";
 import { Exhibition } from "@/models/Exhibition";
+import { Klass } from "@/models/Klass";
 import { contestFieldsFor } from "@/lib/dept";
 import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
 import { Task } from "@/models/Task";
@@ -25,9 +26,10 @@ export default async function ExhibitionsPage() {
   await connectDB();
   const now = new Date();
   const live = { fields: { $in: fields }, $or: [{ endDate: null }, { endDate: { $gte: now } }] };
-  const [rows, contestCount]: [any[], number] = await Promise.all([
+  const [rows, contestCount, clCount]: [any[], number, number] = await Promise.all([
     Exhibition.find(live).sort({ endDate: 1 }).lean(),
     Contest.countDocuments(live),
+    Klass.countDocuments({ ...live, $and: [{ $or: [{ applyEnd: null }, { applyEnd: { $gte: now } }] }] }),
   ]);
 
   const voters = await votersOf(rows, user);
@@ -68,7 +70,7 @@ export default async function ExhibitionsPage() {
       items={items}
       fields={fields}
       outingDepts={org ? depts.map((d) => ({ id: d.id, name: d.name })) : []}
-      switcher={<ContestSwitch current="exhibitions" contests={contestCount} exhibitions={items.length} />}
+      switcher={<ContestSwitch current="exhibitions" contests={contestCount} exhibitions={items.length} classes={clCount} />}
     />
   );
 }

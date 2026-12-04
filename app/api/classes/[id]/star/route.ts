@@ -1,0 +1,24 @@
+import { connectDB } from "@/lib/mongodb";
+import { Klass } from "@/models/Klass";
+import { badId, json, requireActiveUser } from "@/lib/api";
+import { featuresFor } from "@/lib/dept";
+import { votersOf } from "@/lib/voters";
+
+// POST /api/classes/:id/star — 클래스 '듣고 싶어요' 체크 켜기/끄기 — 누가 체크했는지 이름을 돌려준다 (공모전·전시 기능을 쓰는 과)
+export async function POST(_req: Request, { params }: { params: { id: string } }) {
+  const { user, error } = await requireActiveUser();
+  if (error) return error;
+  const bad = badId(params.id);
+  if (bad) return bad;
+  if (!(await featuresFor(user)).contests) return json({ error: "공모전·전시 기능을 쓰지 않는 과예요." }, 403);
+
+  await connectDB();
+  const c: any = await Klass.findById(params.id).select("stars").lean();
+  if (!c) return json({ error: "클래스를 찾을 수 없어요." }, 404);
+  const on = !(c.stars ?? []).some((s: any) => String(s) === user.id);
+  const updated: any = await Klass.findByIdAndUpdate(params.id, on ? { $addToSet: { stars: user.id } } : { $pull: { stars: user.id } }, { new: true })
+    .select("stars")
+    .lean();
+  const [voters] = await votersOf([{ stars: updated?.stars ?? [] }], user);
+  return json({ starred: on, voters });
+}

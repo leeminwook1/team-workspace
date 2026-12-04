@@ -1,6 +1,7 @@
 import { connectDB } from "./mongodb";
 import { Contest } from "@/models/Contest";
 import { Exhibition } from "@/models/Exhibition";
+import { Klass } from "@/models/Klass";
 import { User } from "@/models/User";
 import { getDepts } from "./dept";
 import { notify } from "./notify";
@@ -304,14 +305,16 @@ export const ddayLabel = (n: number | null) => (n === null ? "상시" : n === 0 
  * 아직 보고하지 않은 새 공모전·전시를 과마다 관심 분야에 맞는 것만 골라 그 과 구성원에게 한 번에 알린다
  * (공모전은 서울 먼저·마감 가까운 순). 보낸 항목은 reported=true — 받을 과가 없어도 표시해서 나중에 몰려가지 않게 한다.
  */
-export async function reportNewContests(): Promise<{ contests: number; exhibitions: number; recipients: number }> {
+export async function reportNewContests(): Promise<{ contests: number; exhibitions: number; classes: number; recipients: number }> {
   await connectDB();
   const live = () => ({ $or: [{ endDate: null }, { endDate: { $gte: new Date() } }] });
-  const [fresh, freshEx]: [any[], any[]] = await Promise.all([
+  const [fresh, freshEx, freshCl]: [any[], any[], any[]] = await Promise.all([
     Contest.find({ reported: false, ...live() }).sort({ seoul: -1, endDate: 1 }).lean(),
     Exhibition.find({ reported: false, ...live() }).sort({ endDate: 1 }).lean(),
+    // 클래스는 신청 마감이 이미 지난 것은 알리지 않는다
+    Klass.find({ reported: false, ...live(), $and: [{ $or: [{ applyEnd: null }, { applyEnd: { $gte: new Date() } }] }] }).sort({ applyEnd: 1, startDate: 1 }).lean(),
   ]);
-  if (fresh.length === 0 && freshEx.length === 0) return { contests: 0, exhibitions: 0, recipients: 0 };
+  if (fresh.length === 0 && freshEx.length === 0 && freshCl.length === 0) return { contests: 0, exhibitions: 0, classes: 0, recipients: 0 };
 
   const depts = (await getDepts()).filter((d) => d.features.contests);
   let recipients = 0;
@@ -319,7 +322,8 @@ export async function reportNewContests(): Promise<{ contests: number; exhibitio
     const hit = (x: any) => (x.fields ?? []).some((f: string) => dept.contestFields.includes(f as FieldKey));
     const cs = fresh.filter(hit);
     const es = freshEx.filter(hit);
-    if (cs.length === 0 && es.length === 0) continue;
+    const ks = freshCl.filter(hit);
+    if (cs.length === 0 && es.length === 0 && ks.length === 0) continue;
     const users: any[] = await User.find({ teamId: dept.id, status: "active" }).select("_id").lean();
     if (users.length === 0) continue;
 
@@ -336,15 +340,22 @@ export async function reportNewContests(): Promise<{ contests: number; exhibitio
       lines.push(...es.slice(0, MAX).map((e) => `• ${e.title}${e.venue ? ` — ${e.venue}` : ""}`));
       if (es.length > MAX) lines.push(`외 ${es.length - MAX}건`);
     }
-    const title = [cs.length && `공모전 ${cs.length}건`, es.length && `전시 ${es.length}건`].filter(Boolean).join(" · ");
+    if (ks.length) {
+      if (lines.length) lines.push("");
+      lines.push(`🎓 클래스 ${ks.length}건`);
+      lines.push(...ks.slice(0, MAX).map((k) => `• ${k.free === true ? "[무료] " : ""}${k.title}${k.gu ? ` — ${k.gu}` : ""}`));
+      if (ks.length > MAX) lines.push(`외 ${ks.length - MAX}건`);
+    }
+    const title = [cs.length && `공모전 ${cs.length}건`, es.length && `전시 ${es.length}건`, ks.length && `클래스 ${ks.length}건`].filter(Boolean).join(" · ");
     await notify(users.map((u) => String(u._id)), {
-      type: "contest", title: `새 ${title}`, body: lines.join("\n"), link: cs.length ? "/contests" : "/contests/exhibitions",
+      type: "contest", title: `새 ${title}`, body: lines.join("\n"), link: cs.length ? "/contests" : es.length ? "/contests/exhibitions" : "/contests/classes",
     });
     recipients += users.length;
   }
   await Promise.all([
     Contest.updateMany({ _id: { $in: fresh.map((c) => c._id) } }, { $set: { reported: true } }),
     Exhibition.updateMany({ _id: { $in: freshEx.map((c) => c._id) } }, { $set: { reported: true } }),
+    Klass.updateMany({ _id: { $in: freshCl.map((c) => c._id) } }, { $set: { reported: true } }),
   ]);
-  return { contests: fresh.length, exhibitions: freshEx.length, recipients };
+  return { contests: fresh.length, exhibitions: freshEx.length, classes: freshCl.length, recipients };
 }

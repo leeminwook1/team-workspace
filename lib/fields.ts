@@ -43,6 +43,19 @@ export const FIELDS: Record<FieldKey, { label: string; emoji: string; contest: R
   },
 };
 
+// 클래스(강좌·체험) 제목·분류 → 분야. 공모전보다 넓게 — 도구 이름(라이트룸·프리미어·피그마 등)도 본다
+const KLASS: Record<FieldKey, RegExp> = {
+  photo: /사진|포토|카메라|촬영|출사|스냅|라이트룸|lightroom|인생 ?샷|필름 ?현상|암실|photo/i,
+  video: /영상|유튜브|youtube|숏폼|쇼츠|릴스|브이로그|vlog|프리미어|다빈치|캡컷|capcut|애니메이션|스톱 ?모션|1인 ?미디어|크리에이터|영화 ?(제작|만들기|교실)|video/i,
+  design: /디자인|일러스트|드로잉|캘리|포스터|타이포|브랜딩|굿즈|포토샵|photoshop|피그마|figma|캔바|canva|그래픽|웹툰|프로크리에이트|design/i,
+  sound: /음악|음향|사운드|작곡|미디 ?(작곡|음악)|midi|레코딩|녹음|오디오|팟캐스트|디제잉|\bdj\b|비트 ?메이킹|우쿨렐레|피아노|보컬|밴드|악기|기타 ?(교실|레슨|강좌|연주)|music|sound/i,
+};
+/** 클래스 → 맞는 분야들 (제목 + 원본 분류) */
+export function classFieldsOf(title: string, category = ""): FieldKey[] {
+  const s = `${title} ${category}`;
+  return FIELD_KEYS.filter((k) => KLASS[k].test(s));
+}
+
 export function isFieldKey(k: unknown): k is FieldKey {
   return typeof k === "string" && (FIELD_KEYS as readonly string[]).includes(k);
 }
