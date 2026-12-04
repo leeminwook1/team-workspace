@@ -3,7 +3,7 @@ import { Task } from "@/models/Task";
 import { User } from "@/models/User";
 import "@/models/Team";
 import { requireActiveUser, json, limitWrites, badId } from "@/lib/api";
-import { canCreateTaskInAll } from "@/lib/permissions";
+import { canCreateTaskInAll, canSeeTeams } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity";
 import { touchChanged } from "@/lib/changes";
 import { notify } from "@/lib/notify";
@@ -35,6 +35,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!task) return json({ error: "일정을 찾을 수 없습니다." }, 404);
 
   const existingTeams: string[] = (task.teamIds ?? []).map(String);
+  // 볼 수 없는 다른 과 일정에는 참여할 수 없다 — id만 알면 우리 과를 붙여 열람·수정하던 구멍 차단
+  if (!canSeeTeams(user, existingTeams)) return json({ error: "일정을 찾을 수 없습니다." }, 404);
   const existingTeamSet = new Set(existingTeams);
   const newTeams = d.teamIds.filter((id) => !existingTeamSet.has(id));
   // 추가하는 팀에 대해서만 등록 권한 검증 (이미 있는 팀은 통과 목적이 아님)

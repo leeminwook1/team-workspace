@@ -1,7 +1,7 @@
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
 import { requireActiveUser, json, badId } from "@/lib/api";
-import { canApproveUsers, canManageTeams } from "@/lib/permissions";
+import { canApproveInto, canApproveUsers, canManageTeams } from "@/lib/permissions";
 import { userUpdateSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
 import { getDeptById } from "@/lib/dept";
@@ -64,7 +64,8 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   if (!target) return json({ error: "사용자를 찾을 수 없습니다." }, 404);
 
   if (target.status === "pending") {
-    if (!canApproveUsers(user)) return json({ error: "권한이 없습니다." }, 403);
+    // 과장·부과장은 자기 과로 신청한 사람만 거절할 수 있다 (승인 규칙과 같게)
+    if (!canApproveInto(user, target.teamId ? String(target.teamId) : null)) return json({ error: "권한이 없습니다." }, 403);
   } else {
     if (!canManageTeams(user)) return json({ error: "계정 삭제는 시스템 관리자만 가능합니다." }, 403);
     if (String(target._id) === user.id) return json({ error: "본인 계정은 삭제할 수 없습니다." }, 400);

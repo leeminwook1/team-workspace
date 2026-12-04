@@ -9,7 +9,7 @@ import { applyResponse, parseRsvpCode, refreshRsvpMessages } from "./rsvp";
 import { Reservation } from "@/models/Reservation";
 import { PersonalEvent } from "@/models/PersonalEvent";
 import {
-  canCreateTaskInAll, canReserve, visibleTeamIds, canChangeStatusAny, canDeleteTaskDoc, canMarkReturned, isTeamRole,
+  canCreateTaskInAll, canSeeTeams, canReserve, visibleTeamIds, canChangeStatusAny, canDeleteTaskDoc, canMarkReturned, isTeamRole,
   type SessionUser, type Role,
 } from "./permissions";
 import { taskWindow, findConflicts, conflictMessage, syncTaskReservations, postCreateGuard, cancelTaskReservations, returnTaskReservations, findUnavailableResources, unavailableMessage } from "./taskReservations";
@@ -920,6 +920,8 @@ export async function handleTelegramCallback(p: {
       const joinTeamId = p.data.split(":")[2];
       const task: any = await Task.findById(id);
       if (!task) { await finish("이미 삭제된 일정이에요.", "⚠ 삭제된 일정이라 참여할 수 없습니다."); return; }
+      // 볼 수 없는 다른 과 일정에는 참여 불가 (웹 join과 동일)
+      if (!canSeeTeams(user, (task.teamIds ?? []).map(String))) { await answerCallback(p.callbackId, "일정을 찾을 수 없어요."); return; }
       if (!joinTeamId || !canCreateTaskInAll(user, [joinTeamId])) {
         await answerCallback(p.callbackId, "그 팀으로 일정에 참여할 권한이 없어요."); return;
       }
