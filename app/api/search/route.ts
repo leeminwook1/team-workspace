@@ -59,7 +59,7 @@ export async function GET(req: Request) {
   // TODO — 지시함 조회 규칙과 동일
   let directives: any[] = [];
   if (canUseDirectives(user)) {
-    const dirQ: any = { $or: [{ title: rx }, { body: rx }], ...directiveScope(user) };
+    const dirQ: any = { $and: [{ $or: [{ title: rx }, { body: rx }] }, directiveScope(user)] };
     directives = await Directive.find(dirQ)
       .populate("teamId", "name color")
       .sort({ createdAt: -1 })

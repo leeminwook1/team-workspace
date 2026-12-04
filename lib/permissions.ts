@@ -119,10 +119,11 @@ export function canCreateDirective(u: SessionUser) {
 export function isDirectiveLeader(u: SessionUser, teamId: string) {
   return isActive(u) && isDeptLead(u.role) && inTeam(u, teamId);
 }
-// 이 TODO를 볼 수 있는가 (발신 그룹은 전체, 과원은 자기가 지정된 것만)
-export function canViewDirective(u: SessionUser, assigneeIds: string[]) {
+// 이 TODO를 볼 수 있는가 (admin은 전체, 과장·부과장은 자기 과 것, 과원은 자기가 지정된 것만)
+export function canViewDirective(u: SessionUser, teamId: string, assigneeIds: string[]) {
   if (!isActive(u)) return false;
-  if (DIRECTIVE_SENDERS.includes(u.role)) return true;
+  if (u.role === "admin") return true;
+  if (isDirectiveLeader(u, teamId)) return true;
   return assigneeIds.includes(String(u.id));
 }
 // 상태 변경·과원 재배분·일정 등록 (과장 또는 admin)
