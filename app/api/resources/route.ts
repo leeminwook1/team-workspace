@@ -9,6 +9,7 @@ import { resourceSchema } from "@/lib/validations";
 import { ensureResourceCategories } from "@/lib/resourceCategories";
 import { resourceScope } from "@/lib/resourceAccess";
 import { getDeptById } from "@/lib/dept";
+import { partnersOf } from "@/lib/partners";
 
 // GET /api/resources?team= — 장비 목록: 우리 과 장비 + 공용 (부장단·관리자는 전부, team을 주면 그 과 + 공용)
 export async function GET(req: Request) {
@@ -16,10 +17,13 @@ export async function GET(req: Request) {
   if (error) return error;
 
   await ensureResourceCategories();
-  const team = new URL(req.url).searchParams.get("team");
+  const sp = new URL(req.url).searchParams;
+  const team = sp.get("team");
   const scope = resourceScope(user);
   const q: any = { isActive: true, ...scope };
-  if (team && !("ownerTeamId" in scope)) q.ownerTeamId = { $in: [team, null] };
+  // partners=1 — 협력 과 장비도 함께 (일정 등록에서 대여 요청용)
+  const extra = team && sp.get("partners") ? await partnersOf(team) : [];
+  if (team && !("ownerTeamId" in scope)) q.ownerTeamId = { $in: [team, null, ...extra] };
   const resources = await Resource.find(q)
     .populate("categoryId", "name color order")
     .populate("ownerTeamId", "name color")

@@ -36,6 +36,11 @@ export default async function CalendarPage() {
         pipeline: !!t.features?.pipeline, // 촬영 진행 기능을 쓰는 과
       }))}
       categories={cats.map((c: any) => ({ id: String(c._id), name: c.name, color: c.color, teamId: c.teamId ? String(c.teamId) : null }))}
+      // 협력 과 — 일정 등록에서 「○○과와 같이」(공동 일정)·담당자·장비 대여 요청에 쓴다 (lib/partners.ts)
+      depts={all.map((t: any) => ({
+        id: String(t._id), name: t.name, color: t.color,
+        partners: (t.partners ?? []).map(String).filter((p: string) => p !== String(t._id) && all.some((x: any) => String(x._id) === p)),
+      }))}
       pipelineEnabled={features.pipeline}
     />
   );

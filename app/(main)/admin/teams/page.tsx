@@ -29,6 +29,7 @@ export default async function AdminDeptPage() {
       initialTeams={teams.map((t: any) => ({
         id: String(t._id), name: t.name, slug: t.slug, color: t.color, isActive: !!t.isActive,
         telegramChatId: t.telegramChatId ?? "", features: normalizeFeatures(t.features), contestFields: normalizeFields(t.contestFields), hiddenNav: cleanHiddenNav(t.hiddenNav), members: countBy.get(String(t._id)) ?? 0,
+        partners: (t.partners ?? []).map(String),
       }))}
     />
   );

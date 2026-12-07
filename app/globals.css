@@ -1973,6 +1973,17 @@ a { color: inherit; text-decoration: none; }
   font-size: 12px; font-weight: 600;
 }
 .field .equip-bulk select.equip-owner { width: auto; max-width: 170px; }
+/* 공동 일정 — 담당자 후보를 과별로 */
+.tf-member-groups { display: grid; gap: 10px; }
+.tf-member-group { display: grid; gap: 6px; }
+.tf-member-dept { font-size: 12px; font-weight: 700; color: var(--ink-faint); }
+.tf-label-sub { font-style: normal; font-weight: 500; font-size: 12px; color: var(--ink-faint); margin-left: 4px; }
+.equip-row-off.off-req { color: var(--primary); background: var(--accent-soft); }
+/* 세트별 묶음 — 세트마다 담당자 한 번에 지정 */
+.equip-ogroup + .equip-ogroup { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.equip-ogroup-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 12.5px; color: var(--ink-soft); }
+.equip-ogroup-head b { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.field .equip-ogroup-head select.equip-owner { width: auto; max-width: 180px; margin-left: auto; }
 .equip-search {
   display: flex; align-items: center; gap: 8px; padding: 9px 12px;
   border-bottom: 1px solid var(--line); color: var(--ink-faint);

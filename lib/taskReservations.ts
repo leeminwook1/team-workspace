@@ -101,9 +101,13 @@ export async function syncTaskReservations(
   resourceIds: string[],
   window: { startAt: Date; endAt: Date },
   actorId: string,
-  owners?: Record<string, string>
-): Promise<{ raced: string[] }> {
-  const existing: any[] = await Reservation.find({ relatedTaskId: task._id, status: "booked" }).lean();
+  owners?: Record<string, string>,
+  requestIds: string[] = [], // 협력 과 장비 — 확정 대신 대여 요청(pending)으로 잡는다 (그 과 과장 승인)
+): Promise<{ raced: string[]; requested: string[] }> {
+  // 승인 대기 중인 대여 요청도 이 일정의 장비로 본다 (다시 저장해도 중복으로 만들지 않게)
+  const existing: any[] = await Reservation.find({ relatedTaskId: task._id, status: { $in: HOLD_STATUSES } }).lean();
+  const asRequest = new Set(requestIds);
+  const requested: string[] = []; // 이번에 새로 대여 요청한 장비 id
   const wanted = new Set(resourceIds);
   const have = new Map(existing.map((r) => [String(r.resourceId), r]));
 
@@ -142,8 +146,10 @@ export async function syncTaskReservations(
         relatedTaskId: task._id,
         startAt: window.startAt,
         endAt: window.endAt,
-        note: "일정 연동 예약",
+        note: asRequest.has(rid) ? "일정 연동 대여 요청" : "일정 연동 예약",
+        status: asRequest.has(rid) ? "pending" : "booked",
       });
+      if (asRequest.has(rid)) requested.push(rid);
       // 직접 예약 경로(POST /reservations)와 동일한 생성 직후 재검사 —
       // 동시 요청 두 개가 사전 충돌검사를 모두 통과해 이중예약되는 레이스를 막는다.
       const other = await postCreateGuard(created);
@@ -153,14 +159,14 @@ export async function syncTaskReservations(
       }
     }
   }
-  return { raced };
+  return { raced, requested };
 }
 
 /** 업무(들) 삭제 시 연동 예약 일괄 취소 */
 export async function cancelTaskReservations(taskIds: any[]) {
   if (taskIds.length === 0) return;
   await Reservation.updateMany(
-    { relatedTaskId: { $in: taskIds }, status: "booked" },
+    { relatedTaskId: { $in: taskIds }, status: { $in: HOLD_STATUSES } }, // 승인 대기 대여 요청도 함께 취소
     { $set: { status: "cancelled" } }
   );
 }
@@ -173,6 +179,8 @@ export async function cancelTaskReservations(taskIds: any[]) {
  */
 export async function returnTaskReservations(taskId: any, actorId: string) {
   const now = new Date();
+  // 일정이 끝났는데 아직 승인 안 난 대여 요청은 의미가 없으니 취소
+  await Reservation.updateMany({ relatedTaskId: taskId, status: "pending" }, { $set: { status: "cancelled" } });
   const linked: any[] = await Reservation.find({ relatedTaskId: taskId, status: "booked" })
     .populate("resourceId", "name")
     .lean();

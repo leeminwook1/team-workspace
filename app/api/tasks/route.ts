@@ -15,7 +15,8 @@ import { Reservation } from "@/models/Reservation";
 import { taskWindow, findConflicts, conflictMessage, syncTaskReservations, findUnavailableResources, unavailableMessage } from "@/lib/taskReservations";
 import { addInterval, RECUR_BATCH_CAP } from "@/lib/recurrence";
 import { dateOccurrences } from "@/lib/repeatRule";
-import { foreignResources, foreignMessage } from "@/lib/resourceAccess";
+import { foreignMessage } from "@/lib/resourceAccess";
+import { validPartners, splitEquipment, notifyBorrowRequests } from "@/lib/partners";
 import { resolveDeptId, deptHas, PICK_DEPT_MSG } from "@/lib/dept";
 import { rsvpSummary, rsvpTargetIds, defaultRsvpDeadline, sendRsvpRequest, isMeetingCategory } from "@/lib/rsvp";
 import { serializePipeline, isShootCategory, defaultReportDue } from "@/lib/pipeline";
@@ -94,8 +95,8 @@ export async function GET(req: Request) {
   // 연동 장비 — 일괄 조회로 taskId → 자원 목록 매핑 (장비별 담당자 포함)
   const linked: any[] = await Reservation.find({
     relatedTaskId: { $in: tasks.map((t: any) => t._id) },
-    status: "booked",
-  }).populate("resourceId", "name").populate("reservedBy", "name").select("relatedTaskId resourceId reservedBy").lean();
+    status: { $in: ["booked", "pending"] }, // 협력 과 장비 대여 요청(승인 대기)도 이 일정 장비로
+  }).populate("resourceId", "name").populate("reservedBy", "name").select("relatedTaskId resourceId reservedBy status").lean();
   const resourcesByTask = new Map<string, { id: string; name: string; ownerId?: string; ownerName?: string }[]>();
   for (const r of linked) {
     if (!r.resourceId) continue;
@@ -103,7 +104,7 @@ export async function GET(req: Request) {
     if (!resourcesByTask.has(key)) resourcesByTask.set(key, []);
     resourcesByTask.get(key)!.push({
       id: String(r.resourceId._id),
-      name: r.resourceId.name,
+      name: r.status === "pending" ? `${r.resourceId.name} (승인 대기)` : r.resourceId.name,
       ownerId: r.reservedBy ? String(r.reservedBy._id ?? r.reservedBy) : undefined,
       ownerName: r.reservedBy?.name ?? undefined,
     });
@@ -137,10 +138,12 @@ export async function POST(req: Request) {
   // 과원은 항상 자기 과, 부장단·관리자는 고른 과 (한 일정 = 한 과)
   const deptId = await resolveDeptId(user, d.teamIds?.[0]);
   if (!deptId) return json({ error: PICK_DEPT_MSG }, 400);
-  d.teamIds = [deptId];
-  if (!canCreateTaskInAll(user, d.teamIds)) {
+  if (!canCreateTaskInAll(user, [deptId])) {
     return json({ error: "일정을 등록할 권한이 없습니다." }, 403);
   }
+  // 공동 일정 — 주관 과의 협력 과만 함께 붙일 수 있다 (협력 과에 등록 권한이 없어도 된다)
+  const partnerIds = await validPartners(deptId, d.partnerTeamIds);
+  d.teamIds = [deptId, ...partnerIds];
   if (new Date(d.endDate) < new Date(d.startDate)) {
     return json({ error: "종료가 시작보다 빠를 수 없습니다." }, 400);
   }
@@ -148,8 +151,8 @@ export async function POST(req: Request) {
   await connectDB();
   // 담당자는 관여 팀의 활성 소속자만 — 임의 userId 주입·알림 스팸 차단 (join과 동일 정책)
   const validAssignees = await filterValidAssignees(d.assignees ?? [], d.teamIds, { board: true });
-  const { repeat, repeatUntil, repeatDates, resourceIds, resourceOwners, pipelineOn: _pipelineOn, rsvpOn: _rsvpOn, availOn: _availOn, ...fields } = d;
-  void _pipelineOn; void _rsvpOn; void _availOn;
+  const { repeat, repeatUntil, repeatDates, resourceIds, resourceOwners, pipelineOn: _pipelineOn, rsvpOn: _rsvpOn, availOn: _availOn, partnerTeamIds: _partners, ...fields } = d;
+  void _pipelineOn; void _rsvpOn; void _availOn; void _partners;
   // 장비별 담당자 — 이 일정의 담당자(또는 등록자)만 허용, 그 외 값은 무시(등록자로 대체)
   const ownerAllowed = new Set([...validAssignees, user.id]);
   const owners: Record<string, string> = {};
@@ -171,9 +174,10 @@ export async function POST(req: Request) {
     return json({ error: "반복 일정에는 장비 예약을 함께 설정할 수 없습니다." }, 400);
   }
   const window = taskWindow({ startDate: start, endDate: end, allDay: d.allDay });
+  // 협력 과 장비는 대여 요청으로(그 과 과장 승인), 그 밖의 다른 과 장비는 지금처럼 막는다
+  const equipSplit = await splitEquipment(equip, deptId);
   if (equip.length > 0) {
-    const foreign = await foreignResources(equip, deptId);
-    if (foreign.length > 0) return json({ error: foreignMessage(foreign) }, 403);
+    if (equipSplit.blocked.length > 0) return json({ error: foreignMessage(equipSplit.blocked) }, 403);
     const unavailable = await findUnavailableResources(equip);
     if (unavailable.length > 0) return json({ error: unavailableMessage(unavailable) }, 409);
     const conflicts = await findConflicts(equip, window);
@@ -206,11 +210,15 @@ export async function POST(req: Request) {
     // 촬영 가능 여부 — 담당자 없이 올린 일정에서 켰을 때 과원 전체에게 가능·불가를 묻는다 (모임 참석 확인보다 우선)
     const availOn = !!d.availOn && validAssignees.length === 0;
     const askOn = availOn || rsvpOn;
-    const rsvpTargets = askOn ? await rsvpTargetIds([deptId]) : [];
+    const rsvpTargets = askOn ? await rsvpTargetIds(d.teamIds) : []; // 공동 일정이면 협력 과 과원에게도 묻는다
     const rsvp = askOn ? { on: true, kind: availOn ? "shoot" : "meeting", targets: rsvpTargets, deadline: defaultRsvpDeadline(start), responses: [] } : undefined;
     const task = await Task.create({ ...base, startDate: start, endDate: end, ...(pipeline ? { pipeline } : {}), ...(rsvp ? { rsvp } : {}) });
     let raced: string[] = [];
-    if (equip.length > 0) ({ raced } = await syncTaskReservations(task, equip, window, user.id, owners));
+    if (equip.length > 0) {
+      const r = await syncTaskReservations(task, equip, window, user.id, owners, equipSplit.request);
+      raced = r.raced;
+      await notifyBorrowRequests(r.requested, task.title, user);
+    }
     await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetTitle: task.title });
     await notifyAssignees(String(task._id));
     if (rsvp) await sendRsvpRequest(task, rsvpTargets.filter((id) => id !== user.id));

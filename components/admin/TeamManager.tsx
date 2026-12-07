@@ -12,6 +12,7 @@ type Features = { pipeline: boolean; assignments: boolean; eventPositions: boole
 type TeamRow = {
   id: string; name: string; slug: string; color: string; isActive: boolean;
   telegramChatId: string; features: Features; contestFields: FieldKey[]; hiddenNav: string[]; members: number;
+  partners: string[]; // 협력 과 id (양쪽에 함께 저장)
 };
 
 // 과별 기능 — lib/dept.ts FEATURE_LABEL과 같은 순서
@@ -64,7 +65,7 @@ export default function TeamManager({ initialTeams }: { initialTeams: TeamRow[] 
       {err && <p className="err-msg">{err}</p>}
 
       <div className="dept-grid">
-        {active.map((t) => <DeptCard key={t.id} t={t} onEdit={() => setEditing(t)} onRemove={() => remove(t)} />)}
+        {active.map((t) => <DeptCard key={t.id} t={t} all={initialTeams} onEdit={() => setEditing(t)} onRemove={() => remove(t)} />)}
         {active.length === 0 && <p className="muted-note">사용 중인 과가 없어요.</p>}
       </div>
 
@@ -72,13 +73,14 @@ export default function TeamManager({ initialTeams }: { initialTeams: TeamRow[] 
         <>
           <div className="admin-section-title">사용 안 함 {inactive.length}개</div>
           <div className="dept-grid">
-            {inactive.map((t) => <DeptCard key={t.id} t={t} onEdit={() => setEditing(t)} onRemove={() => remove(t)} />)}
+            {inactive.map((t) => <DeptCard key={t.id} t={t} all={initialTeams} onEdit={() => setEditing(t)} onRemove={() => remove(t)} />)}
           </div>
         </>
       )}
 
       {editing && (
         <EditModal
+          all={active}
           team={editing === "new" ? null : editing}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); router.refresh(); }}
@@ -88,8 +90,9 @@ export default function TeamManager({ initialTeams }: { initialTeams: TeamRow[] 
   );
 }
 
-function DeptCard({ t, onEdit, onRemove }: { t: TeamRow; onEdit: () => void; onRemove: () => void }) {
+function DeptCard({ t, all, onEdit, onRemove }: { t: TeamRow; all: TeamRow[]; onEdit: () => void; onRemove: () => void }) {
   const on = FEATURES.filter((f) => t.features[f.key]);
+  const partnerNames = t.partners.map((id) => all.find((x) => x.id === id && x.isActive)?.name).filter(Boolean);
   return (
     <div className={`dept-card${t.isActive ? "" : " off"}`}>
       <div className="dept-card-head">
@@ -102,6 +105,7 @@ function DeptCard({ t, onEdit, onRemove }: { t: TeamRow; onEdit: () => void; onR
         {on.length === 0 ? <span className="dept-feat none">기본 기능만 (일정·장비·행사·TODO·공지)</span>
           : on.map((f) => <span key={f.key} className="dept-feat">{f.key === "contests" ? `공모전·전시 (${fieldLabel(t.contestFields)})` : f.label}</span>)}
       </div>
+      {partnerNames.length > 0 && <p className="dept-card-tg">🤝 협력 과: {partnerNames.join(", ")}</p>}
       {t.telegramChatId && <p className="dept-card-tg">📣 단체방 브리핑 연결됨</p>}
       {t.hiddenNav.length > 0 && <p className="dept-card-tg">🙈 메뉴 {t.hiddenNav.length}개 숨김</p>}
       <div className="dept-card-actions">
@@ -112,8 +116,10 @@ function DeptCard({ t, onEdit, onRemove }: { t: TeamRow; onEdit: () => void; onR
   );
 }
 
-function EditModal({ team, onClose, onSaved }: { team: TeamRow | null; onClose: () => void; onSaved: () => void }) {
+function EditModal({ team, all, onClose, onSaved }: { team: TeamRow | null; all: TeamRow[]; onClose: () => void; onSaved: () => void }) {
   const isNew = !team;
+  const [partners, setPartners] = useState<string[]>(team?.partners ?? []);
+  const partnerChoices = all.filter((t) => t.id !== team?.id);
   const [name, setName] = useState(team?.name ?? "");
   const [color, setColor] = useState(team?.color ?? PRESET_COLORS[1] ?? PRESET_COLORS[0]);
   const [active, setActive] = useState(team?.isActive ?? true);
@@ -141,6 +147,7 @@ function EditModal({ team, onClose, onSaved }: { team: TeamRow | null; onClose: 
         body: JSON.stringify({
           name: name.trim(), slug: team?.slug ?? makeSlug(name.trim()), color, isActive: active,
           telegramChatId: tgChatId.trim(), features, contestFields: fields,
+          ...(isNew ? {} : { partners }),
         }),
       });
       const data = await res.json().catch(() => ({} as any));
@@ -205,6 +212,30 @@ function EditModal({ team, onClose, onSaved }: { team: TeamRow | null; onClose: 
                 </div>
               ))}
             </div>
+          </div>
+          <div className="field">
+            <label>협력 과</label>
+            <p className="rsv-form-hint" style={{ margin: "0 0 8px" }}>
+              행사 촬영처럼 자주 같이 하는 과를 골라요. 일정을 등록할 때 「○○과와 같이」로 두 과 공동 일정을 만들고, 두 과 사람을 담당자로 함께 배치하고,
+              상대 과 장비를 바로 대여 요청(그 과 과장 승인)할 수 있어요. 양쪽 과에 함께 적용돼요.
+            </p>
+            {isNew ? (
+              <p className="muted-note" style={{ padding: 0 }}>과를 추가한 뒤 설정에서 고를 수 있어요.</p>
+            ) : partnerChoices.length === 0 ? (
+              <p className="muted-note" style={{ padding: 0 }}>다른 과가 없어요.</p>
+            ) : (
+              <div className="tf-chips" role="group" aria-label="협력 과">
+                {partnerChoices.map((t) => {
+                  const on = partners.includes(t.id);
+                  return (
+                    <button type="button" key={t.id} aria-pressed={on} className={`chip chip-btn${on ? " sel" : ""}`}
+                      onClick={() => setPartners((p) => (on ? p.filter((x) => x !== t.id) : [...p, t.id]))}>
+                      <span className="dot" style={{ background: t.color }} />{on ? "🤝 " : ""}{t.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
           <div className="field">
             <label>과 메뉴</label>

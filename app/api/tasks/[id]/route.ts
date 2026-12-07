@@ -4,7 +4,8 @@ import { Task } from "@/models/Task";
 import "@/models/Team";
 import "@/models/User";
 import "@/models/Category";
-import { foreignResources, foreignMessage } from "@/lib/resourceAccess";
+import { foreignMessage } from "@/lib/resourceAccess";
+import { partnersOf, validPartners, splitEquipment, notifyBorrowRequests } from "@/lib/partners";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { canEditTaskDoc, canDeleteTaskDoc, canChangeStatusAny, canCreateTaskInAll, visibleTeamIds } from "@/lib/permissions";
 import { taskUpdateSchema } from "@/lib/validations";
@@ -46,14 +47,14 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     if (!ids.some((id: string) => scope.includes(id))) return json({ error: "조회 권한이 없습니다." }, 403);
   }
 
-  const linked: any[] = await Reservation.find({ relatedTaskId: t._id, status: "booked" })
-    .populate("resourceId", "name").populate("reservedBy", "name").select("resourceId reservedBy").lean();
+  const linked: any[] = await Reservation.find({ relatedTaskId: t._id, status: { $in: ["booked", "pending"] } })
+    .populate("resourceId", "name").populate("reservedBy", "name").select("resourceId reservedBy status").lean();
 
   return json({
     task: {
       resources: linked.filter((r) => r.resourceId).map((r) => ({
         id: String(r.resourceId._id),
-        name: r.resourceId.name,
+        name: r.status === "pending" ? `${r.resourceId.name} (승인 대기)` : r.resourceId.name,
         ownerId: r.reservedBy ? String(r.reservedBy._id ?? r.reservedBy) : undefined,
         ownerName: r.reservedBy?.name ?? undefined,
       })),
@@ -116,8 +117,16 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     return json({ error: "이 업무를 수정할 권한이 없습니다." }, 403);
   }
 
-  // 일정의 소속 과는 바꾸지 않는다 (클라이언트 값 무시)
+  // 일정의 주관 과는 바꾸지 않는다 (클라이언트 값 무시) — 협력 과(공동 일정)만 다시 정할 수 있다
   delete (d as any).teamIds;
+  if (d.partnerTeamIds !== undefined) {
+    const primary = teamIds[0];
+    const partnerSet = new Set(await partnersOf(primary));
+    // 협력 과가 아닌 과(예전부터 함께 붙어 있던 과)는 그대로 두고, 협력 과 부분만 새로 정한다
+    const keep = teamIds.filter((id: string) => id === primary || !partnerSet.has(id));
+    const ps = (await validPartners(primary, d.partnerTeamIds)).filter((id) => !keep.includes(id));
+    task.teamIds = [...keep, ...ps];
+  }
 
   if (d.title !== undefined) task.title = d.title;
   if (d.description !== undefined) task.description = d.description;
@@ -125,9 +134,10 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.categoryId !== undefined) task.categoryId = d.categoryId || null;
   // 담당자 지정 시 관여 팀(수정 후 팀 기준)의 활성 소속자만 허용 — 임의 userId 주입 차단
   let addedAssignees: string[] = [];
-  if (d.assignees !== undefined) {
-    const effectiveTeams = d.teamIds !== undefined ? d.teamIds.map(String) : teamIds;
-    const validAssignees = await filterValidAssignees(d.assignees, effectiveTeams, { board: true });
+  const effectiveTeams: string[] = (task.teamIds ?? []).map(String); // 협력 과를 바꿨으면 바뀐 뒤 기준
+  if (d.assignees !== undefined || d.partnerTeamIds !== undefined) {
+    // 협력 과를 뺐으면 그 과 담당자도 빠진다
+    const validAssignees = await filterValidAssignees(d.assignees ?? assigneeIds, effectiveTeams, { board: true });
     addedAssignees = validAssignees.filter((a) => !assigneeIds.includes(a) && a !== user.id);
     task.assignees = validAssignees;
   }
@@ -155,18 +165,20 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.resourceIds !== undefined) {
     equipTarget = d.resourceIds;
   } else if (timeChanged) {
-    const cur: any[] = await Reservation.find({ relatedTaskId: task._id, status: "booked" }).select("resourceId").lean();
+    const cur: any[] = await Reservation.find({ relatedTaskId: task._id, status: { $in: ["booked", "pending"] } }).select("resourceId").lean();
     if (cur.length > 0) equipTarget = cur.map((r) => String(r.resourceId));
   }
   const window = taskWindow(task);
+  let requestIds: string[] = []; // 협력 과 장비 — 대여 요청(승인 대기)으로
   if (equipTarget && equipTarget.length > 0) {
     // 새로 추가되는 장비만 상태 검사 — 이미 빌려둔 장비가 도중에 고장 처리돼도 일정 수정은 막지 않는다
-    const already: any[] = await Reservation.find({ relatedTaskId: task._id, status: "booked" }).select("resourceId").lean();
+    const already: any[] = await Reservation.find({ relatedTaskId: task._id, status: { $in: ["booked", "pending"] } }).select("resourceId").lean();
     const alreadySet = new Set(already.map((r) => String(r.resourceId)));
     const added = equipTarget.filter((rid) => !alreadySet.has(rid));
     if (added.length > 0) {
-      const foreign = await foreignResources(added, teamIds[0]);
-      if (foreign.length > 0) return json({ error: foreignMessage(foreign) }, 403);
+      const split = await splitEquipment(added, teamIds[0]);
+      if (split.blocked.length > 0) return json({ error: foreignMessage(split.blocked) }, 403);
+      requestIds = split.request;
       const unavailable = await findUnavailableResources(added);
       if (unavailable.length > 0) return json({ error: unavailableMessage(unavailable) }, 409);
     }
@@ -183,7 +195,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     for (const [rid, uid] of Object.entries(d.resourceOwners ?? {})) {
       if (equipTarget.includes(rid) && ownerAllowed.has(uid)) owners[rid] = uid;
     }
-    ({ raced } = await syncTaskReservations(task, equipTarget, window, user.id, owners));
+    const r = await syncTaskReservations(task, equipTarget, window, user.id, owners, requestIds);
+    raced = r.raced;
+    await notifyBorrowRequests(r.requested, task.title, user);
   }
   if (programOnly) {
     // 식순 편집은 활동 로그로 남기지 않되, 다른 화면 자동 반영은 시킨다

@@ -26,6 +26,8 @@ const TeamSchema = new Schema(
     order: { type: Number, default: 0 }, // 표시 순서
     contestFields: { type: [String], default: undefined }, // 공모전·전시 관심 분야 (lib/fields.ts) — 없으면 사진
     hiddenNav: { type: [String], default: [] }, // 이 과에서 숨긴 메뉴 (lib/nav.ts href) — 숨긴 것만 저장해 새 메뉴는 기본으로 보인다
+    // 협력 과 — 행사 촬영처럼 자주 같이 하는 과 (양쪽에 함께 저장). 공동 일정·담당자·장비 대여 요청을 일정 화면에서 바로 (lib/partners.ts)
+    partners: [{ type: Schema.Types.ObjectId, ref: "Team" }],
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }

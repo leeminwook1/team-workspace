@@ -22,6 +22,7 @@ import { repeatLabel } from "@/lib/repeatRule";
 
 type TeamInfo = { id: string; name: string; slug: string; color: string; pipeline?: boolean }; // pipeline: 촬영 진행 기능을 쓰는 과
 type TeamRef = { id: string; name: string; color: string };
+type DeptInfo = { id: string; name: string; color: string; partners: string[] }; // 협력 과 (lib/partners.ts)
 type CategoryInfo = { id: string; name: string; color: string; teamId?: string | null }; // teamId null = 전체 공통 분류
 type TaskItem = {
   id: string;
@@ -44,7 +45,7 @@ type TaskItem = {
   rsvp?: { on: boolean; kind?: "meeting" | "shoot"; allYes: boolean; total: number; yes: number; no: number; maybe: number; none: number; isTarget: boolean; mine: "yes" | "no" | "maybe" | null; yesNames?: string[] } | null; // 모임 참석 확인 요약 (+ 참석자 이름)
 };
 
-type ResourceOpt = { id: string; name: string; category: { id: string; name: string; color?: string; order?: number } | null; status?: "available" | "maintenance" | "broken" };
+type ResourceOpt = { id: string; name: string; category: { id: string; name: string; color?: string; order?: number } | null; status?: "available" | "maintenance" | "broken"; ownerTeam?: { id: string; name?: string } | null };
 // 등록 전 중복 감지 결과 — /api/tasks/similar
 type SimilarItem = { id: string; title: string; startDate: string; endDate: string; allDay: boolean; teams: TeamRef[] };
 
@@ -78,7 +79,7 @@ const PRIORITY_META: Record<string, { label: string; color: string; show: boolea
 
 const BOARD_LABEL: Record<string, string> = { manager: "부장", deputy: "총교관", secretary: "서무" };
 
-export default function CalendarView({ teams, categories, pipelineEnabled = true }: { teams: TeamInfo[]; categories: CategoryInfo[]; pipelineEnabled?: boolean }) {
+export default function CalendarView({ teams, categories, pipelineEnabled = true, depts = [] }: { teams: TeamInfo[]; categories: CategoryInfo[]; pipelineEnabled?: boolean; depts?: DeptInfo[] }) {
   void pipelineEnabled;
   const { data: session } = useSession();
   const user = session?.user;
@@ -517,6 +518,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
       {createOpen && (
         <TaskFormModal
           teams={editableTeams}
+          depts={depts}
           categories={categories}
           defaultDate={createDate}
           onClose={() => setCreateOpen(false)}
@@ -530,6 +532,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
       {editing && (
         <TaskFormModal
           teams={editableTeams}
+          depts={depts}
           categories={categories}
           defaultDate={createDate}
           task={editing}
@@ -790,9 +793,9 @@ function MobileWeekList({ weekStart, tasks, onTaskClick, onAddAt }: {
 
 /* ── 업무 추가/수정 모달 (겸용) ── */
 function TaskFormModal({
-  teams, categories, defaultDate, task, onClose, onSaved,
+  teams, depts = [], categories, defaultDate, task, onClose, onSaved,
 }: {
-  teams: TeamInfo[]; categories: CategoryInfo[]; defaultDate: string; task?: TaskItem | null; onClose: () => void; onSaved: () => void;
+  teams: TeamInfo[]; depts?: DeptInfo[]; categories: CategoryInfo[]; defaultDate: string; task?: TaskItem | null; onClose: () => void; onSaved: () => void;
 }) {
   const isEdit = !!task;
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -800,11 +803,28 @@ function TaskFormModal({
   const toTime = (iso: string) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
   const [title, setTitle] = useState(task?.title ?? "");
-  // 일정의 과 — 새 일정은 하나만 고른다 (과원은 자기 과 하나뿐). 수정 시에는 바꾸지 않는다
+  // 일정의 주관 과 — 새 일정은 하나만 고른다 (과원은 자기 과 하나뿐). 수정 시에는 바꾸지 않는다 (공동 일정은 첫 과가 주관)
   const [teamIds, setTeamIds] = useState<string[]>(
-    task ? task.teams.map((t) => t.id).filter((id) => teams.some((tm) => tm.id === id)) : (teams.length === 1 ? [teams[0].id] : [])
+    task ? (task.teams[0] ? [task.teams[0].id] : []) : (teams.length === 1 ? [teams[0].id] : [])
   );
   const curTeam = teams.find((t) => t.id === teamIds[0]);
+  // 협력 과 — 「○○과와 같이」로 공동 일정을 만든다 (두 과 달력에 함께, 두 과 사람을 담당자로)
+  const partnerOpts = useMemo(() => {
+    const me = depts.find((d) => d.id === teamIds[0]);
+    return (me?.partners ?? []).map((id) => depts.find((d) => d.id === id)).filter(Boolean) as DeptInfo[];
+  }, [depts, teamIds]);
+  const [partnerIds, setPartnerIds] = useState<string[]>(() => {
+    if (!task || !task.teams[0]) return [];
+    const ps = depts.find((d) => d.id === task.teams[0].id)?.partners ?? [];
+    return task.teams.slice(1).map((t) => t.id).filter((id) => ps.includes(id));
+  });
+  // 예전부터 함께 붙어 있던 다른 과(협업 요청 등) — 담당자 후보만 같이 불러온다
+  const extraTeamIds = useMemo(
+    () => (task ? task.teams.slice(1).map((t) => t.id).filter((id) => !partnerOpts.some((p) => p.id === id)) : []),
+    [task, partnerOpts]
+  );
+  const memberTeamIds = useMemo(() => Array.from(new Set([...teamIds, ...partnerIds, ...extraTeamIds])), [teamIds, partnerIds, extraTeamIds]);
+  const deptName = (id: string) => depts.find((d) => d.id === id)?.name ?? teams.find((t) => t.id === id)?.name ?? "";
   const pipelineAllowed = curTeam ? curTeam.pipeline !== false : true;
   // 고른 과에서 쓸 수 있는 분류 = 전체 공통 + 그 과 전용
   const formCats = useMemo(
@@ -895,12 +915,13 @@ function TaskFormModal({
   const equipTeam = teamIds[0] ?? "";
   useEffect(() => {
     const qs = equipTeam ? `?team=${equipTeam}` : "";
-    fetch(`/api/resources${qs}`)
+    fetch(`/api/resources${qs}${equipTeam ? "&partners=1" : ""}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!d?.resources) return;
-        // 부장단은 전체 장비를 받으므로 다른 과 전용 장비는 걸러낸다
-        setAllResources(d.resources.filter((r: any) => !equipTeam || !r.ownerTeam || r.ownerTeam.id === equipTeam));
+        // 다른 과 전용 장비는 걸러낸다 — 협력 과 장비는 남긴다 (고르면 대여 요청 → 그 과 과장 승인)
+        const partnerSet = new Set(depts.find((x) => x.id === equipTeam)?.partners ?? []);
+        setAllResources(d.resources.filter((r: any) => !equipTeam || !r.ownerTeam || r.ownerTeam.id === equipTeam || partnerSet.has(r.ownerTeam.id)));
       })
       .catch(() => {})
       .finally(() => setResLoaded(true));
@@ -908,7 +929,10 @@ function TaskFormModal({
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (d?.sets) setEquipSets(d.sets); })
       .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [equipTeam]);
+  /** 협력 과 장비 — 고르면 확정 대신 대여 요청 */
+  const needsApproval = (r: ResourceOpt) => !!r.ownerTeam && !!equipTeam && r.ownerTeam.id !== equipTeam;
 
   // 이 기간의 부재·휴가 — 담당자로 지정하려는 사람이 자리에 없으면 경고
   const [absMap, setAbsMap] = useState<Map<string, string>>(new Map()); // userId → "연차 7/20~7/22"
@@ -1025,7 +1049,7 @@ function TaskFormModal({
     });
   }
   const [description, setDescription] = useState(task?.description ?? "");
-  const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
+  const [members, setMembers] = useState<{ id: string; name: string; teamId: string }[]>([]);
   // 담당자·장비는 비동기로 늦게 와서 폼이 밀려 내려가므로, 오기 전엔 자리만 잡아둔다
   const [membersLoaded, setMembersLoaded] = useState(false);
   const [resLoaded, setResLoaded] = useState(false);
@@ -1077,13 +1101,13 @@ function TaskFormModal({
         fetch(`/api/users?team=${id}`).then((r) => (r.ok ? r.json() : { users: [] })).catch(() => ({ users: [] }))
       )
     );
-    const map = new Map<string, { id: string; name: string }>();
-    results.forEach((r) => (r.users ?? []).forEach((u: any) => map.set(u.id, { id: u.id, name: u.name })));
+    const map = new Map<string, { id: string; name: string; teamId: string }>();
+    results.forEach((r, i) => (r.users ?? []).forEach((u: any) => { if (!map.has(u.id)) map.set(u.id, { id: u.id, name: u.name, teamId: ids[i] }); }));
     setMembers(Array.from(map.values()));
     setMembersLoaded(true);
   }, []);
 
-  useEffect(() => { loadMembers(teamIds); }, [teamIds, loadMembers]);
+  useEffect(() => { loadMembers(memberTeamIds); }, [memberTeamIds, loadMembers]);
 
   // 부장단 — 평소엔 버튼으로 접어두고, 누르면 목록을 불러와 담당자로 넣는다 (이미 들어간 부장단이 있으면 펼쳐서)
   const [board, setBoard] = useState<{ id: string; name: string; role: string }[] | null>(null);
@@ -1167,7 +1191,7 @@ function TaskFormModal({
         method: isEdit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title, teamIds, categoryId: categoryId || null, assignees: Array.from(assignees),
+          title, teamIds, partnerTeamIds: partnerIds, categoryId: categoryId || null, assignees: Array.from(assignees),
           priority, location, description, ...when,
           resourceIds: repeat !== "none" ? [] : resourceIds,
           // 장비별 담당자 — 선택된 장비 + 현재 담당자로 지정된 사람만 전송
@@ -1231,7 +1255,7 @@ function TaskFormModal({
                   <button
                     type="button" role="radio" key={t.id} aria-checked={teamIds.includes(t.id)} disabled={isEdit}
                     className={`chip chip-btn${teamIds.includes(t.id) ? " sel" : ""}`}
-                    onClick={() => { setTeamIds([t.id]); setAssignees(new Set()); setResourceIds([]); }}
+                    onClick={() => { setTeamIds([t.id]); setPartnerIds([]); setAssignees(new Set()); setResourceIds([]); }}
                   >
                     <span className="dot" style={{ background: t.color }} />{t.name}
                   </button>
@@ -1391,11 +1415,54 @@ function TaskFormModal({
               <div className="tf-loading">불러오는 중…</div>
             </div>
           )}
+          {partnerOpts.length > 0 && (
+            <div className="field">
+              <label>같이 하는 과 <em className="tf-label-sub">체크하면 두 과 달력에 함께 보이고, 그 과 사람도 담당자로 넣을 수 있어요</em></label>
+              <div className="tf-chips" role="group" aria-label="같이 하는 과">
+                {partnerOpts.map((p) => {
+                  const on = partnerIds.includes(p.id);
+                  return (
+                    <button type="button" key={p.id} aria-pressed={on} className={`chip chip-btn${on ? " sel" : ""}`}
+                      onClick={() => setPartnerIds((prev) => (on ? prev.filter((x) => x !== p.id) : [...prev, p.id]))}>
+                      <span className="dot" style={{ background: p.color }} />🤝 {p.name}와 같이
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {membersLoaded && members.length > 0 && (
             <div className="field">
               <label>담당자</label>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {members.map((m) => {
+              {memberTeamIds.length > 1 ? (
+                <div className="tf-member-groups">
+                  {memberTeamIds.map((tid) => {
+                    const list = members.filter((m) => m.teamId === tid);
+                    if (list.length === 0) return null;
+                    return (
+                      <div className="tf-member-group" key={tid}>
+                        <span className="tf-member-dept">{deptName(tid)}</span>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          {list.map((m) => {
+                            const away = absMap.has(m.id), busy = busyMap.has(m.id);
+                            const tip = [away ? `부재: ${absMap.get(m.id)}` : null, busy ? `개인일정: ${busyMap.get(m.id)}` : null].filter(Boolean).join(" · ");
+                            return (
+                              <button type="button" key={m.id}
+                                className={`chip chip-btn${assignees.has(m.id) ? " sel" : ""}${away ? " away" : ""}${busy ? " busy" : ""}`}
+                                title={tip || undefined} onClick={() => toggleAssignee(m.id)}>
+                                {m.name}{away && <span aria-hidden> 🏖</span>}{busy && <span aria-hidden> 🗓</span>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: memberTeamIds.length > 1 ? 8 : 0 }}>
+                {(memberTeamIds.length > 1 ? [] : members).map((m) => {
                   const away = absMap.has(m.id), busy = busyMap.has(m.id);
                   const tip = [away ? `부재: ${absMap.get(m.id)}` : null, busy ? `개인일정: ${busyMap.get(m.id)}` : null].filter(Boolean).join(" · ");
                   return (
@@ -1464,59 +1531,76 @@ function TaskFormModal({
                   {selectedResources.length > 0 && (() => {
                     // 장비별 담당자 후보 = 이 일정의 담당자로 지정된 사람들
                     const ownerOpts = members.filter((mem) => assignees.has(mem.id));
+                    // 고른 장비를 세트별로 묶는다 — 세트 구성 장비가 모두 선택된 세트 순서대로, 나머지는 '개별 장비'
+                    // (촬영자가 둘이면 세트마다 담당자를 따로 정하기 위해. 예전엔 일괄 지정이 모든 장비를 바꿨다)
+                    const grouped = new Set<string>();
+                    const groups: { key: string; label: string; items: typeof selectedResources }[] = [];
+                    for (const st of equipSets) {
+                      const ids = setResourceIdsOf(st).filter((id) => !grouped.has(id));
+                      if (ids.length === 0 || !ids.every((id) => resourceIds.includes(id))) continue;
+                      ids.forEach((id) => grouped.add(id));
+                      groups.push({ key: st.id, label: `📦 ${st.name}`, items: selectedResources.filter((r) => ids.includes(r.id)) });
+                    }
+                    const loose = selectedResources.filter((r) => !grouped.has(r.id));
+                    if (loose.length) groups.push({ key: "_loose", label: groups.length ? "개별 장비" : "", items: loose });
+                    const setOwnerOf = (items: typeof selectedResources, v: string) =>
+                      setResourceOwners((prev) => {
+                        const next = { ...prev };
+                        for (const r of items) {
+                          if (v) next[r.id] = v;
+                          else delete next[r.id];
+                        }
+                        return next;
+                      });
+                    const ownerSel = (r: (typeof selectedResources)[number]) => (
+                      <select
+                        className="equip-owner"
+                        value={resourceOwners[r.id] ?? ""}
+                        onChange={(e) => setOwnerOf([r], e.target.value)}
+                        aria-label={`${r.name} 담당자`}
+                      >
+                        <option value="">등록자</option>
+                        {ownerOpts.map((mem) => <option key={mem.id} value={mem.id}>{mem.name}</option>)}
+                      </select>
+                    );
                     return (
                       <div className="equip-selected">
-                        {ownerOpts.length > 0 && selectedResources.length > 1 && (
-                          <div className="equip-bulk">
-                            <span>담당자 한 번에 지정</span>
-                            <select
-                              className="equip-owner"
-                              value=""
-                              onChange={(e) => {
-                                const v = e.target.value;
-                                if (!v) return;
-                                setResourceOwners((prev) => {
-                                  const next = { ...prev };
-                                  for (const r of selectedResources) {
-                                    if (v === "__clear") delete next[r.id];
-                                    else next[r.id] = v;
-                                  }
-                                  return next;
-                                });
-                              }}
-                              aria-label="모든 장비 담당자 일괄 지정"
-                            >
-                              <option value="">선택…</option>
-                              {ownerOpts.map((mem) => <option key={mem.id} value={mem.id}>{mem.name}</option>)}
-                              <option value="__clear">기본(등록자)으로</option>
-                            </select>
-                          </div>
-                        )}
-                        <div className="equip-sel-grid">
-                          {selectedResources.map((r) => (
-                            <div className="equip-sel-row" key={r.id}>
-                              <button type="button" className="equip-tag" onClick={() => toggleResource(r.id)} title={r.name}>
-                                <span className="equip-tag-nm">{r.name}</span> <span aria-hidden>✕</span>
-                              </button>
-                              {ownerOpts.length > 0 && (
-                                <select
-                                  className="equip-owner"
-                                  value={resourceOwners[r.id] ?? ""}
-                                  onChange={(e) => setResourceOwners((prev) => {
-                                    const next = { ...prev };
-                                    if (e.target.value) next[r.id] = e.target.value;
-                                    else delete next[r.id];
-                                    return next;
-                                  })}
-                                  aria-label={`${r.name} 담당자`}
-                                >
-                                  <option value="">등록자</option>
-                                  {ownerOpts.map((mem) => <option key={mem.id} value={mem.id}>{mem.name}</option>)}
-                                </select>
+                        {groups.map((g) => {
+                          // 묶음 담당자 — 묶음 안 장비가 모두 같은 사람이면 그 사람, 섞였으면 '따로'
+                          const owners = new Set(g.items.map((r) => resourceOwners[r.id] ?? ""));
+                          const groupVal = owners.size === 1 ? Array.from(owners)[0] : "__mixed";
+                          return (
+                            <div className="equip-ogroup" key={g.key}>
+                              {(g.label || (ownerOpts.length > 0 && g.items.length > 1)) && (
+                                <div className="equip-ogroup-head">
+                                  {g.label && <b>{g.label}</b>}
+                                  {ownerOpts.length > 0 && g.items.length > 1 && (
+                                    <select
+                                      className="equip-owner"
+                                      value={groupVal}
+                                      onChange={(e) => { if (e.target.value !== "__mixed") setOwnerOf(g.items, e.target.value); }}
+                                      aria-label={`${g.label || "장비"} 담당자 한 번에`}
+                                    >
+                                      {groupVal === "__mixed" && <option value="__mixed">담당자 섞임</option>}
+                                      <option value="">{g.label ? "이 세트 전부 등록자" : "전부 등록자"}</option>
+                                      {ownerOpts.map((mem) => <option key={mem.id} value={mem.id}>{g.label ? `이 세트 전부 ${mem.name}` : `전부 ${mem.name}`}</option>)}
+                                    </select>
+                                  )}
+                                </div>
                               )}
+                              <div className="equip-sel-grid">
+                                {g.items.map((r) => (
+                                  <div className="equip-sel-row" key={r.id}>
+                                    <button type="button" className="equip-tag" onClick={() => toggleResource(r.id)} title={r.name}>
+                                      <span className="equip-tag-nm">{r.name}{needsApproval(r) ? " (승인 필요)" : ""}</span> <span aria-hidden>✕</span>
+                                    </button>
+                                    {ownerOpts.length > 0 && ownerSel(r)}
+                                  </div>
+                                ))}
+                              </div>
                             </div>
-                          ))}
-                        </div>
+                          );
+                        })}
                         {ownerOpts.length > 0 && (
                           <p className="equip-hint" style={{ padding: "6px 2px 0" }}>
                             장비마다 담당자를 정하면 그 사람 이름으로 예약돼요 (반납 책임)
@@ -1606,6 +1690,7 @@ function TaskFormModal({
                                 {on && <Icon name="check" size={12} strokeWidth={3} />}
                               </span>
                               {r.name}
+                              {needsApproval(r) && <b className="equip-row-off off-req" title="고르면 그 과 과장에게 대여 요청이 가요">{r.ownerTeam?.name ?? "협력 과"} · 승인 필요</b>}
                               {bad && <b className="equip-row-off off-bad">{r.status === "broken" ? "고장" : "수리중"}</b>}
                               {!bad && busyBy && <b className="equip-row-off off-busy">{busyBy} 예약중</b>}
                             </button>

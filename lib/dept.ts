@@ -24,7 +24,7 @@ export const FEATURE_LABEL: Record<FeatureKey, { label: string; desc: string }> 
 };
 const ALL_OFF: DeptFeatures = { pipeline: false, assignments: false, eventPositions: false, stats: false, contests: false };
 
-export type Dept = { id: string; name: string; color: string; features: DeptFeatures; telegramChatId: string; contestFields: FieldKey[]; hiddenNav: string[] };
+export type Dept = { id: string; name: string; color: string; features: DeptFeatures; telegramChatId: string; contestFields: FieldKey[]; hiddenNav: string[]; partners: string[] };
 
 /** features 필드가 없는 과 = 기본 기능만 (사진과는 scripts/migrate-multi-dept.ts 로 명시적으로 켠다) */
 export function normalizeFeatures(f: any): DeptFeatures {
@@ -44,7 +44,11 @@ export async function getDepts(): Promise<Dept[]> {
     id: String(t._id), name: t.name, color: t.color, features: normalizeFeatures(t.features), telegramChatId: t.telegramChatId ?? "",
     contestFields: normalizeFields(t.contestFields),
     hiddenNav: cleanHiddenNav(t.hiddenNav),
+    partners: (t.partners ?? []).map(String) as string[],
   }));
+  // 협력 과는 활성 과만 남긴다 (비활성·삭제된 과 제외)
+  const active = new Set(list.map((d) => d.id));
+  for (const d of list) d.partners = d.partners.filter((p) => active.has(p) && p !== d.id);
   cache = { at: Date.now(), list };
   return list;
 }

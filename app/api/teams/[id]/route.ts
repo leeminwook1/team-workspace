@@ -29,6 +29,19 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   Object.assign(team, parsed.data);
   if (typeof body?.isActive === "boolean") team.isActive = body.isActive;
+
+  // 협력 과 — 양쪽에 함께 저장 (사진과에 영상과를 넣으면 영상과에도 사진과가 들어간다)
+  if (Array.isArray(body?.partners)) {
+    const want = Array.from(new Set<string>(body.partners.map(String))).filter((id) => id !== String(team._id) && /^[0-9a-f]{24}$/i.test(id));
+    const exist = new Set(((await Team.find({ _id: { $in: want } }).select("_id").lean()) as any[]).map((t) => String(t._id)));
+    const next = want.filter((id) => exist.has(id));
+    const prev: string[] = (team.partners ?? []).map(String);
+    team.partners = next;
+    const added = next.filter((id) => !prev.includes(id));
+    const removed = prev.filter((id) => !next.includes(id));
+    if (added.length) await Team.updateMany({ _id: { $in: added } }, { $addToSet: { partners: team._id } });
+    if (removed.length) await Team.updateMany({ _id: { $in: removed } }, { $pull: { partners: team._id } });
+  }
   await team.save();
   invalidateDepts();
 

@@ -31,6 +31,7 @@ export const taskCreateSchema = z.object({
   title: z.string().min(1, "제목을 입력하세요").max(120),
   description: z.string().max(2000).optional().default(""),
   teamIds: z.array(objectId).optional().default([]), // 부장단·관리자가 고른 과 (과원은 서버가 자기 과로)
+  partnerTeamIds: z.array(objectId).max(10).optional().default([]), // 공동 일정 — 함께 하는 협력 과 (lib/partners.ts)
   categoryId: objectId.nullable().optional(),
   assignees: z.array(objectId).optional().default([]),
   startDate: z.string().min(1), // ISO date 또는 datetime
@@ -57,6 +58,7 @@ export const taskUpdateSchema = z.object({
   title: z.string().min(1).max(120).optional(),
   description: z.string().max(2000).optional(),
   teamIds: z.array(objectId).min(1).optional(),
+  partnerTeamIds: z.array(objectId).max(10).optional(), // 공동 일정 협력 과 다시 정하기 (undefined = 변경 없음)
   categoryId: objectId.nullable().optional(),
   assignees: z.array(objectId).optional(),
   startDate: z.string().optional(),
