@@ -97,6 +97,15 @@ export default function TeamBoard({
       }),
   ];
 
+  // 과를 바꾸면 (달은 그대로라 datesSet이 안 불리므로) 지금 보는 기간을 새 과로 다시 불러온다
+  const firstTeam = useRef(true);
+  useEffect(() => {
+    if (firstTeam.current) { firstTeam.current = false; return; }
+    setOffMembers(new Set());
+    setViewEv(null);
+    if (lastRange.current) fetchOverlay(lastRange.current.from, lastRange.current.to);
+  }, [teamId, fetchOverlay]);
+
   const toggleMember = (id: string) =>
     setOffMembers((prev) => {
       const next = new Set(prev);

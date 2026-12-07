@@ -2,6 +2,9 @@ import { connectDB } from "@/lib/mongodb";
 import { Team } from "@/models/Team";
 import { json } from "@/lib/api";
 
+// 로그인 정보를 읽지 않는 GET이라 Next가 배포 시점 결과를 고정(정적)해 버린다 → 새로 만든 과가 안 보이던 원인. 매번 DB에서 읽게 한다
+export const dynamic = "force-dynamic";
+
 // GET /api/register/teams — 가입 신청 폼용 활성 팀 목록 (비로그인 접근 허용, 이름·색상만 노출)
 export async function GET() {
   await connectDB();
