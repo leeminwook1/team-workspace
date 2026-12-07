@@ -13,7 +13,7 @@ import listPlugin from "@fullcalendar/list";
 import interactionPlugin from "@fullcalendar/interaction";
 import koLocale from "@fullcalendar/core/locales/ko";
 import { Icon } from "@/components/icons";
-import { PIPELINE_STEPS, nextStep, isShootCategory, type PipelineState, type StepKey } from "@/lib/pipeline";
+import { PIPELINE_STEPS, STEP_LABEL, nextStep, isShootCategory, type PipelineState, type StepKey } from "@/lib/pipeline";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useAutoRefresh } from "@/components/useAutoRefresh";
 import { ProgramModal, type ProgramRow } from "@/components/ProgramModal";
@@ -1804,6 +1804,8 @@ function TaskDetailModal({
   const [progHydrated, setProgHydrated] = useState(task.program !== undefined);
   const [progEdit, setProgEdit] = useState(false); // 식순 편집 모달
   const [progFull, setProgFull] = useState(false); // 식순 전체보기(큐시트)
+  // 과별 촬영 진행 (상세 조회 후) — 공동 일정이면 과마다 따로
+  const [pipes, setPipes] = useState<{ teamId: string; teamName: string; keys: StepKey[]; state: PipelineState | null }[] | null>(null);
 
   // 식순 저장 — 낙관적 반영 후 PATCH. 식순만 바꾸므로 다른 로직(알림·예약·시리즈)은 타지 않는다.
   const persistProgram = useCallback(async (rows: ProgramRow[]) => {
@@ -1823,6 +1825,7 @@ function TaskDetailModal({
       .then((d) => {
         if (!alive) return;
         if (d?.task?.program) setProgram(d.task.program);
+        if (d?.task?.pipelines) setPipes(d.task.pipelines);
         if (d?.task) setProgHydrated(true); // 서버 응답 확인 후에만 식순 영역 판단
       })
       .catch(() => {});
@@ -2082,13 +2085,30 @@ function TaskDetailModal({
           askKind={(task.pipeline || isShootCategory(task.category?.name)) && task.assignees.length === 0 ? "shoot" : "meeting"} />
 
         {/* 촬영 진행 단계 */}
-        <PipelineStepper
-          taskId={task.id}
-          initial={task.pipeline ?? null}
-          canStep={canStatus}
-          canEdit={canEdit && (pipelineAllowed || !!task.pipeline)}
-          onChanged={onChanged}
-        />
+        {pipes && pipes.length > 0 ? (
+          // 과별 진행 — 공동 일정은 과마다 (사진과: …보정→보고 / 영상과: …편집→보고)
+          pipes.map((pp) => (
+            <PipelineStepper
+              key={pp.teamId}
+              taskId={task.id}
+              team={pp.teamId}
+              teamName={pipes.length > 1 ? pp.teamName : undefined}
+              keys={pp.keys}
+              initial={pp.state}
+              canStep={canStatus}
+              canEdit={canEdit}
+              onChanged={onChanged}
+            />
+          ))
+        ) : (
+          <PipelineStepper
+            taskId={task.id}
+            initial={task.pipeline ?? null}
+            canStep={canStatus}
+            canEdit={canEdit && (pipelineAllowed || !!task.pipeline)}
+            onChanged={onChanged}
+          />
+        )}
 
         {/* 상태 변경 */}
         {canStatus && (
@@ -2195,9 +2215,11 @@ function TaskDetailModal({
 }
 
 /* ── 촬영 진행 단계 (촬영 → 백업 → 셀렉 → 보정 → 보고) ── */
-function PipelineStepper({ taskId, initial, canStep, canEdit, onChanged }: {
+function PipelineStepper({ taskId, initial, canStep, canEdit, onChanged, team, teamName, keys }: {
   taskId: string; initial: PipelineState | null; canStep: boolean; canEdit: boolean; onChanged: () => void;
+  team?: string; teamName?: string; keys?: StepKey[]; // 과별 진행 (공동 일정) — 이 과 단계
 }) {
+  const stepKeys = keys ?? initial?.keys ?? PIPELINE_STEPS.filter((s) => s.key !== "edit").map((s) => s.key as StepKey);
   const [p, setP] = useState<PipelineState | null>(initial);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -2207,7 +2229,7 @@ function PipelineStepper({ taskId, initial, canStep, canEdit, onChanged }: {
     setBusy(true); setErr("");
     try {
       const res = await fetch(`/api/tasks/${taskId}/pipeline`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(team ? { ...body, team } : body),
       });
       const d = await res.json().catch(() => ({} as any));
       if (!res.ok) { setErr(d.error ?? "처리하지 못했어요."); return; }
@@ -2221,12 +2243,12 @@ function PipelineStepper({ taskId, initial, canStep, canEdit, onChanged }: {
   if (!p) {
     return canEdit ? (
       <button type="button" className="task-prog-add" disabled={busy} onClick={() => send({ on: true })}>
-        <Icon name="check" size={14} strokeWidth={2.4} /> 촬영 진행 관리 켜기 <em>(촬영→백업→셀렉→보정→보고)</em>
+        <Icon name="check" size={14} strokeWidth={2.4} /> {teamName ? `${teamName} ` : ""}촬영 진행 관리 켜기 <em>({stepKeys.map((k) => STEP_LABEL[k]).join("→")})</em>
       </button>
     ) : null;
   }
 
-  const next = nextStep(p);
+  const next = nextStep(p, stepKeys);
   const fmt = (v: any) => { const d = new Date(v); return `${d.getMonth() + 1}/${d.getDate()}`; };
   // 날짜 입력값은 KST 기준 YYYY-MM-DD
   const kstDay = (v: any) => (v ? new Date(new Date(v).getTime() + 9 * 3600_000).toISOString().slice(0, 10) : "");
@@ -2235,11 +2257,11 @@ function PipelineStepper({ taskId, initial, canStep, canEdit, onChanged }: {
   return (
     <div className="ps">
       <div className="ps-head">
-        <div className="detail-status-label" style={{ margin: 0 }}>촬영 진행</div>
+        <div className="detail-status-label" style={{ margin: 0 }}>촬영 진행{teamName && <span className="ps-dept"> · {teamName}</span>}</div>
         {canEdit && <button type="button" className="rsv-linkbtn" disabled={busy} onClick={() => send({ on: false })}>진행 관리 끄기</button>}
       </div>
       <div className="ps-row">
-        {PIPELINE_STEPS.map((s) => {
+        {PIPELINE_STEPS.filter((s) => stepKeys.includes(s.key as StepKey)).map((s) => {
           const at = p.steps[s.key as StepKey];
           return (
             <button
@@ -2256,7 +2278,7 @@ function PipelineStepper({ taskId, initial, canStep, canEdit, onChanged }: {
           );
         })}
       </div>
-      {!p.steps.select && (
+      {stepKeys.includes("select") && !p.steps.select && (
         <div className="ps-due">
           셀렉 마감
           {canStep ? (

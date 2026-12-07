@@ -6,6 +6,8 @@ import { esc, answerCallback, editTelegramMessage, type TgButton } from "./teleg
 import { STEP_KEYS, STEP_LABEL, nextStep, type StepKey } from "./pipeline";
 import { applyPipelineStep, canStepPipeline } from "./pipelineOps";
 import { canMarkReturned, type SessionUser } from "./permissions";
+import { pipeOf, pipeTeamFor, primaryTeam, stepsOf, activePipes } from "./pipelines";
+import { getDeptById } from "./dept";
 
 // 촬영 진행을 텔레그램 버튼으로 — 촬영 끝나면 [촬영 완료] → [백업 완료] → … → [보고 완료]
 // 메시지는 항상 DB의 현재 상태로 다시 그린다 (여러 명에게 간 메시지에서 누가 먼저 눌러도 나머지 버튼은 최신 상태로 갱신)
@@ -28,52 +30,61 @@ export async function myTaskReservations(user: SessionUser, taskId: string) {
     .map((r) => ({ id: String(r._id), name: byId.get(String(r.resourceId))?.name ?? "장비" }));
 }
 
-/** 진행 메시지 — 제목·일시·단계 진행표 + 다음 단계 버튼 (+ 내 장비 반납 버튼) */
-export async function renderPipeline(task: any, user: SessionUser, intro?: string): Promise<{ text: string; buttons: TgButton[][] }> {
+/** 진행 메시지 — 제목·일시·단계 진행표 + 다음 단계 버튼 (+ 내 장비 반납 버튼)
+ *  공동 일정은 과마다 진행이 따로 — teamId를 안 주면 받는 사람 과의 진행 (없으면 주관 과) */
+export async function renderPipeline(task: any, user: SessionUser, intro?: string, teamId?: string | null): Promise<{ text: string; buttons: TgButton[][] }> {
   const id = String(task._id);
+  const team = teamId ?? pipeTeamFor(task, user.teamId) ?? primaryTeam(task);
+  const pipe = pipeOf(task, team);
+  const keys = await stepsOf(team);
+  const joint = activePipes(task).length > 1;
+  const deptName = joint ? (await getDeptById(team))?.name ?? "" : "";
   const when = task.allDay ? `${md(task.startDate)} 종일` : `${md(task.startDate)} ${hm(task.startDate)}–${hm(task.endDate)}`;
-  const steps = task.pipeline?.steps ?? {};
-  const flow = STEP_KEYS.map((k) => `${steps[k] ? "✅" : "⬜"} ${STEP_LABEL[k]}`).join(" → ");
+  const steps = pipe?.steps ?? {};
+  const flow = keys.map((k) => `${steps[k] ? "✅" : "⬜"} ${STEP_LABEL[k]}`).join(" → ");
 
   // 마지막으로 처리한 사람
-  const lastKey = [...STEP_KEYS].reverse().find((k) => steps[k]);
+  const lastKey = [...keys].reverse().find((k) => steps[k]);
   let lastLine = "";
-  if (lastKey && task.pipeline?.stepBy?.[lastKey]) {
-    const by: any = await User.findById(task.pipeline.stepBy[lastKey]).select("name").lean();
+  if (lastKey && pipe?.stepBy?.[lastKey]) {
+    const by: any = await User.findById(pipe.stepBy[lastKey]).select("name").lean();
     lastLine = `\n마지막 처리: ${STEP_LABEL[lastKey]} — ${esc(by?.name ?? "")}`;
   }
-  const next = nextStep(task.pipeline);
+  const next = pipe?.on ? nextStep({ on: true, steps, reportDue: null, selectDue: null }, keys) : null;
   const head = intro ? `${intro}\n\n` : "";
   const text = [
-    `${head}📸 <b>${esc(task.title)}</b>`,
+    `${head}📸 <b>${esc(task.title)}</b>${deptName ? ` · ${esc(deptName)} 진행` : ""}`,
     `🕘 ${when}${task.location ? ` · 📍 ${esc(task.location)}` : ""}`,
     "",
     flow + lastLine,
-    !task.pipeline?.on ? "\n(촬영 진행 관리가 꺼진 일정이에요)" : !next ? "\n🎉 보고까지 끝! 일정이 완료됐어요." : "",
+    !pipe?.on ? "\n(촬영 진행 관리가 꺼진 일정이에요)" : !next ? (task.status === "done" ? "\n🎉 보고까지 끝! 일정이 완료됐어요." : "\n🎉 보고까지 끝! (다른 과 진행이 끝나면 일정이 완료돼요)") : "",
   ].join("\n");
 
   const buttons: TgButton[][] = [];
-  if (task.pipeline?.on && next) buttons.push([{ text: `✅ ${STEP_LABEL[next]} 완료`, data: `pl:${id}:${next}` }]);
+  if (pipe?.on && next) buttons.push([{ text: `✅ ${STEP_LABEL[next]} 완료`, data: `pl:${id}:${next}:${team}` }]);
   const mine = await myTaskReservations(user, id);
   if (mine.length) buttons.push([{ text: `📦 장비 반납 (${mine.length}개)`, data: `rc:t${id}:000` }]);
   return { text, buttons };
 }
 
-/** pl:<taskId>:<step> */
+/** pl:<taskId>:<step>[:<teamId>] — teamId가 없는 예전 버튼은 주관 과 진행 */
 export async function handlePipelineCallback(p: { user: SessionUser; chatId: string; messageId: number; callbackId: string; data: string }) {
-  const [, taskId, step] = p.data.split(":");
+  const [, taskId, step, teamArg] = p.data.split(":");
   const task: any = await Task.findById(taskId);
   if (!task) { await answerCallback(p.callbackId, "삭제된 일정이에요."); await editTelegramMessage(p.chatId, p.messageId, "⚠ 삭제된 일정입니다."); return; }
+  const team = teamArg || primaryTeam(task);
+  const pipe = pipeOf(task, team);
   const rerender = async (toast?: string) => {
     await answerCallback(p.callbackId, toast);
-    const r = await renderPipeline(task, p.user);
+    const r = await renderPipeline(task, p.user, undefined, team);
     await editTelegramMessage(p.chatId, p.messageId, r.text, { html: true, buttons: r.buttons });
   };
-  if (!task.pipeline?.on || !STEP_KEYS.includes(step as StepKey)) { await rerender("진행 관리가 꺼진 일정이에요."); return; }
+  const keys = await stepsOf(team);
+  if (!pipe?.on || !STEP_KEYS.includes(step as StepKey) || !keys.includes(step as StepKey)) { await rerender("진행 관리가 꺼진 일정이에요."); return; }
   // 이미 누가 처리한 단계(오래된 버튼) — 현재 상태로만 다시 그림
-  if (task.pipeline.steps?.[step]) { await rerender(`이미 ${STEP_LABEL[step as StepKey]} 완료됐어요.`); return; }
+  if (pipe.steps?.[step]) { await rerender(`이미 ${STEP_LABEL[step as StepKey]} 완료됐어요.`); return; }
   if (!canStepPipeline(p.user, task)) { await answerCallback(p.callbackId, "진행 상황을 바꿀 권한이 없어요. (담당자·과장)"); return; }
-  const r = await applyPipelineStep(task, step as StepKey, true, p.user, "텔레그램");
+  const r = await applyPipelineStep(task, step as StepKey, true, p.user, "텔레그램", team);
   await rerender(r.finished
     ? `보고 완료! 일정 종료${r.equipDone.length ? ` · 장비 ${r.equipDone.length}건 반납` : ""} 👏`
     : `${STEP_LABEL[step as StepKey]} 완료!`);

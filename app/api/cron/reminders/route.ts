@@ -19,6 +19,9 @@ import { sendEventDayBriefs } from "@/lib/eventBrief";
 import { sendAssignmentWeekReminders } from "@/lib/assignmentReminder";
 import { rsvpSummary, sendRsvpRequest } from "@/lib/rsvp";
 import { sendWeeklyReports } from "@/lib/weeklyReport";
+import { anyPipeQuery, activePipes } from "@/lib/pipelines";
+import { getDepts } from "@/lib/dept";
+import { DEFAULT_STEPS, STEP_LABEL } from "@/lib/pipeline";
 
 // 여러 팀의 팀장·부팀장을 한 번의 쿼리로 조회 → teamId별 사용자 id 목록 (N+1 방지)
 async function leadersByTeam(teamIds: string[]): Promise<Map<string, string[]>> {
@@ -354,42 +357,61 @@ export async function GET(req: Request) {
 
   // 촬영 진행 — 오늘 보고 마감 / 어제 마감인데 보고 안 됨 → 담당자(없으면 등록자)
   const yStart = new Date(start.getTime() - 86_400_000);
-  const pl: any[] = await Task.find({
-    "pipeline.on": true, "pipeline.steps.report": null,
-    "pipeline.reportDue": { $gte: yStart, $lt: end },
-  }).select("title assignees createdBy pipeline").lean();
+  // (공동 일정은 과마다 진행이 따로 — 그 과 담당자에게, 그 과 단계로)
+  const dueRange = { $gte: yStart, $lt: end };
+  const pl: any[] = await Task.find(anyPipeQuery({ "steps.report": null, reportDue: dueRange }))
+    .select("title assignees createdBy teamIds pipeline teamPipes").lean();
+  const sel: any[] = await Task.find(anyPipeQuery({ "steps.select": null, selectDue: dueRange }))
+    .select("title assignees createdBy teamIds pipeline teamPipes").lean();
+  const pipeDepts = await getDepts();
+  const assigneeTeam = new Map<string, string>(
+    ((await User.find({ _id: { $in: Array.from(new Set([...pl, ...sel].flatMap((t) => (t.assignees ?? []).map(String)))) } }).select("teamId").lean()) as any[])
+      .map((u) => [String(u._id), u.teamId ? String(u.teamId) : ""])
+  );
+  /** 이 과 진행의 알림 대상 — 그 과 담당자 (공동 일정이 아니면 담당자 전원), 없으면 등록자 */
+  const pipeRecipients = (t: any, teamId: string, joint: boolean) => {
+    const all = (t.assignees ?? []).map(String);
+    const mine = joint ? all.filter((a: string) => assigneeTeam.get(a) === teamId) : all;
+    return (mine.length ? mine : [t.createdBy]).filter(Boolean).map(String);
+  };
+  const inRange = (d: any) => d && new Date(d) >= yStart && new Date(d) < end;
+
   let reportNotified = 0;
   for (const t of pl) {
-    const overdue = new Date(t.pipeline.reportDue) < start;
-    const to = (t.assignees?.length ? t.assignees : [t.createdBy]).filter(Boolean).map(String);
-    const nextLabel = (["shoot", "backup", "select", "retouch", "report"] as const)
-      .map((k) => [k, ({ shoot: "촬영", backup: "백업", select: "셀렉", retouch: "보정", report: "보고" } as const)[k]] as const)
-      .find(([k]) => !t.pipeline.steps?.[k])?.[1] ?? "보고";
-    await notify(to, {
-      type: overdue ? "late" : "due",
-      title: overdue ? "📸 보고 마감이 지났어요" : "📸 오늘 보고 마감인 촬영이 있어요",
-      body: `${t.title} — 다음 단계: ${nextLabel}`,
-      link: "/pipeline",
-    });
-    reportNotified += to.length;
+    const pipes = activePipes(t);
+    for (const { teamId, pipe } of pipes) {
+      if (pipe.steps?.report || !inRange(pipe.reportDue)) continue;
+      const overdue = new Date(pipe.reportDue) < start;
+      const keys = pipeDepts.find((d) => d.id === teamId)?.pipelineSteps ?? DEFAULT_STEPS;
+      const nextLabel = STEP_LABEL[keys.find((k) => !pipe.steps?.[k]) ?? "report"];
+      const to = pipeRecipients(t, teamId, pipes.length > 1);
+      const deptTag = pipes.length > 1 ? `[${pipeDepts.find((d) => d.id === teamId)?.name ?? ""}] ` : "";
+      await notify(to, {
+        type: overdue ? "late" : "due",
+        title: overdue ? "📸 보고 마감이 지났어요" : "📸 오늘 보고 마감인 촬영이 있어요",
+        body: `${deptTag}${t.title} — 다음 단계: ${nextLabel}`,
+        link: "/pipeline",
+      });
+      reportNotified += to.length;
+    }
   }
 
-  // 셀렉 마감 — 오늘 마감 / 어제 마감인데 셀렉 안 됨 → 담당자(없으면 등록자)
-  const sel: any[] = await Task.find({
-    "pipeline.on": true, "pipeline.steps.select": null,
-    "pipeline.selectDue": { $gte: yStart, $lt: end },
-  }).select("title assignees createdBy pipeline").lean();
+  // 셀렉 마감 — 오늘 마감 / 어제 마감인데 셀렉 안 됨 → 그 과 담당자(없으면 등록자)
   let selectNotified = 0;
   for (const t of sel) {
-    const overdue = new Date(t.pipeline.selectDue) < start;
-    const to = (t.assignees?.length ? t.assignees : [t.createdBy]).filter(Boolean).map(String);
-    await notify(to, {
-      type: overdue ? "late" : "due",
-      title: overdue ? "🗂 셀렉 마감이 지났어요" : "🗂 오늘 셀렉 마감인 촬영이 있어요",
-      body: t.title,
-      link: "/pipeline",
-    });
-    selectNotified += to.length;
+    const pipes = activePipes(t);
+    for (const { teamId, pipe } of pipes) {
+      if (pipe.steps?.select || !inRange(pipe.selectDue)) continue;
+      const overdue = new Date(pipe.selectDue) < start;
+      const to = pipeRecipients(t, teamId, pipes.length > 1);
+      await notify(to, {
+        type: overdue ? "late" : "due",
+        title: overdue ? "🗂 셀렉 마감이 지났어요" : "🗂 오늘 셀렉 마감인 촬영이 있어요",
+        body: t.title,
+        link: "/pipeline",
+      });
+      selectNotified += to.length;
+    }
   }
 
   // 공모전 출품 마감 3일 전 — 담당자(없으면 만든 사람). 당일은 위 "오늘 마감" 알림이 간다

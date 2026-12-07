@@ -8,6 +8,7 @@ import { User } from "@/models/User";
 import { normalizeFields } from "@/lib/fields";
 import { cleanHiddenNav } from "@/lib/nav";
 import { normalizeFeatures } from "@/lib/dept";
+import { normalizeSteps } from "@/lib/pipeline";
 import TeamManager from "@/components/admin/TeamManager";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,7 @@ export default async function AdminDeptPage() {
         id: String(t._id), name: t.name, slug: t.slug, color: t.color, isActive: !!t.isActive,
         telegramChatId: t.telegramChatId ?? "", features: normalizeFeatures(t.features), contestFields: normalizeFields(t.contestFields), hiddenNav: cleanHiddenNav(t.hiddenNav), members: countBy.get(String(t._id)) ?? 0,
         partners: (t.partners ?? []).map(String),
+        pipelineSteps: normalizeSteps(t.pipelineSteps, t.name),
       }))}
     />
   );

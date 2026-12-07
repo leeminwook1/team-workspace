@@ -9,6 +9,7 @@ import { renderPipeline, myTaskReservations } from "./tgPipeline";
 import { renderChecklist } from "./tgReturn";
 import type { SessionUser, Role } from "./permissions";
 import { eveValid, wrapValid } from "./noticeMarks";
+import { activePipes } from "./pipelines";
 
 // 시간 맞춤 알림 — 30분마다 (GitHub Actions → /api/cron/frequent). 늦게·여러 번 불려도 안전하게
 // "보낼 때가 됐고 + 아직 안 보낸(표시 없음)" 것만 보내고, 보낸 표시(task.notice)를 남긴다.
@@ -59,8 +60,8 @@ export async function sendWrapPrompts(now = new Date()) {
   const tasks: any[] = await Task.find({
     endDate: { $gte: new Date(now.getTime() - 3 * DAY), $lt: now },
     status: { $ne: "done" },
-    $or: [{ categoryId: { $in: cats } }, { "pipeline.on": true }],
-  }).select("title startDate endDate allDay location assignees createdBy pipeline notice").lean();
+    $or: [{ categoryId: { $in: cats } }, { "pipeline.on": true }, { "teamPipes.on": true }],
+  }).select("title startDate endDate allDay location assignees createdBy teamIds pipeline teamPipes notice").lean();
 
   let count = 0;
   for (const t of tasks) {
@@ -76,7 +77,8 @@ export async function sendWrapPrompts(now = new Date()) {
     const claim = await Task.updateOne({ _id: t._id, "notice.wrapAt": prev }, { $set: { "notice.wrapAt": new Date() } });
     if (claim.modifiedCount === 0) continue;
 
-    const pipelineNeeded = t.pipeline?.on && !t.pipeline?.steps?.shoot;
+    // 진행이 켜져 있고 아직 '촬영'을 안 누른 과가 있으면 (공동 일정은 과마다 — 받는 사람 과의 진행 버튼이 간다)
+    const pipelineNeeded = activePipes(t).some((x) => !x.pipe.steps?.shoot);
     const assignees = (t.assignees ?? []).map(String);
     // 진행 버튼 → 담당자(없으면 등록자) / 반납 → 연동 장비를 예약한 사람
     const resv: any[] = await Reservation.find({ relatedTaskId: t._id, status: "booked" }).select("reservedBy").lean();

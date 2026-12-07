@@ -1,6 +1,7 @@
 "use client";
 import { FIELDS, FIELD_KEYS, fieldLabel, type FieldKey } from "@/lib/fields";
 import { NAV_DEFS } from "@/lib/nav";
+import { PIPELINE_STEPS, normalizeSteps, type StepKey } from "@/lib/pipeline";
 import { ModalClose } from "@/components/ModalClose";
 
 import { useState } from "react";
@@ -13,6 +14,7 @@ type TeamRow = {
   id: string; name: string; slug: string; color: string; isActive: boolean;
   telegramChatId: string; features: Features; contestFields: FieldKey[]; hiddenNav: string[]; members: number;
   partners: string[]; // 협력 과 id (양쪽에 함께 저장)
+  pipelineSteps: StepKey[]; // 촬영 진행 단계
 };
 
 // 과별 기능 — lib/dept.ts FEATURE_LABEL과 같은 순서
@@ -119,6 +121,7 @@ function DeptCard({ t, all, onEdit, onRemove }: { t: TeamRow; all: TeamRow[]; on
 function EditModal({ team, all, onClose, onSaved }: { team: TeamRow | null; all: TeamRow[]; onClose: () => void; onSaved: () => void }) {
   const isNew = !team;
   const [partners, setPartners] = useState<string[]>(team?.partners ?? []);
+  const [steps, setSteps] = useState<StepKey[]>(team?.pipelineSteps ?? normalizeSteps(null, team?.name ?? ""));
   const partnerChoices = all.filter((t) => t.id !== team?.id);
   const [name, setName] = useState(team?.name ?? "");
   const [color, setColor] = useState(team?.color ?? PRESET_COLORS[1] ?? PRESET_COLORS[0]);
@@ -147,7 +150,7 @@ function EditModal({ team, all, onClose, onSaved }: { team: TeamRow | null; all:
         body: JSON.stringify({
           name: name.trim(), slug: team?.slug ?? makeSlug(name.trim()), color, isActive: active,
           telegramChatId: tgChatId.trim(), features, contestFields: fields,
-          ...(isNew ? {} : { partners }),
+          ...(isNew ? {} : { partners, pipelineSteps: steps }),
         }),
       });
       const data = await res.json().catch(() => ({} as any));
@@ -195,6 +198,21 @@ function EditModal({ team, all, onClose, onSaved }: { team: TeamRow | null; all:
                     onClick={() => setFeatures((p) => ({ ...p, [f.key]: !p[f.key] }))}>
                     <span className="toggle-knob" />
                   </button>
+                  {f.key === "pipeline" && features.pipeline && !isNew && (
+                    <div className="dept-fields" role="group" aria-label="촬영 진행 단계">
+                      <span className="dept-fields-label">단계</span>
+                      {PIPELINE_STEPS.map((s) => {
+                        const fixed = s.key === "shoot" || s.key === "report";
+                        const on = steps.includes(s.key as StepKey);
+                        return (
+                          <button type="button" key={s.key} aria-pressed={on} disabled={fixed} className={`chip chip-btn${on ? " sel" : ""}`}
+                            onClick={() => setSteps((p) => normalizeSteps(on ? p.filter((x) => x !== s.key) : [...p, s.key as StepKey]))}>
+                            {s.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                   {f.key === "contests" && features.contests && (
                     <div className="dept-fields" role="group" aria-label="공모전·전시 관심 분야">
                       <span className="dept-fields-label">관심 분야</span>

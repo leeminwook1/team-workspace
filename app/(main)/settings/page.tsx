@@ -5,8 +5,9 @@ import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
 import { ROLE_LABEL, isDeptLead, type Role, type SessionUser } from "@/lib/permissions";
 import AccountSettings from "@/components/AccountSettings";
-import { featuresFor } from "@/lib/dept";
+import { featuresFor, getDepts } from "@/lib/dept";
 import MenuSettings from "@/components/MenuSettings";
+import DeptWorkSettings from "@/components/DeptWorkSettings";
 import { deptNavChoices, hiddenNavOf } from "@/lib/navAccess";
 import { NAV_GROUP_LABEL } from "@/lib/nav";
 
@@ -24,6 +25,9 @@ export default async function SettingsPage() {
   const su = session.user as SessionUser;
   const teamId = isDeptLead(su.role) && me.teamId?._id ? String(me.teamId._id) : null;
   const [navDefs, hiddenNav] = teamId ? await Promise.all([deptNavChoices(teamId), hiddenNavOf(su)]) : [[], []];
+  // 우리 과 협업 — 협력 과·촬영 진행 단계 (과장·부과장)
+  const allDepts = teamId ? await getDepts() : [];
+  const myDept = allDepts.find((d) => d.id === teamId) ?? null;
   const menuItems = navDefs.map((d) => ({ href: d.href, label: d.label, icon: d.icon, desc: d.desc, group: NAV_GROUP_LABEL[d.group], fixed: !!d.fixed }));
 
   return (
@@ -45,7 +49,18 @@ export default async function SettingsPage() {
       }}
       isLeader={me.role === "leader" || me.role === "vice_leader"}
       hasContests={features.contests}
-      menuSection={teamId ? <MenuSettings teamId={teamId} teamName={me.teamId?.name ?? "우리 과"} items={menuItems} initialHidden={hiddenNav} /> : null}
+      menuSection={teamId ? (
+        <>
+          {myDept && (
+            <DeptWorkSettings
+              teamId={teamId} teamName={myDept.name}
+              others={allDepts.filter((d) => d.id !== teamId).map((d) => ({ id: d.id, name: d.name, color: d.color }))}
+              initialPartners={myDept.partners} hasPipeline={myDept.features.pipeline} initialSteps={myDept.pipelineSteps}
+            />
+          )}
+          <MenuSettings teamId={teamId} teamName={me.teamId?.name ?? "우리 과"} items={menuItems} initialHidden={hiddenNav} />
+        </>
+      ) : null}
     />
   );
 }

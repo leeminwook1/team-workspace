@@ -28,6 +28,8 @@ const TeamSchema = new Schema(
     hiddenNav: { type: [String], default: [] }, // 이 과에서 숨긴 메뉴 (lib/nav.ts href) — 숨긴 것만 저장해 새 메뉴는 기본으로 보인다
     // 협력 과 — 행사 촬영처럼 자주 같이 하는 과 (양쪽에 함께 저장). 공동 일정·담당자·장비 대여 요청을 일정 화면에서 바로 (lib/partners.ts)
     partners: [{ type: Schema.Types.ObjectId, ref: "Team" }],
+    // 촬영 진행 단계 — 비어 있으면 사진과 기본(촬영·백업·셀렉·보정·보고), 이름에 '영상'이 있으면 영상 기본(촬영·백업·편집·보고) (lib/pipeline.ts)
+    pipelineSteps: { type: [String], default: undefined },
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }

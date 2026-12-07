@@ -11,6 +11,36 @@ const TaskProgramSchema = new Schema(
   { _id: true }
 );
 
+// 촬영 진행 단계 필드 — 주관 과(pipeline)와 협력 과(teamPipes)가 같은 모양을 쓴다 (lib/pipeline.ts)
+const stepDates = () => ({
+  shoot: { type: Date, default: null },
+  backup: { type: Date, default: null },
+  select: { type: Date, default: null },
+  retouch: { type: Date, default: null },
+  edit: { type: Date, default: null }, // 편집 (영상과)
+  report: { type: Date, default: null },
+});
+const stepUsers = () => ({
+  shoot: { type: Schema.Types.ObjectId, ref: "User", default: null },
+  backup: { type: Schema.Types.ObjectId, ref: "User", default: null },
+  select: { type: Schema.Types.ObjectId, ref: "User", default: null },
+  retouch: { type: Schema.Types.ObjectId, ref: "User", default: null },
+  edit: { type: Schema.Types.ObjectId, ref: "User", default: null },
+  report: { type: Schema.Types.ObjectId, ref: "User", default: null },
+});
+// 공동 일정의 협력 과 촬영 진행 — 과마다 따로 체크 (lib/pipelines.ts)
+const TeamPipeSchema = new Schema(
+  {
+    teamId: { type: Schema.Types.ObjectId, ref: "Team", required: true },
+    on: { type: Boolean, default: true },
+    steps: stepDates(),
+    stepBy: stepUsers(),
+    reportDue: { type: Date, default: null },
+    selectDue: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
 // 설계 4.3 — 업무 = 달력 이벤트
 const TaskSchema = new Schema(
   {
@@ -66,25 +96,15 @@ const TaskSchema = new Schema(
     },
 
     // 촬영 진행 관리 — 촬영 → 백업 → 셀렉 → 보정 → 보고 (lib/pipeline.ts). 각 단계 완료 시각·처리자
+    // (주관 과 = teamIds[0]의 진행. 공동 일정의 협력 과 진행은 teamPipes)
     pipeline: {
       on: { type: Boolean, default: false },
-      steps: {
-        shoot: { type: Date, default: null },
-        backup: { type: Date, default: null },
-        select: { type: Date, default: null },
-        retouch: { type: Date, default: null },
-        report: { type: Date, default: null },
-      },
-      stepBy: {
-        shoot: { type: Schema.Types.ObjectId, ref: "User", default: null },
-        backup: { type: Schema.Types.ObjectId, ref: "User", default: null },
-        select: { type: Schema.Types.ObjectId, ref: "User", default: null },
-        retouch: { type: Schema.Types.ObjectId, ref: "User", default: null },
-        report: { type: Schema.Types.ObjectId, ref: "User", default: null },
-      },
+      steps: stepDates(),
+      stepBy: stepUsers(),
       reportDue: { type: Date, default: null },
       selectDue: { type: Date, default: null }, // 셀렉 마감 — 바로 못 할 때 담당자가 정해두는 기한 (선택)
     },
+    teamPipes: { type: [TeamPipeSchema], default: [] },
 
     // 시간 맞춤 알림 보낸 표시 (중복 방지) — lib/timedNotices.ts
     notice: {
@@ -114,6 +134,7 @@ TaskSchema.index({ recurrenceId: 1, startDate: 1 }); // 반복 롤링 연장 조
 TaskSchema.index({ "rsvp.on": 1, "rsvp.targets": 1, startDate: 1 }); // 응답 대기 모임 조회
 TaskSchema.index({ deletedAt: 1 }, { sparse: true }); // 휴지통·퍼지용
 TaskSchema.index({ "pipeline.on": 1, endDate: 1 }); // 촬영 진행 보드·통계
+TaskSchema.index({ "teamPipes.teamId": 1, "teamPipes.on": 1 }); // 공동 일정 — 협력 과 촬영 진행
 
 // 소프트 삭제 기본 필터 — deletedAt 있는 문서는 모든 조회에서 제외
 // (휴지통 조회처럼 삭제분이 필요하면 쿼리에 deletedAt 조건을 직접 넣으면 이 필터를 건너뛴다)

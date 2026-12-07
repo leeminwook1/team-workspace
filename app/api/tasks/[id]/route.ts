@@ -6,6 +6,7 @@ import "@/models/User";
 import "@/models/Category";
 import { foreignMessage } from "@/lib/resourceAccess";
 import { partnersOf, validPartners, splitEquipment, notifyBorrowRequests } from "@/lib/partners";
+import { syncTeamPipes, pipelinesView } from "@/lib/pipelines";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { canEditTaskDoc, canDeleteTaskDoc, canChangeStatusAny, canCreateTaskInAll, visibleTeamIds } from "@/lib/permissions";
 import { taskUpdateSchema } from "@/lib/validations";
@@ -49,6 +50,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
 
   const linked: any[] = await Reservation.find({ relatedTaskId: t._id, status: { $in: ["booked", "pending"] } })
     .populate("resourceId", "name").populate("reservedBy", "name").select("resourceId reservedBy status").lean();
+  const pipesView = await pipelinesView(t);
 
   return json({
     task: {
@@ -73,7 +75,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       location: t.location,
       recurrenceId: t.recurrenceId ? String(t.recurrenceId) : null,
       program: (t.program ?? []).map((p: any) => ({ id: String(p._id), time: p.time ?? "", title: p.title, note: p.note ?? "", must: !!p.must })),
-      pipeline: serializePipeline(t.pipeline),
+      pipeline: pipesView[0]?.state ?? serializePipeline(t.pipeline), // 주관 과 진행
+      pipelines: pipesView, // 과별 진행 (공동 일정이면 협력 과 것도)
       rsvp: rsvpSummary(t.rsvp, user.id),
       origin: t.origin?.kind ? { kind: t.origin.kind, id: String(t.origin.id) } : null,
       // 반복 시리즈 전체 회차 수 — 전체 삭제 확인 문구용
@@ -126,6 +129,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const keep = teamIds.filter((id: string) => id === primary || !partnerSet.has(id));
     const ps = (await validPartners(primary, d.partnerTeamIds)).filter((id) => !keep.includes(id));
     task.teamIds = [...keep, ...ps];
+    await syncTeamPipes(task); // 협력 과 촬영 진행 — 새로 붙은 과는 만들고 빠진 과는 지운다
   }
 
   if (d.title !== undefined) task.title = d.title;

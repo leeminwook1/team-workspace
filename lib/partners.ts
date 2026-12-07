@@ -1,5 +1,6 @@
 import { Resource } from "@/models/Resource";
-import { getDeptById } from "./dept";
+import { Team } from "@/models/Team";
+import { getDeptById, invalidateDepts } from "./dept";
 import { ownerLeaders } from "./resourceAccess";
 import { notify } from "./notify";
 
@@ -7,6 +8,27 @@ import { notify } from "./notify";
 // · 공동 일정: 한 일정에 협력 과를 함께 붙인다 (teamIds = [주관 과, ...협력 과]) → 두 과 달력에 모두 보이고 양쪽 과장이 수정
 // · 담당자: 붙은 과 사람을 함께 배치
 // · 장비: 협력 과 장비는 일정 화면에서 바로 '대여 요청'(그 과 과장 승인) — 협력 과가 아닌 다른 과 장비는 지금처럼 자원 예약 화면에서
+
+/**
+ * 협력 과 다시 정하기 — 양쪽에 함께 저장 (사진과에 영상과를 넣으면 영상과에도 사진과가 들어간다)
+ * 반환: 새로 묶인 과·풀린 과 id
+ */
+export async function setPartners(teamId: string, requested: unknown): Promise<{ added: string[]; removed: string[] }> {
+  const want = Array.isArray(requested)
+    ? Array.from(new Set<string>(requested.map(String))).filter((id) => id !== teamId && /^[0-9a-f]{24}$/i.test(id))
+    : [];
+  const exist = new Set(((await Team.find({ _id: { $in: want }, isActive: true }).select("_id").lean()) as any[]).map((t) => String(t._id)));
+  const next = want.filter((id) => exist.has(id));
+  const team: any = await Team.findById(teamId).select("partners").lean();
+  const prev: string[] = (team?.partners ?? []).map(String);
+  const added = next.filter((id) => !prev.includes(id));
+  const removed = prev.filter((id) => !next.includes(id));
+  await Team.updateOne({ _id: teamId }, { $set: { partners: next } });
+  if (added.length) await Team.updateMany({ _id: { $in: added } }, { $addToSet: { partners: teamId } });
+  if (removed.length) await Team.updateMany({ _id: { $in: removed } }, { $pull: { partners: teamId } });
+  invalidateDepts();
+  return { added, removed };
+}
 
 /** 이 과의 협력 과 id */
 export async function partnersOf(deptId: string | null | undefined): Promise<string[]> {

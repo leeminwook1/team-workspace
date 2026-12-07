@@ -5,7 +5,8 @@ import { Resource } from "@/models/Resource";
 import { Category } from "@/models/Category";
 import { User } from "@/models/User";
 import "@/models/ResourceCategory";
-import { STEP_KEYS, STEP_LABEL } from "./pipeline";
+import { STEP_LABEL } from "./pipeline";
+import { pipeOf, pipeQuery, stepsOf } from "./pipelines";
 
 // 과별 촬영 통계 — 촬영 건수·사람별 촬영·장비 가동률·진행 단계 (그 과 일정·과원·장비 기준).
 // "촬영" = 촬영 카테고리 일정 또는 촬영 진행 관리가 켜진 일정.
@@ -37,8 +38,8 @@ export async function computeStats(range: StatsRange, teamId: string) {
   const shoots: any[] = await Task.find({
     teamIds: teamId,
     startDate: { $lt: to }, endDate: { $gte: from },
-    $or: [{ categoryId: { $in: shootCats } }, { "pipeline.on": true }],
-  }).select("title startDate endDate allDay assignees pipeline status").populate("assignees", "name").lean();
+    $or: [{ categoryId: { $in: shootCats } }, { "pipeline.on": true }, { "teamPipes.on": true }],
+  }).select("title startDate endDate allDay assignees teamIds pipeline teamPipes status").populate("assignees", "name").lean();
 
   // 월별 촬영 건수 (시작일 기준, KST)
   const monthly = Array.from({ length: months }, (_, i) => {
@@ -107,14 +108,18 @@ export async function computeStats(range: StatsRange, teamId: string) {
   const unassigned = shoots.filter((t) => !(t.assignees ?? []).length).length;
 
   // 진행 단계 — 보고 소요일(촬영 종료 → 보고), 지연, 단계별 대기
-  const reported = shoots.filter((t) => t.pipeline?.on && t.pipeline.steps?.report);
-  const turnDays = reported.map((t) => Math.max(0, (new Date(t.pipeline.steps.report).getTime() - new Date(t.endDate).getTime()) / DAY));
+  // (공동 일정은 과마다 진행이 따로 — 이 과의 진행만 본다)
+  const keys = await stepsOf(teamId);
+  const reportAt = (t: any) => pipeOf(t, teamId)?.on ? pipeOf(t, teamId).steps?.report : null;
+  const reported = shoots.filter((t) => reportAt(t));
+  const turnDays = reported.map((t) => Math.max(0, (new Date(reportAt(t)).getTime() - new Date(t.endDate).getTime()) / DAY));
   const avgTurn = turnDays.length ? turnDays.reduce((a, b) => a + b, 0) / turnDays.length : null;
-  const openPipes: any[] = await Task.find({ teamIds: teamId, "pipeline.on": true, "pipeline.steps.report": null }).select("pipeline").lean();
-  const late = openPipes.filter((t) => t.pipeline.reportDue && new Date(t.pipeline.reportDue) < now).length;
-  const stageWait = STEP_KEYS.map((k) => ({
+  const openPipes: any[] = (await Task.find(pipeQuery([teamId], { "steps.report": null })).select("teamIds pipeline teamPipes").lean())
+    .map((t: any) => pipeOf(t, teamId)).filter((p: any) => p?.on && !p.steps?.report);
+  const late = openPipes.filter((p) => p.reportDue && new Date(p.reportDue) < now).length;
+  const stageWait = keys.map((k) => ({
     label: `${STEP_LABEL[k]} 대기`,
-    value: openPipes.filter((t) => STEP_KEYS.find((s) => !t.pipeline.steps?.[s]) === k).length,
+    value: openPipes.filter((p) => keys.find((s) => !p.steps?.[s]) === k).length,
   }));
 
   // 장비 가동률 — 기간 안에서 예약(반납 포함)이 잡혀 있던 시간 비율. 겹치는 예약은 합쳐서 계산

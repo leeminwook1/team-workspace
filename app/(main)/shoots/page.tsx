@@ -10,7 +10,8 @@ import { BOARD_ROLES, canViewAllTeams, type SessionUser } from "@/lib/permission
 import { teamFilter } from "@/lib/scope";
 import { getDepts } from "@/lib/dept";
 import { DeptTabs } from "@/components/DeptTabs";
-import { STEP_KEYS, STEP_LABEL } from "@/lib/pipeline";
+import { DEFAULT_STEPS as STEP_KEYS, STEP_LABEL } from "@/lib/pipeline";
+import { pipeOf } from "@/lib/pipelines";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,9 @@ export default async function ShootsPage({ searchParams }: { searchParams: { q?:
   await connectDB();
   // 촬영 목록은 촬영 진행을 쓰는 과(사진과)만 — 다른 과 일정·사람은 나오지 않는다
   const isOrg = canViewAllTeams(user);
-  const depts = (await getDepts()).filter((d) => d.features.pipeline).map((d) => ({ id: d.id, name: d.name, color: d.color }));
+  const pipeDepts = (await getDepts()).filter((d) => d.features.pipeline);
+  const depts = pipeDepts.map((d) => ({ id: d.id, name: d.name, color: d.color }));
+  const stepsBy = new Map(pipeDepts.map((d) => [d.id, d.pipelineSteps]));
   const deptIds = depts.map((d) => d.id);
   if (!isOrg && !deptIds.includes(String(user.teamId))) redirect("/home");
   const team = isOrg && deptIds.includes(searchParams.team ?? "") ? searchParams.team! : null;
@@ -53,7 +56,7 @@ export default async function ShootsPage({ searchParams }: { searchParams: { q?:
   const page = Math.max(1, Math.min(200, Number(searchParams.page) || 1));
 
   const shootCats = (await Category.find({ name: /촬영/ }).select("_id").lean()).map((c: any) => c._id);
-  const and: any[] = [{ $or: [{ categoryId: { $in: shootCats } }, { "pipeline.on": true }] }];
+  const and: any[] = [{ $or: [{ categoryId: { $in: shootCats } }, { "pipeline.on": true }, { "teamPipes.on": true }] }];
   if (scope) and.push(scope);
   else and.push({ _id: null }); // 볼 수 있는 과가 없음
 
@@ -80,7 +83,7 @@ export default async function ShootsPage({ searchParams }: { searchParams: { q?:
       .sort(period === "upcoming" ? { startDate: 1 } : { startDate: -1 })
       .skip((page - 1) * PER_PAGE)
       .limit(PER_PAGE)
-      .select("title startDate endDate allDay location assignees teamIds pipeline status")
+      .select("title startDate endDate allDay location assignees teamIds pipeline teamPipes status")
       .populate("assignees", "name teamId")
       .lean() as Promise<any[]>,
   ]);
@@ -144,7 +147,11 @@ export default async function ShootsPage({ searchParams }: { searchParams: { q?:
           {rows.map((t) => {
             const w = when(t);
             const future = new Date(t.endDate) >= now;
-            const step = t.pipeline?.on ? STEP_KEYS.find((k) => !t.pipeline.steps?.[k]) ?? null : undefined;
+            // 진행 단계 — 보고 있는 과의 진행 (공동 일정은 과마다 따로), 없으면 주관 과
+            const viewTeam = team ?? (isOrg ? null : String(user.teamId));
+            const vp = (viewTeam && pipeOf(t, viewTeam)) || t.pipeline;
+            const vKeys = stepsBy.get(viewTeam && pipeOf(t, viewTeam) ? viewTeam : String(t.teamIds?.[0] ?? "")) ?? STEP_KEYS;
+            const step = vp?.on ? vKeys.find((k) => !vp.steps?.[k]) ?? null : undefined;
             const teams = (t.teamIds ?? []).map((id: any) => deptName.get(String(id))).filter(Boolean);
             return (
               <div className="sh-row" role="row" key={String(t._id)}>

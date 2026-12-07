@@ -32,7 +32,7 @@ export const NAV_DEFS: NavDef[] = [
   { href: "/team", label: "과원 일정", icon: "users", group: "schedule", desc: "과원 일정 겹쳐보기·부재 (과장 이상)" },
   { href: "/events", label: "행사 관리", icon: "board", group: "schedule", desc: "행사 준비·포지션" },
   { href: "/resources", label: "자원 예약", icon: "resources", group: "schedule", desc: "장비 예약·반납" },
-  { href: "/pipeline", label: "촬영 진행", icon: "check", group: "shoot", desc: "촬영 → 백업 → 셀렉 → 보정 → 보고" },
+  { href: "/pipeline", label: "촬영 진행", icon: "check", group: "shoot", desc: "촬영 → … → 보고 (과마다 단계 설정, 공동 촬영은 과별로)" },
   { href: "/shoots", label: "촬영 목록", icon: "camera", group: "shoot", desc: "지금까지 한 촬영 찾아보기" },
   { href: "/assignments", label: "과제", icon: "camera", group: "shoot", desc: "레퍼런스 촬영 과제·베스트 컷" },
   { href: "/stats", label: "통계", icon: "chart", group: "shoot", desc: "촬영 통계 (과장 이상)" },

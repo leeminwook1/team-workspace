@@ -3,6 +3,7 @@ import { Team } from "@/models/Team";
 import type { SessionUser } from "./permissions";
 import { normalizeFields, type FieldKey } from "./fields";
 import { cleanHiddenNav } from "./nav";
+import { normalizeSteps, type StepKey } from "./pipeline";
 
 // 과(=Team) — 한 사이트에서 여러 과가 함께 쓴다.
 // - 과장·부과장·과원은 소속 과 하나(User.teamId)만 보고 등록한다.
@@ -24,7 +25,7 @@ export const FEATURE_LABEL: Record<FeatureKey, { label: string; desc: string }> 
 };
 const ALL_OFF: DeptFeatures = { pipeline: false, assignments: false, eventPositions: false, stats: false, contests: false };
 
-export type Dept = { id: string; name: string; color: string; features: DeptFeatures; telegramChatId: string; contestFields: FieldKey[]; hiddenNav: string[]; partners: string[] };
+export type Dept = { id: string; name: string; color: string; features: DeptFeatures; telegramChatId: string; contestFields: FieldKey[]; hiddenNav: string[]; partners: string[]; pipelineSteps: StepKey[] };
 
 /** features 필드가 없는 과 = 기본 기능만 (사진과는 scripts/migrate-multi-dept.ts 로 명시적으로 켠다) */
 export function normalizeFeatures(f: any): DeptFeatures {
@@ -45,6 +46,7 @@ export async function getDepts(): Promise<Dept[]> {
     contestFields: normalizeFields(t.contestFields),
     hiddenNav: cleanHiddenNav(t.hiddenNav),
     partners: (t.partners ?? []).map(String) as string[],
+    pipelineSteps: normalizeSteps(t.pipelineSteps, t.name),
   }));
   // 협력 과는 활성 과만 남긴다 (비활성·삭제된 과 제외)
   const active = new Set(list.map((d) => d.id));

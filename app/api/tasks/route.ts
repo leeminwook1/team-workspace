@@ -17,12 +17,15 @@ import { addInterval, RECUR_BATCH_CAP } from "@/lib/recurrence";
 import { dateOccurrences } from "@/lib/repeatRule";
 import { foreignMessage } from "@/lib/resourceAccess";
 import { validPartners, splitEquipment, notifyBorrowRequests } from "@/lib/partners";
-import { resolveDeptId, deptHas, PICK_DEPT_MSG } from "@/lib/dept";
+import { syncTeamPipes } from "@/lib/pipelines";
+import { resolveDeptId, deptHas, PICK_DEPT_MSG, getDepts } from "@/lib/dept";
+import type { StepKey } from "@/lib/pipeline";
 import { rsvpSummary, rsvpTargetIds, defaultRsvpDeadline, sendRsvpRequest, isMeetingCategory } from "@/lib/rsvp";
 import { serializePipeline, isShootCategory, defaultReportDue } from "@/lib/pipeline";
 import { Category } from "@/models/Category";
 
-function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: string }[]>, meId?: string, nameById?: Map<string, string>) {
+function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: string }[]>, meId?: string, nameById?: Map<string, string>, stepsByTeam?: Map<string, StepKey[]>) {
+  const primary = t.teamIds?.[0] ? String(t.teamIds[0]._id ?? t.teamIds[0]) : "";
   return {
     resources: resourcesByTask?.get(String(t._id)) ?? [],
     id: String(t._id),
@@ -48,7 +51,7 @@ function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: str
     priority: t.priority,
     location: t.location,
     recurrenceId: t.recurrenceId ? String(t.recurrenceId) : null,
-    pipeline: serializePipeline(t.pipeline),
+    pipeline: serializePipeline(t.pipeline, stepsByTeam?.get(primary)), // 주관 과 진행 (과별 진행은 상세에서)
     rsvp: rsvpSummary(t.rsvp, meId, nameById),
   };
 }
@@ -119,7 +122,8 @@ export async function GET(req: Request) {
     for (const u of us) nameById.set(String(u._id), u.name);
   }
 
-  return json({ tasks: tasks.map((t: any) => serialize(t, resourcesByTask, user.id, nameById)) });
+  const stepsByTeam = new Map((await getDepts()).map((d) => [d.id, d.pipelineSteps]));
+  return json({ tasks: tasks.map((t: any) => serialize(t, resourcesByTask, user.id, nameById, stepsByTeam)) });
 }
 
 // POST /api/tasks — 일정 등록 (과 소속 전원은 자기 과에, 부장단·admin은 고른 과에)
@@ -212,7 +216,9 @@ export async function POST(req: Request) {
     const askOn = availOn || rsvpOn;
     const rsvpTargets = askOn ? await rsvpTargetIds(d.teamIds) : []; // 공동 일정이면 협력 과 과원에게도 묻는다
     const rsvp = askOn ? { on: true, kind: availOn ? "shoot" : "meeting", targets: rsvpTargets, deadline: defaultRsvpDeadline(start), responses: [] } : undefined;
-    const task = await Task.create({ ...base, startDate: start, endDate: end, ...(pipeline ? { pipeline } : {}), ...(rsvp ? { rsvp } : {}) });
+    const doc: any = { ...base, startDate: start, endDate: end, ...(pipeline ? { pipeline } : {}), ...(rsvp ? { rsvp } : {}) };
+    await syncTeamPipes(doc); // 공동 일정 — 촬영 진행을 쓰는 협력 과에도 진행을 따로 만든다
+    const task = await Task.create(doc);
     let raced: string[] = [];
     if (equip.length > 0) {
       const r = await syncTaskReservations(task, equip, window, user.id, owners, equipSplit.request);

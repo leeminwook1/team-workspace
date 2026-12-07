@@ -11,6 +11,7 @@ import { User } from "@/models/User";
 import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
 import { getDepts } from "@/lib/dept";
 import { weekStart } from "@/lib/weeklyReport";
+import { pipeOf, pipeQuery } from "@/lib/pipelines";
 
 export const dynamic = "force-dynamic";
 
@@ -31,11 +32,12 @@ export default async function OverviewPage() {
   const cards = await Promise.all(depts.map(async (d) => {
     const team = d.id;
     const [week, late, reportLate, unassigned, todo, collabIn, collabOut, unreturned, members] = await Promise.all([
-      Task.find({ teamIds: team, startDate: { $lt: sun }, endDate: { $gte: mon } }).select("assignees pipeline status").lean(),
+      Task.find({ teamIds: team, startDate: { $lt: sun }, endDate: { $gte: mon } }).select("assignees teamIds pipeline teamPipes status").lean(),
       // 마감 지났는데 완료 안 된 일정 (보류 제외, 최근 30일)
       Task.countDocuments({ teamIds: team, status: { $nin: ["done", "hold"] }, endDate: { $lt: now, $gte: new Date(now.getTime() - 30 * DAY) } }),
-      Task.countDocuments({ teamIds: team, "pipeline.on": true, "pipeline.steps.report": null, "pipeline.reportDue": { $lt: now } }),
-      Task.find({ teamIds: team, "pipeline.on": true, startDate: { $gte: now }, assignees: { $size: 0 } }).select("title startDate").sort({ startDate: 1 }).limit(3).lean(),
+      // 이 과 진행 기준 (공동 일정은 과마다 따로)
+      Task.countDocuments(pipeQuery([team], { "steps.report": null, reportDue: { $lt: now } })),
+      Task.find({ ...pipeQuery([team]), startDate: { $gte: now }, assignees: { $size: 0 } }).select("title startDate").sort({ startDate: 1 }).limit(3).lean(),
       Directive.countDocuments({ teamId: team, status: { $nin: ["done", "hold"] } }),
       CollabRequest.countDocuments({ toTeamId: team, status: "pending" }),
       CollabRequest.countDocuments({ fromTeamId: team, status: { $in: ["pending", "accepted"] } }),
@@ -50,7 +52,7 @@ export default async function OverviewPage() {
     return {
       dept: d,
       weekCount: week.length,
-      shootCount: (week as any[]).filter((t) => t.pipeline?.on).length,
+      shootCount: (week as any[]).filter((t) => pipeOf(t, team)?.on).length,
       done: (week as any[]).filter((t) => t.status === "done").length,
       late, reportLate, todo, collabIn, collabOut, unreturned,
       unassigned: (unassigned as any[]).map((t) => ({ id: String(t._id), title: t.title as string, start: t.startDate as Date })),

@@ -6,6 +6,8 @@ import { requireActiveUser, json, badId } from "@/lib/api";
 import { canManageTeams } from "@/lib/permissions";
 import { teamSchema } from "@/lib/validations";
 import { invalidateDepts } from "@/lib/dept";
+import { setPartners } from "@/lib/partners";
+import { normalizeSteps } from "@/lib/pipeline";
 
 // PATCH /api/teams/:id — 팀 수정 (이름·색상·설명·활성화, Admin만)
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -30,19 +32,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   Object.assign(team, parsed.data);
   if (typeof body?.isActive === "boolean") team.isActive = body.isActive;
 
-  // 협력 과 — 양쪽에 함께 저장 (사진과에 영상과를 넣으면 영상과에도 사진과가 들어간다)
-  if (Array.isArray(body?.partners)) {
-    const want = Array.from(new Set<string>(body.partners.map(String))).filter((id) => id !== String(team._id) && /^[0-9a-f]{24}$/i.test(id));
-    const exist = new Set(((await Team.find({ _id: { $in: want } }).select("_id").lean()) as any[]).map((t) => String(t._id)));
-    const next = want.filter((id) => exist.has(id));
-    const prev: string[] = (team.partners ?? []).map(String);
-    team.partners = next;
-    const added = next.filter((id) => !prev.includes(id));
-    const removed = prev.filter((id) => !next.includes(id));
-    if (added.length) await Team.updateMany({ _id: { $in: added } }, { $addToSet: { partners: team._id } });
-    if (removed.length) await Team.updateMany({ _id: { $in: removed } }, { $pull: { partners: team._id } });
-  }
+  // 촬영 진행 단계 (촬영·보고는 항상)
+  if (Array.isArray(body?.pipelineSteps)) team.pipelineSteps = normalizeSteps(body.pipelineSteps, team.name);
   await team.save();
+  // 협력 과 — 양쪽에 함께 저장 (lib/partners.ts)
+  if (Array.isArray(body?.partners)) await setPartners(String(team._id), body.partners);
   invalidateDepts();
 
   return json({ id: String(team._id) });
