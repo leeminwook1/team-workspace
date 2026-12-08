@@ -38,6 +38,7 @@ export const NAV_DEFS: NavDef[] = [
   { href: "/stats", label: "통계", icon: "chart", group: "shoot", desc: "촬영 통계 (과장 이상)" },
   { href: "/directives", label: "TODO", icon: "inbox", group: "work", desc: "과장이 보낸 할 일" },
   { href: "/collab", label: "협업 요청", icon: "link", group: "work", desc: "다른 과와 주고받는 요청" },
+  { href: "/meetings", label: "면담", icon: "chat", group: "work", desc: "부과장·과원 면담 일정·기록 (과장·부과장)" },
   { href: "/notices", label: "공지사항", icon: "megaphone", group: "news", desc: "전체·과 공지" },
   { href: "/contests", label: "공모전·전시", icon: "trophy", group: "news", desc: "관심 분야 공모전·서울 전시" },
   { href: "/feedback", label: "피드백", icon: "chat", group: "news", desc: "앱 개선 의견" },

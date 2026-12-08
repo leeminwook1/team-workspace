@@ -1,0 +1,32 @@
+import { Schema, models, model } from "mongoose";
+
+// 면담 — 과장은 부과장·과원을, 부과장은 과원을 만난다 (lib/meetings.ts)
+// 흐름: 후보 시간 2~3개 보내기(proposed) → 상대가 텔레그램·웹에서 고름(confirmed) → 만난 뒤 메모(done)
+// 확정되면 두 사람 '내 캘린더'에 일정이 함께 들어간다 (personalEventIds) — 과 달력에는 올리지 않는다
+const MeetingSchema = new Schema(
+  {
+    teamId: { type: Schema.Types.ObjectId, ref: "Team", required: true, index: true },
+    hostId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true }, // 면담하는 사람 (과장·부과장)
+    guestId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true }, // 면담받는 사람
+    status: { type: String, enum: ["proposed", "confirmed", "done", "cancelled"], default: "proposed", index: true },
+    slots: [{ type: Date }], // 후보 시작 시각
+    durationMin: { type: Number, default: 60, min: 15, max: 240 },
+    place: { type: String, default: "", maxlength: 120 }, // 장소 (예: 2층 카페·온라인)
+    startAt: { type: Date, default: null }, // 확정 시각
+    endAt: { type: Date, default: null },
+    wantsOther: { type: Boolean, default: false }, // 상대가 '다른 시간 원해요'를 누름
+    otherNote: { type: String, default: "", maxlength: 200 }, // 상대가 적은 가능한 시간
+    note: { type: String, default: "", maxlength: 2000 }, // 면담 메모 — 면담한 사람·과장만
+    doneAt: { type: Date, default: null },
+    personalEventIds: [{ type: Schema.Types.ObjectId, ref: "PersonalEvent" }], // 두 사람 내 캘린더 일정
+    tgMessages: [{ _id: false, chatId: String, messageId: Number }], // 상대에게 보낸 후보 시간 메시지 (확정 후 고쳐 쓰기)
+    remindedDayAt: { type: Date, default: null }, // 전날 알림
+    remindedHourAt: { type: Date, default: null }, // 1시간 전 알림
+  },
+  { timestamps: true }
+);
+
+MeetingSchema.index({ teamId: 1, guestId: 1, status: 1 });
+MeetingSchema.index({ status: 1, startAt: 1 }); // 알림
+
+export const Meeting = models.Meeting || model("Meeting", MeetingSchema);

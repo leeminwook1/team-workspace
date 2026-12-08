@@ -15,6 +15,8 @@ const PersonalEventSchema = new Schema(
     recurrenceId: { type: Schema.Types.ObjectId, default: null },
     // 매일·매주·격주·매월·d<N>(N일마다)·w<N>(N주마다)·dates(날짜 지정) — lib/repeatRule
     repeatFreq: { type: String, default: null, match: /^(daily|weekly|biweekly|monthly|dates|d\d{1,2}|w\d{1,2})$/ },
+    // 면담으로 들어간 일정 — 면담 화면에서 시간을 바꾸거나 취소하면 함께 바뀐다 (models/Meeting.ts)
+    meetingId: { type: Schema.Types.ObjectId, ref: "Meeting", default: null },
   },
   { timestamps: true }
 );

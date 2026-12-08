@@ -1,0 +1,259 @@
+import { Meeting } from "@/models/Meeting";
+import { User } from "@/models/User";
+import { PersonalEvent } from "@/models/PersonalEvent";
+import { Absence } from "@/models/Absence";
+import { Task } from "@/models/Task";
+import { notify } from "./notify";
+import { esc, sendTelegramWithId, editTelegramMessage, telegramEnabled, type TgButton } from "./telegram";
+import { isActive, type SessionUser } from "./permissions";
+
+// 면담 — 과장은 부과장·과원을, 부과장은 과원을 만난다.
+// 후보 시간을 보내면(텔레그램 버튼·웹) 상대가 고르고, 확정되면 두 사람 '내 캘린더'에 일정이 함께 들어간다.
+// 메모는 면담한 사람과 그 과 과장만 본다. 과장은 부과장 → 과원 면담 날짜도 본다.
+
+const KST = 9 * 3600_000;
+const DAY = 86_400_000;
+
+/** 면담을 잡을 수 있는 사람인가 (과장·부과장) */
+export function canHostMeetings(u: SessionUser) {
+  return isActive(u) && (u.role === "leader" || u.role === "vice_leader") && !!u.teamId;
+}
+
+/** 이 사람이 면담할 사람들 — 과장: 부과장·과원 / 부과장: 과원 (같은 과, 활성) */
+export async function guestsOf(u: SessionUser): Promise<{ id: string; name: string; role: string }[]> {
+  if (!canHostMeetings(u)) return [];
+  const roles = u.role === "leader" ? ["vice_leader", "member"] : ["member"];
+  const us: any[] = await User.find({ teamId: u.teamId, status: "active", role: { $in: roles }, _id: { $ne: u.id } })
+    .select("name role").sort({ role: -1, name: 1 }).lean();
+  return us.map((x) => ({ id: String(x._id), name: x.name, role: x.role }));
+}
+
+/** 이 상대와 면담할 수 있나 */
+export function canHostGuest(u: SessionUser, guest: { teamId: any; role: string; _id?: any; id?: string }) {
+  if (!canHostMeetings(u)) return false;
+  if (String(guest.teamId) !== String(u.teamId)) return false;
+  if (String(guest._id ?? guest.id) === u.id) return false;
+  return u.role === "leader" ? ["vice_leader", "member"].includes(guest.role) : guest.role === "member";
+}
+
+/** 면담 일정 보기 — 면담한 사람·받은 사람·그 과 과장·관리자 */
+export function canSeeMeeting(u: SessionUser, m: any) {
+  if (!isActive(u)) return false;
+  if (u.role === "admin") return true;
+  if ([String(m.hostId?._id ?? m.hostId), String(m.guestId?._id ?? m.guestId)].includes(u.id)) return true;
+  return u.role === "leader" && String(u.teamId) === String(m.teamId);
+}
+/** 면담 메모 보기 — 면담한 사람·그 과 과장·관리자 (면담받은 사람은 못 봄) */
+export function canSeeNote(u: SessionUser, m: any) {
+  if (!isActive(u)) return false;
+  if (u.role === "admin") return true;
+  if (String(m.hostId?._id ?? m.hostId) === u.id) return true;
+  return u.role === "leader" && String(u.teamId) === String(m.teamId);
+}
+/** 면담 고치기(시간 정하기·취소·메모) — 면담한 사람, 그 과 과장, 관리자 */
+export function canManageMeeting(u: SessionUser, m: any) {
+  return canSeeNote(u, m);
+}
+
+// ── 시간 ──
+const kst = (d: Date) => new Date(d.getTime() + KST);
+export function whenLabel(d: Date | string, durationMin?: number) {
+  const k = kst(new Date(d));
+  const wd = "일월화수목금토"[k.getUTCDay()];
+  const hm = (x: Date) => `${String(x.getUTCHours()).padStart(2, "0")}:${String(x.getUTCMinutes()).padStart(2, "0")}`;
+  const base = `${k.getUTCMonth() + 1}/${k.getUTCDate()}(${wd}) ${hm(k)}`;
+  return durationMin ? `${base}–${hm(new Date(k.getTime() + durationMin * 60_000))}` : base;
+}
+
+/** 두 사람이 [s, e) 동안 바쁜가 — 개인 일정·부재·담당 일정·다른 면담 */
+async function busyRanges(userIds: string[], from: Date, to: Date) {
+  const [pes, abs, tasks, mts]: any[][] = await Promise.all([
+    PersonalEvent.find({ userId: { $in: userIds }, startDate: { $lt: to }, endDate: { $gt: from } }).select("startDate endDate allDay").lean(),
+    Absence.find({ userId: { $in: userIds }, startDate: { $lte: to }, endDate: { $gte: new Date(from.getTime() - DAY) } }).select("startDate endDate").lean(),
+    Task.find({ assignees: { $in: userIds }, startDate: { $lt: to }, endDate: { $gt: from }, status: { $ne: "done" } }).select("startDate endDate allDay").lean(),
+    Meeting.find({ status: "confirmed", $or: [{ hostId: { $in: userIds } }, { guestId: { $in: userIds } }], startAt: { $lt: to }, endAt: { $gt: from } }).select("startAt endAt").lean(),
+  ]);
+  const r: [number, number][] = [];
+  const dayRange = (s: Date, e: Date) => {
+    // 종일 일정·부재 — KST 그날 0시 ~ 마지막 날 24시
+    const ks = kst(new Date(s)), ke = kst(new Date(e));
+    const a = Date.UTC(ks.getUTCFullYear(), ks.getUTCMonth(), ks.getUTCDate()) - KST;
+    const b = Date.UTC(ke.getUTCFullYear(), ke.getUTCMonth(), ke.getUTCDate()) - KST + DAY;
+    return [a, b] as [number, number];
+  };
+  for (const p of pes) r.push(p.allDay ? dayRange(p.startDate, p.endDate) : [+new Date(p.startDate), +new Date(p.endDate)]);
+  for (const a of abs) r.push(dayRange(a.startDate, a.endDate));
+  for (const t of tasks) r.push(t.allDay ? dayRange(t.startDate, t.endDate) : [+new Date(t.startDate), +new Date(t.endDate)]);
+  for (const m of mts) r.push([+new Date(m.startAt), +new Date(m.endAt)]);
+  return r;
+}
+
+/**
+ * 후보 시간 추천 — 내일부터 2주 안에서 두 사람 모두 비는 시간 (서로 다른 날로 최대 count개)
+ * 평일 저녁 19·20시, 주말 오후 14·16시를 먼저 본다
+ */
+export async function suggestSlots(hostId: string, guestId: string, durationMin = 60, count = 3): Promise<Date[]> {
+  const now = new Date();
+  const k = kst(now);
+  const todayStart = Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()) - KST;
+  const from = new Date(todayStart + DAY), to = new Date(todayStart + 15 * DAY);
+  const busy = await busyRanges([hostId, guestId], from, to);
+  const out: Date[] = [];
+  for (let d = 1; d <= 14 && out.length < count; d++) {
+    const dayStart = todayStart + d * DAY;
+    const wd = new Date(dayStart + KST).getUTCDay();
+    const hours = wd === 0 || wd === 6 ? [14, 16] : [19, 20];
+    for (const h of hours) {
+      const s = dayStart + h * 3600_000, e = s + durationMin * 60_000;
+      if (busy.some(([a, b]) => a < e && b > s)) continue;
+      out.push(new Date(s));
+      break; // 하루에 하나
+    }
+  }
+  return out;
+}
+
+// ── 텔레그램 ──
+function proposalText(m: any, hostName: string, guestName: string) {
+  const lines = [
+    `🗣 <b>${esc(hostName)} 님이 면담을 잡으려고 해요</b>`,
+    m.place ? `📍 ${esc(m.place)}` : "",
+    `⏱ ${m.durationMin}분`,
+    "",
+    m.status === "confirmed" && m.startAt
+      ? `✅ <b>${whenLabel(m.startAt, m.durationMin)}</b>로 정해졌어요. 내 캘린더에 넣어 뒀어요.`
+      : m.status === "cancelled" ? "❌ 면담이 취소됐어요."
+      : m.wantsOther ? `🙋 다른 시간을 요청했어요${m.otherNote ? ` — ${esc(m.otherNote)}` : ""}. ${esc(hostName)} 님이 다시 정할 거예요.`
+      : "가능한 시간을 눌러 주세요 👇",
+  ].filter((x) => x !== "");
+  void guestName;
+  return lines.join("\n");
+}
+function proposalButtons(m: any): TgButton[][] | undefined {
+  if (m.status !== "proposed" || m.wantsOther) return undefined;
+  const id = String(m._id);
+  const rows: TgButton[][] = (m.slots ?? []).map((s: Date, i: number) => [{ text: `✅ ${whenLabel(s)}`, data: `mt:${id}:${i}` }]);
+  rows.push([{ text: "🙋 다른 시간 원해요", data: `mt:${id}:x` }]);
+  const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
+  if (base) rows.push([{ text: "🔗 웹에서 보기", url: `${base}/meetings` }]);
+  return rows;
+}
+
+/** 후보 시간 보내기 — 상대에게 앱 알림 + 텔레그램(버튼) */
+export async function sendProposal(m: any, host: { id: string; name: string }) {
+  const guest: any = await User.findById(m.guestId).select("name telegramChatId").lean();
+  if (!guest) return;
+  await notify([String(m.guestId)], {
+    type: "meeting",
+    title: `🗣 ${host.name} 님이 면담 시간을 물어봐요`,
+    body: (m.slots ?? []).map((s: Date) => `· ${whenLabel(s)}`).join("\n") + (m.place ? `\n📍 ${m.place}` : ""),
+    link: "/meetings",
+  }, { skipTelegram: true });
+  if (!telegramEnabled() || !guest.telegramChatId) return;
+  const mid = await sendTelegramWithId(guest.telegramChatId, proposalText(m, host.name, guest.name), { html: true, buttons: proposalButtons(m) });
+  if (mid) await Meeting.updateOne({ _id: m._id }, { $push: { tgMessages: { chatId: guest.telegramChatId, messageId: mid } } });
+}
+
+/** 보낸 텔레그램 메시지를 지금 상태로 고쳐 쓰기 (확정·취소·다른 시간 요청 뒤) */
+export async function refreshProposalMessages(m: any) {
+  if (!telegramEnabled() || !(m.tgMessages ?? []).length) return;
+  const [host, guest]: any[] = await Promise.all([
+    User.findById(m.hostId).select("name").lean(), User.findById(m.guestId).select("name").lean(),
+  ]);
+  const text = proposalText(m, host?.name ?? "", guest?.name ?? "");
+  await Promise.allSettled((m.tgMessages ?? []).map((t: any) => editTelegramMessage(t.chatId, t.messageId, text, { html: true, buttons: proposalButtons(m) })));
+}
+
+// ── 확정·취소 ──
+/** 내 캘린더 일정 다시 만들기 (확정 시각 기준) */
+async function syncPersonalEvents(m: any) {
+  if (m.personalEventIds?.length) await PersonalEvent.deleteMany({ _id: { $in: m.personalEventIds } });
+  m.personalEventIds = [];
+  if (m.status !== "confirmed" && m.status !== "done") return;
+  if (!m.startAt) return;
+  const [host, guest]: any[] = await Promise.all([
+    User.findById(m.hostId).select("name").lean(), User.findById(m.guestId).select("name").lean(),
+  ]);
+  const created = await PersonalEvent.insertMany([
+    { userId: m.hostId, title: `🗣 면담 — ${guest?.name ?? ""}`, location: m.place ?? "", memo: "면담 화면에서 관리해요", startDate: m.startAt, endDate: m.endAt, allDay: false, meetingId: m._id },
+    { userId: m.guestId, title: `🗣 면담 — ${host?.name ?? ""}`, location: m.place ?? "", memo: "면담 일정 (시간 변경은 면담을 잡은 분께)", startDate: m.startAt, endDate: m.endAt, allDay: false, meetingId: m._id },
+  ]);
+  m.personalEventIds = created.map((e: any) => e._id);
+}
+
+/** 시각 확정 — 두 사람 내 캘린더에 넣고 알림 (m은 mongoose 문서) */
+export async function confirmMeeting(m: any, start: Date, actor: SessionUser) {
+  m.status = "confirmed";
+  m.startAt = start;
+  m.endAt = new Date(start.getTime() + (m.durationMin ?? 60) * 60_000);
+  m.wantsOther = false;
+  m.remindedDayAt = null;
+  m.remindedHourAt = null;
+  await syncPersonalEvents(m);
+  await m.save();
+  const others = [String(m.hostId), String(m.guestId)].filter((id) => id !== actor.id);
+  await notify(others, {
+    type: "meeting",
+    title: `🗣 면담 시간이 정해졌어요 — ${whenLabel(m.startAt, m.durationMin)}`,
+    body: `${m.place ? `📍 ${m.place}\n` : ""}내 캘린더에 넣어 뒀어요.`,
+    link: "/meetings",
+  });
+  await refreshProposalMessages(m);
+}
+
+/** 취소 — 내 캘린더 일정도 지운다 */
+export async function cancelMeeting(m: any, actor: SessionUser) {
+  m.status = "cancelled";
+  await syncPersonalEvents(m);
+  await m.save();
+  const others = [String(m.hostId), String(m.guestId)].filter((id) => id !== actor.id);
+  await notify(others, { type: "meeting", title: "🗣 면담이 취소됐어요", body: m.startAt ? whenLabel(m.startAt) : "", link: "/meetings" });
+  await refreshProposalMessages(m);
+}
+
+/**
+ * 면담 알림 — 30분마다 크론에서
+ *  · 전날 (전날 18시 이후 실행분에서, 내일 면담) → 두 사람에게
+ *  · 1시간 전 (시작 90분 안으로 들어온 면담) → 두 사람에게
+ */
+export async function sendMeetingReminders(now = new Date()) {
+  const k = kst(now);
+  const todayStart = Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()) - KST;
+  let sent = 0;
+  // 전날 — 저녁에 한 번
+  if (k.getUTCHours() >= 18) {
+    const list: any[] = await Meeting.find({
+      status: "confirmed", remindedDayAt: null,
+      startAt: { $gte: new Date(todayStart + DAY), $lt: new Date(todayStart + 2 * DAY) },
+    }).populate("hostId", "name").populate("guestId", "name").lean();
+    for (const m of list) {
+      const claim = await Meeting.updateOne({ _id: m._id, remindedDayAt: null }, { $set: { remindedDayAt: now } });
+      if (claim.modifiedCount === 0) continue;
+      for (const [me, other] of [[m.hostId, m.guestId], [m.guestId, m.hostId]]) {
+        await notify([String(me._id)], { type: "meeting", title: `🗣 내일 면담 — ${other?.name ?? ""}`, body: `${whenLabel(m.startAt, m.durationMin)}${m.place ? ` · 📍 ${m.place}` : ""}`, link: "/meetings" });
+        sent++;
+      }
+    }
+  }
+  // 1시간 전
+  const soon: any[] = await Meeting.find({
+    status: "confirmed", remindedHourAt: null,
+    startAt: { $gt: now, $lte: new Date(now.getTime() + 90 * 60_000) },
+  }).populate("hostId", "name").populate("guestId", "name").lean();
+  for (const m of soon) {
+    const claim = await Meeting.updateOne({ _id: m._id, remindedHourAt: null }, { $set: { remindedHourAt: now } });
+    if (claim.modifiedCount === 0) continue;
+    for (const [me, other] of [[m.hostId, m.guestId], [m.guestId, m.hostId]]) {
+      await notify([String(me._id)], { type: "meeting", title: `🗣 곧 면담 — ${other?.name ?? ""}`, body: `${whenLabel(m.startAt, m.durationMin)}${m.place ? ` · 📍 ${m.place}` : ""}`, link: "/meetings" });
+      sent++;
+    }
+  }
+  return sent;
+}
+
+/** 장소·시간 길이 바뀌면 내 캘린더도 */
+export async function resyncMeeting(m: any) {
+  if (m.startAt) m.endAt = new Date(new Date(m.startAt).getTime() + (m.durationMin ?? 60) * 60_000);
+  await syncPersonalEvents(m);
+  await m.save();
+}

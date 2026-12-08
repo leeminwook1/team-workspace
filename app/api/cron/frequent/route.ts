@@ -2,6 +2,7 @@ import { connectDB } from "@/lib/mongodb";
 import { json } from "@/lib/api";
 import { isRetiredDeployment } from "@/lib/deployment";
 import { sendEveningBriefs, sendWrapPrompts } from "@/lib/timedNotices";
+import { sendMeetingReminders } from "@/lib/meetings";
 
 // GET /api/cron/frequent — 30분마다 (GitHub Actions .github/workflows/cron-frequent.yml 이 호출).
 // Vercel 무료 요금제 크론은 하루 1번뿐이라 시간 맞춤 알림은 외부에서 부른다. Authorization: Bearer <CRON_SECRET> 필수.
@@ -19,5 +20,6 @@ export async function GET(req: Request) {
   await connectDB();
   const eve = await sendEveningBriefs();
   const wrap = await sendWrapPrompts();
-  return json({ ok: true, eveningBriefs: eve, wrapPrompts: wrap });
+  const meet = await sendMeetingReminders(); // 면담 전날·1시간 전
+  return json({ ok: true, eveningBriefs: eve, wrapPrompts: wrap, meetingReminders: meet });
 }
