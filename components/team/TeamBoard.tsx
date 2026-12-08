@@ -309,19 +309,30 @@ function TeamMobileMonth({ monthDate, events, members, colorOf, selected, onSele
       </div>
       <div className="mc-grid">
         {cells.map((c) => {
-          // 칸에는 사람 이름만 (같은 사람 일정이 여러 개면 한 번) — 시간·제목은 아래 목록에서
+          // 칸에는 일정마다 시작 시각(위) + 이름(아래) — 제목·장소는 아래 목록에서
           const list = c.inMonth ? events.filter((e) => covers(e, c.day)).sort(byTime) : [];
-          const people = Array.from(new Set(list.map((e) => e.userId)));
           const isToday = c.day === today, isSel = c.day === selected;
+          // 시작 시각 — 그날 시작이면 "8:30", 전날부터 이어지면 "~", 종일이면 "종일"
+          const startText = (e: OverlayEvent) => {
+            if (e.allDay) return "종일";
+            if (ymd(new Date(e.startDate)) !== c.day) return "~";
+            const d = new Date(e.startDate);
+            return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+          };
           return (
             <button key={c.day} className={`mc-day rich${c.inMonth ? "" : " out"}${isToday ? " today" : isSel ? " sel" : ""}`}
               onClick={() => onSelect(c.day)} aria-label={`${c.num}일${list.length ? ` 일정 ${list.length}개` : ""}`}>
               <span className={`mc-num${c.wd === 0 ? " sun" : c.wd === 6 ? " sat" : ""}`}>{c.num}</span>
-              {people.slice(0, 3).map((uid) => {
-                const col = colorOf.get(uid) ?? "#8b95a1";
-                return <span key={uid} className="mc-evbar" style={{ background: col + "24", color: col, borderLeftColor: col }}>{nameOf(uid)}</span>;
+              {list.slice(0, 3).map((e) => {
+                const col = colorOf.get(e.userId) ?? "#8b95a1";
+                return (
+                  <span key={e.id} className="mc-evbar tb2" style={{ background: col + "24", color: col, borderLeftColor: col }}>
+                    <span className="tb2-t">{startText(e)}</span>
+                    <span className="tb2-n">{nameOf(e.userId)}</span>
+                  </span>
+                );
               })}
-              {people.length > 3 && <span className="mc-evmore">+{people.length - 3}</span>}
+              {list.length > 3 && <span className="mc-evmore">+{list.length - 3}</span>}
             </button>
           );
         })}

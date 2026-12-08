@@ -2410,6 +2410,10 @@ a { color: inherit; text-decoration: none; }
   white-space: nowrap; overflow: hidden; text-overflow: clip; text-align: left;
 }
 .mc-evbar.done { opacity: 0.45; text-decoration: line-through; }
+/* 과원 일정 모바일 — 시간(위) + 이름(아래) 두 줄 */
+.mc-evbar.tb2 { display: flex; flex-direction: column; padding-top: 1px; padding-bottom: 1px; }
+.mc-evbar.tb2 .tb2-t { font-size: 9px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.04em; overflow: hidden; text-overflow: clip; }
+.mc-evbar.tb2 .tb2-n { font-size: 9.5px; overflow: hidden; text-overflow: clip; }
 .mc-evmore { font-size: 9.5px; font-weight: 700; color: var(--ink-faint); line-height: 1.2; text-align: center; }
 .mc-grid:not(.mc-week) .mc-day.rich { border-bottom: 1px solid var(--line); border-radius: 0; }
 /* 다른 달 칸은 내용만 숨기고 칸(구분선)은 유지 — 마지막 줄 선이 30일에서 끊기지 않게 */
