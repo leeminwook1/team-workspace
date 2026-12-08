@@ -49,6 +49,18 @@ export default function TeamBoard({
   const [offMembers, setOffMembers] = useState<Set<string>>(new Set()); // 레전드에서 끈 멤버
   const [curStart, setCurStart] = useState<Date | null>(null);
   const [viewEv, setViewEv] = useState<{ ownerName: string; ev: OverlayEvent } | null>(null); // 개인일정 읽기전용 상세
+  // 모바일(≤640px)은 칸이 좁아 시간·이름이 잘리므로 '이름 막대 달력 + 선택한 날 목록'으로 보여준다 (내 캘린더와 같은 방식)
+  const [isMobile, setIsMobile] = useState(false);
+  const [mSel, setMSel] = useState(() => ymd(new Date()));
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 640px)");
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  // 데스크톱으로 돌아오면 숨겨져 있던 달력 크기 재계산
+  useEffect(() => { if (!isMobile) setTimeout(() => calRef.current?.getApi()?.updateSize(), 60); }, [isMobile]);
 
   const colorOf = useMemo(() => {
     const map = new Map<string, string>();
@@ -120,6 +132,16 @@ export default function TeamBoard({
     }
   }, ["personal"]);
 
+  useEffect(() => {
+    if (!curStart) return;
+    const mk = `${curStart.getFullYear()}-${String(curStart.getMonth() + 1).padStart(2, "0")}`;
+    if (!mSel.startsWith(mk)) {
+      const today = ymd(new Date());
+      setMSel(today.startsWith(mk) ? today : `${mk}-01`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [curStart]);
+
   const api = () => calRef.current?.getApi();
   const monthLabel = curStart ? `${curStart.getFullYear()}년 ${curStart.getMonth() + 1}월` : "";
 
@@ -171,7 +193,19 @@ export default function TeamBoard({
         <p className="err-msg" style={{ marginBottom: 10 }}>개인 일정을 불러오지 못했어요. 네트워크 확인 후 달을 이동하면 다시 시도합니다.</p>
       )}
 
-      <div className="card cal-card pc-cal" style={{ padding: 14 }}>
+      {isMobile && curStart && (
+        <TeamMobileMonth
+          monthDate={curStart}
+          events={events.filter((e) => !offMembers.has(e.userId))}
+          members={members}
+          colorOf={colorOf}
+          selected={mSel}
+          onSelect={setMSel}
+          onOpen={(ev) => setViewEv({ ownerName: members.find((m) => m.id === ev.userId)?.name ?? "", ev })}
+        />
+      )}
+
+      <div className="card cal-card pc-cal" style={{ padding: 14, display: isMobile ? "none" : undefined }}>
         <FullCalendar
           ref={calRef}
           plugins={[dayGridPlugin]}
@@ -229,6 +263,87 @@ export default function TeamBoard({
         </div>
       )}
 
+    </div>
+  );
+}
+
+const WD = ["일", "월", "화", "수", "목", "금", "토"];
+function ymd(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/* ── 모바일 월간 — 칸에는 사람 이름 막대(색 = 사람), 아래에 고른 날의 일정 전체 (시간·이름·제목·장소) ── */
+function TeamMobileMonth({ monthDate, events, members, colorOf, selected, onSelect, onOpen }: {
+  monthDate: Date; events: OverlayEvent[]; members: OverlayMember[]; colorOf: Map<string, string>;
+  selected: string; onSelect: (day: string) => void; onOpen: (ev: OverlayEvent) => void;
+}) {
+  const today = ymd(new Date());
+  const y = monthDate.getFullYear(), m = monthDate.getMonth();
+  const days = new Date(y, m + 1, 0).getDate();
+  const offset = new Date(y, m, 1).getDay();
+  const total = Math.ceil((offset + days) / 7) * 7;
+  const cells = Array.from({ length: total }, (_, i) => {
+    const d = new Date(y, m, i - offset + 1);
+    return { day: ymd(d), num: d.getDate(), inMonth: d.getMonth() === m, wd: d.getDay() };
+  });
+  const nameOf = (id: string) => members.find((x) => x.id === id)?.name ?? "";
+  // 그날에 걸치는지 (종일 끝날은 포함)
+  const covers = (e: OverlayEvent, day: string) => ymd(new Date(e.startDate)) <= day && day <= ymd(new Date(e.endDate));
+  const byTime = (a: OverlayEvent, b: OverlayEvent) => (a.allDay === b.allDay ? a.startDate.localeCompare(b.startDate) : a.allDay ? -1 : 1);
+  const dayList = events.filter((e) => covers(e, selected)).sort(byTime);
+  const md = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}`;
+  const whenText = (e: OverlayEvent) => {
+    if (e.allDay) {
+      const s = ymd(new Date(e.startDate)), en = ymd(new Date(e.endDate));
+      return s === en ? "하루 종일" : `하루 종일 · ${md(s)}~${md(en)}`;
+    }
+    const sameDay = new Date(e.startDate).toDateString() === new Date(e.endDate).toDateString();
+    return sameDay ? `${hhmm(e.startDate)}–${hhmm(e.endDate)}` : `${md(ymd(new Date(e.startDate)))} ${hhmm(e.startDate)} ~ ${md(ymd(new Date(e.endDate)))} ${hhmm(e.endDate)}`;
+  };
+  const sel = new Date(`${selected}T00:00`);
+
+  return (
+    <div className="card mcal-card">
+      <div className="mc-grid mc-week">
+        {WD.map((w, i) => <span key={w} className={`mc-wd${i === 0 ? " sun" : i === 6 ? " sat" : ""}`}>{w}</span>)}
+      </div>
+      <div className="mc-grid">
+        {cells.map((c) => {
+          // 칸에는 사람 이름만 (같은 사람 일정이 여러 개면 한 번) — 시간·제목은 아래 목록에서
+          const list = c.inMonth ? events.filter((e) => covers(e, c.day)).sort(byTime) : [];
+          const people = Array.from(new Set(list.map((e) => e.userId)));
+          const isToday = c.day === today, isSel = c.day === selected;
+          return (
+            <button key={c.day} className={`mc-day rich${c.inMonth ? "" : " out"}${isToday ? " today" : isSel ? " sel" : ""}`}
+              onClick={() => onSelect(c.day)} aria-label={`${c.num}일${list.length ? ` 일정 ${list.length}개` : ""}`}>
+              <span className={`mc-num${c.wd === 0 ? " sun" : c.wd === 6 ? " sat" : ""}`}>{c.num}</span>
+              {people.slice(0, 3).map((uid) => {
+                const col = colorOf.get(uid) ?? "#8b95a1";
+                return <span key={uid} className="mc-evbar" style={{ background: col + "24", color: col, borderLeftColor: col }}>{nameOf(uid)}</span>;
+              })}
+              {people.length > 3 && <span className="mc-evmore">+{people.length - 3}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mc-agenda">
+        <div className="mc-agenda-head">
+          {sel.getMonth() + 1}월 {sel.getDate()}일 {WD[sel.getDay()]}요일 {selected === today && <b>오늘</b>}
+        </div>
+        {dayList.length === 0 && <div className="mc-empty">이 날짜엔 과원 개인 일정이 없어요.</div>}
+        {dayList.map((e) => {
+          const col = colorOf.get(e.userId) ?? "#8b95a1";
+          return (
+            <button key={e.id} className="mc-item mc-item-btn" onClick={() => onOpen(e)}>
+              <span className="mc-bar" style={{ background: col }} />
+              <span className="mc-item-body">
+                <span className="mc-item-title"><b style={{ color: col }}>{nameOf(e.userId)}</b> · {e.title}</span>
+                <span className="mc-item-sub">{whenText(e)}{e.location && ` · ${e.location}`}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
