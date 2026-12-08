@@ -20,6 +20,7 @@ function serialize(e: any) {
     allDay: e.allDay,
     recurrenceId: e.recurrenceId ? String(e.recurrenceId) : null,
     repeatFreq: e.repeatFreq ?? null,
+    meetingId: e.meetingId ? String(e.meetingId) : null, // 면담으로 들어간 일정 (면담 화면에서 관리)
   };
 }
 

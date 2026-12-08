@@ -12,6 +12,7 @@ const MeetingSchema = new Schema(
     slots: [{ type: Date }], // 후보 시작 시각
     durationMin: { type: Number, default: 60, min: 15, max: 240 },
     place: { type: String, default: "", maxlength: 120 }, // 장소 (예: 2층 카페·온라인)
+    placeUrl: { type: String, default: "", maxlength: 500 }, // 장소 링크 (지도·카페 페이지·온라인 회의 주소)
     startAt: { type: Date, default: null }, // 확정 시각
     endAt: { type: Date, default: null },
     wantsOther: { type: Boolean, default: false }, // 상대가 '다른 시간 원해요'를 누름

@@ -55,6 +55,17 @@ export function canManageMeeting(u: SessionUser, m: any) {
   return canSeeNote(u, m);
 }
 
+/** 장소 링크 정리 — http(s) 주소만 (없거나 이상하면 빈 값) */
+export function cleanPlaceUrl(v: unknown): string {
+  if (typeof v !== "string") return "";
+  let u = v.trim().slice(0, 500);
+  if (!u) return "";
+  if (!/^https?:\/\//i.test(u)) u = `https://${u}`; // naver.me/… 처럼 앞을 빼고 붙여 넣은 경우
+  try { const x = new URL(u); return x.protocol === "http:" || x.protocol === "https:" ? x.toString() : ""; } catch { return ""; }
+}
+/** 알림 본문의 장소 줄 */
+const placeLine = (m: any) => (m.place || m.placeUrl ? `📍 ${m.place || "장소"}${m.placeUrl ? ` ${m.placeUrl}` : ""}` : "");
+
 // ── 시간 ──
 const kst = (d: Date) => new Date(d.getTime() + KST);
 export function whenLabel(d: Date | string, durationMin?: number) {
@@ -117,7 +128,7 @@ export async function suggestSlots(hostId: string, guestId: string, durationMin 
 function proposalText(m: any, hostName: string, guestName: string) {
   const lines = [
     `🗣 <b>${esc(hostName)} 님이 면담을 잡으려고 해요</b>`,
-    m.place ? `📍 ${esc(m.place)}` : "",
+    m.placeUrl ? `📍 <a href="${esc(m.placeUrl)}">${esc(m.place || "장소 보기")}</a>` : m.place ? `📍 ${esc(m.place)}` : "",
     `⏱ ${m.durationMin}분`,
     "",
     m.status === "confirmed" && m.startAt
@@ -130,10 +141,13 @@ function proposalText(m: any, hostName: string, guestName: string) {
   return lines.join("\n");
 }
 function proposalButtons(m: any): TgButton[][] | undefined {
-  if (m.status !== "proposed" || m.wantsOther) return undefined;
+  // 장소 링크 — 지도·카페 페이지 바로 열기
+  const placeBtn: TgButton[][] = m.placeUrl ? [[{ text: `📍 ${m.place ? `${m.place} ` : ""}장소 보기`.slice(0, 60), url: m.placeUrl }]] : [];
+  if (m.status !== "proposed" || m.wantsOther) return placeBtn.length && m.status === "confirmed" ? placeBtn : undefined;
   const id = String(m._id);
   const rows: TgButton[][] = (m.slots ?? []).map((s: Date, i: number) => [{ text: `✅ ${whenLabel(s)}`, data: `mt:${id}:${i}` }]);
   rows.push([{ text: "🙋 다른 시간 원해요", data: `mt:${id}:x` }]);
+  rows.push(...placeBtn);
   const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
   if (base) rows.push([{ text: "🔗 웹에서 보기", url: `${base}/meetings` }]);
   return rows;
@@ -146,7 +160,7 @@ export async function sendProposal(m: any, host: { id: string; name: string }) {
   await notify([String(m.guestId)], {
     type: "meeting",
     title: `🗣 ${host.name} 님이 면담 시간을 물어봐요`,
-    body: (m.slots ?? []).map((s: Date) => `· ${whenLabel(s)}`).join("\n") + (m.place ? `\n📍 ${m.place}` : ""),
+    body: (m.slots ?? []).map((s: Date) => `· ${whenLabel(s)}`).join("\n") + (placeLine(m) ? `\n${placeLine(m)}` : ""),
     link: "/meetings",
   }, { skipTelegram: true });
   if (!telegramEnabled() || !guest.telegramChatId) return;
@@ -175,8 +189,8 @@ async function syncPersonalEvents(m: any) {
     User.findById(m.hostId).select("name").lean(), User.findById(m.guestId).select("name").lean(),
   ]);
   const created = await PersonalEvent.insertMany([
-    { userId: m.hostId, title: `🗣 면담 — ${guest?.name ?? ""}`, location: m.place ?? "", memo: "면담 화면에서 관리해요", startDate: m.startAt, endDate: m.endAt, allDay: false, meetingId: m._id },
-    { userId: m.guestId, title: `🗣 면담 — ${host?.name ?? ""}`, location: m.place ?? "", memo: "면담 일정 (시간 변경은 면담을 잡은 분께)", startDate: m.startAt, endDate: m.endAt, allDay: false, meetingId: m._id },
+    { userId: m.hostId, title: `🗣 면담 — ${guest?.name ?? ""}`, location: m.place ?? "", memo: [m.placeUrl && `장소 링크: ${m.placeUrl}`, "면담 화면에서 관리해요"].filter(Boolean).join("\n"), startDate: m.startAt, endDate: m.endAt, allDay: false, meetingId: m._id },
+    { userId: m.guestId, title: `🗣 면담 — ${host?.name ?? ""}`, location: m.place ?? "", memo: [m.placeUrl && `장소 링크: ${m.placeUrl}`, "면담 일정 (시간 변경은 면담을 잡은 분께)"].filter(Boolean).join("\n"), startDate: m.startAt, endDate: m.endAt, allDay: false, meetingId: m._id },
   ]);
   m.personalEventIds = created.map((e: any) => e._id);
 }
@@ -195,7 +209,7 @@ export async function confirmMeeting(m: any, start: Date, actor: SessionUser) {
   await notify(others, {
     type: "meeting",
     title: `🗣 면담 시간이 정해졌어요 — ${whenLabel(m.startAt, m.durationMin)}`,
-    body: `${m.place ? `📍 ${m.place}\n` : ""}내 캘린더에 넣어 뒀어요.`,
+    body: `${placeLine(m) ? `${placeLine(m)}\n` : ""}내 캘린더에 넣어 뒀어요.`,
     link: "/meetings",
   });
   await refreshProposalMessages(m);
@@ -230,7 +244,7 @@ export async function sendMeetingReminders(now = new Date()) {
       const claim = await Meeting.updateOne({ _id: m._id, remindedDayAt: null }, { $set: { remindedDayAt: now } });
       if (claim.modifiedCount === 0) continue;
       for (const [me, other] of [[m.hostId, m.guestId], [m.guestId, m.hostId]]) {
-        await notify([String(me._id)], { type: "meeting", title: `🗣 내일 면담 — ${other?.name ?? ""}`, body: `${whenLabel(m.startAt, m.durationMin)}${m.place ? ` · 📍 ${m.place}` : ""}`, link: "/meetings" });
+        await notify([String(me._id)], { type: "meeting", title: `🗣 내일 면담 — ${other?.name ?? ""}`, body: `${whenLabel(m.startAt, m.durationMin)}${placeLine(m) ? ` · ${placeLine(m)}` : ""}`, link: "/meetings" });
         sent++;
       }
     }
@@ -244,7 +258,7 @@ export async function sendMeetingReminders(now = new Date()) {
     const claim = await Meeting.updateOne({ _id: m._id, remindedHourAt: null }, { $set: { remindedHourAt: now } });
     if (claim.modifiedCount === 0) continue;
     for (const [me, other] of [[m.hostId, m.guestId], [m.guestId, m.hostId]]) {
-      await notify([String(me._id)], { type: "meeting", title: `🗣 곧 면담 — ${other?.name ?? ""}`, body: `${whenLabel(m.startAt, m.durationMin)}${m.place ? ` · 📍 ${m.place}` : ""}`, link: "/meetings" });
+      await notify([String(me._id)], { type: "meeting", title: `🗣 곧 면담 — ${other?.name ?? ""}`, body: `${whenLabel(m.startAt, m.durationMin)}${placeLine(m) ? ` · ${placeLine(m)}` : ""}`, link: "/meetings" });
       sent++;
     }
   }

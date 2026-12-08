@@ -2,7 +2,7 @@ import { connectDB } from "@/lib/mongodb";
 import { Meeting } from "@/models/Meeting";
 import { User } from "@/models/User";
 import { requireActiveUser, json, limitWrites } from "@/lib/api";
-import { canHostMeetings, canHostGuest, canSeeNote, canManageMeeting, guestsOf, suggestSlots, sendProposal, confirmMeeting } from "@/lib/meetings";
+import { canHostMeetings, canHostGuest, canSeeNote, canManageMeeting, guestsOf, suggestSlots, sendProposal, confirmMeeting, cleanPlaceUrl } from "@/lib/meetings";
 
 const ROLE_NAME: Record<string, string> = { leader: "과장", vice_leader: "부과장", member: "과원" };
 
@@ -16,6 +16,7 @@ function serialize(m: any, user: any) {
     slots: (m.slots ?? []).map((s: Date) => new Date(s).toISOString()),
     durationMin: m.durationMin ?? 60,
     place: m.place ?? "",
+    placeUrl: m.placeUrl ?? "",
     startAt: m.startAt ? new Date(m.startAt).toISOString() : null,
     endAt: m.endAt ? new Date(m.endAt).toISOString() : null,
     wantsOther: !!m.wantsOther,
@@ -62,7 +63,7 @@ export async function GET() {
   });
 }
 
-// POST /api/meetings — 면담 잡기 { guestId, slots?: ISO[], durationMin?, place? } (slots가 없으면 비는 시간 추천해서 보냄)
+// POST /api/meetings — 면담 잡기 { guestId, slots?: ISO[], durationMin?, place?, placeUrl? } (slots가 없으면 비는 시간 추천해서 보냄)
 export async function POST(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
@@ -77,6 +78,7 @@ export async function POST(req: Request) {
 
   const durationMin = Math.min(240, Math.max(15, Number(body?.durationMin) || 60));
   const place = typeof body?.place === "string" ? body.place.trim().slice(0, 120) : "";
+  const placeUrl = cleanPlaceUrl(body?.placeUrl);
   let slots: Date[] = Array.isArray(body?.slots)
     ? body.slots.map((s: string) => new Date(s)).filter((d: Date) => !isNaN(d.getTime()) && d.getTime() > Date.now()).slice(0, 5)
     : [];
@@ -87,10 +89,10 @@ export async function POST(req: Request) {
   // 아직 진행 중인 면담이 있으면 그 면담에 새 후보를 보낸다 (중복으로 쌓이지 않게)
   let m: any = await Meeting.findOne({ hostId: user.id, guestId: guest._id, status: "proposed" });
   if (m) {
-    m.slots = slots; m.durationMin = durationMin; m.place = place; m.wantsOther = false; m.otherNote = "";
+    m.slots = slots; m.durationMin = durationMin; m.place = place; m.placeUrl = placeUrl; m.wantsOther = false; m.otherNote = "";
     await m.save();
   } else {
-    m = await Meeting.create({ teamId: user.teamId, hostId: user.id, guestId: guest._id, slots, durationMin, place });
+    m = await Meeting.create({ teamId: user.teamId, hostId: user.id, guestId: guest._id, slots, durationMin, place, placeUrl });
   }
   // confirm: true — 묻지 않고 첫 후보 시각으로 바로 정한다 (이미 말로 정한 경우)
   if (body?.confirm === true) {

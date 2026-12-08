@@ -19,6 +19,7 @@ type PEvent = {
   id: string; title: string; memo: string; location: string;
   startDate: string; endDate: string; allDay: boolean;
   recurrenceId?: string | null; repeatFreq?: string | null;
+  meetingId?: string | null; // 면담 일정 — 면담 화면에서 관리 (여기선 보기만)
 };
 // 담당 업무 (팀 달력의 일정 중 이 캘린더 주인이 담당자인 것 — 읽기 전용 오버레이)
 type ATask = {
@@ -272,7 +273,7 @@ export default function PersonalCalendar({ meId, meName, viewables }: { meId: st
           tasks={showTasks ? assigned : []}
           selected={mSel}
           onSelect={setMSel}
-          onEventClick={(e) => (readOnly ? setViewing(e) : setEditing(e))}
+          onEventClick={(e) => (readOnly || e.meetingId ? setViewing(e) : setEditing(e))}
           onTaskClick={(t) => router.push(t.href ?? `/calendar?task=${t.id}`)}
           onAddAt={readOnly ? undefined : (day) => openCreate(day)}
         />
@@ -322,7 +323,7 @@ export default function PersonalCalendar({ meId, meName, viewables }: { meId: st
             if (taskId) { router.push(`/calendar?task=${taskId}`); return; }
             const e = events.find((x) => x.id === arg.event.id);
             if (!e) return;
-            if (readOnly) setViewing(e);
+            if (readOnly || e.meetingId) setViewing(e);
             else setEditing(e);
           }}
         />
@@ -346,8 +347,11 @@ export default function PersonalCalendar({ meId, meName, viewables }: { meId: st
             {viewing.memo && (
               <>
                 <div className="detail-section-label">메모</div>
-                <div className="detail-desc">{viewing.memo}</div>
+                <div className="detail-desc"><Linkify text={viewing.memo} /></div>
               </>
+            )}
+            {viewing.meetingId && (
+              <div className="modal-actions"><a className="btn btn-line" href="/meetings" style={{ textDecoration: "none" }}>🗣 면담에서 관리 →</a></div>
             )}
           </div>
         </div>
@@ -837,4 +841,10 @@ function PersonalEventModal({ event, defaultDate, defaultEndDate, prefill, onClo
       </div>
     </div>
   );
+}
+
+/** 메모 속 주소를 눌러서 열 수 있게 (면담 장소 링크 등) */
+function Linkify({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/[^\s]+)/g);
+  return <>{parts.map((p, i) => (/^https?:\/\//.test(p) ? <a key={i} href={p} target="_blank" rel="noopener noreferrer">{p}</a> : p))}</>;
 }

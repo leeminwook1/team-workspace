@@ -1,7 +1,7 @@
 import { connectDB } from "@/lib/mongodb";
 import { Meeting } from "@/models/Meeting";
 import { requireActiveUser, json, limitWrites } from "@/lib/api";
-import { canHostMeetings, guestsOf, suggestSlots, sendProposal } from "@/lib/meetings";
+import { canHostMeetings, guestsOf, suggestSlots, sendProposal, cleanPlaceUrl } from "@/lib/meetings";
 
 export const maxDuration = 60;
 
@@ -16,6 +16,7 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const durationMin = Math.min(240, Math.max(15, Number(body?.durationMin) || 60));
   const place = typeof body?.place === "string" ? body.place.trim().slice(0, 120) : "";
+  const placeUrl = cleanPlaceUrl(body?.placeUrl);
   await connectDB();
   let guests = await guestsOf(user);
   if (Array.isArray(body?.guestIds) && body.guestIds.length) guests = guests.filter((g) => body.guestIds.includes(g.id));
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
     if (skip.has(g.id)) continue;
     const slots = await suggestSlots(user.id, g.id, durationMin);
     if (slots.length === 0) { noSlot.push(g.name); continue; }
-    const m = await Meeting.create({ teamId: user.teamId, hostId: user.id, guestId: g.id, slots, durationMin, place });
+    const m = await Meeting.create({ teamId: user.teamId, hostId: user.id, guestId: g.id, slots, durationMin, place, placeUrl });
     await sendProposal(m, { id: user.id, name: user.name ?? "" });
     sent.push(g.name);
   }

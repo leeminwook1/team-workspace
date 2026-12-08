@@ -4,7 +4,7 @@ import { User } from "@/models/User";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import {
-  canSeeMeeting, canManageMeeting, confirmMeeting, cancelMeeting, resyncMeeting, sendProposal, refreshProposalMessages, whenLabel,
+  canSeeMeeting, canManageMeeting, confirmMeeting, cancelMeeting, resyncMeeting, sendProposal, refreshProposalMessages, whenLabel, cleanPlaceUrl,
 } from "@/lib/meetings";
 
 // PATCH /api/meetings/:id — { action, ... }
@@ -49,6 +49,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const d = new Date(body.startAt);
     if (isNaN(d.getTime())) return json({ error: "시각을 골라 주세요." }, 400);
     if (typeof body.place === "string") m.place = body.place.trim().slice(0, 120);
+    if (body.placeUrl !== undefined) m.placeUrl = cleanPlaceUrl(body.placeUrl);
     await confirmMeeting(m, d, user);
     return json({ ok: true });
   }
@@ -58,6 +59,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (slots.length === 0) return json({ error: "후보 시간을 하나 이상 골라 주세요." }, 400);
     m.slots = slots; m.status = "proposed"; m.wantsOther = false; m.otherNote = ""; m.startAt = null; m.endAt = null;
     if (typeof body.place === "string") m.place = body.place.trim().slice(0, 120);
+    if (body.placeUrl !== undefined) m.placeUrl = cleanPlaceUrl(body.placeUrl);
     await resyncMeeting(m); // 이전에 확정된 일정이 있었으면 내 캘린더에서 뺀다
     const host: any = await User.findById(m.hostId).select("name").lean();
     await sendProposal(m, { id: String(m.hostId), name: host?.name ?? "" });
@@ -65,6 +67,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
   if (action === "edit") {
     if (typeof body.place === "string") m.place = body.place.trim().slice(0, 120);
+    if (body.placeUrl !== undefined) m.placeUrl = cleanPlaceUrl(body.placeUrl);
     if (body.durationMin) m.durationMin = Math.min(240, Math.max(15, Number(body.durationMin) || 60));
     await resyncMeeting(m);
     if (m.status === "confirmed") {

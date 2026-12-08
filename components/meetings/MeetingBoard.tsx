@@ -9,7 +9,7 @@ import { LoadError } from "@/components/LoadError";
 type Person = { id: string; name: string; role: string };
 type Mtg = {
   id: string; host: Person; guest: Person; status: "proposed" | "confirmed" | "done" | "cancelled";
-  slots: string[]; durationMin: number; place: string; startAt: string | null; endAt: string | null;
+  slots: string[]; durationMin: number; place: string; placeUrl: string; startAt: string | null; endAt: string | null;
   wantsOther: boolean; otherNote: string; note: string | null; doneAt: string | null;
   canManage: boolean; isGuest: boolean; createdAt: string;
 };
@@ -111,7 +111,7 @@ export default function MeetingBoard() {
       {invites.map((m) => (
         <section key={m.id} className="card mt-invite">
           <b>🗣 {m.host.name} 님이 면담 시간을 물어봐요</b>
-          <p className="mt-sub">{m.durationMin}분{m.place ? ` · 📍 ${m.place}` : ""}</p>
+          <p className="mt-sub">{m.durationMin}분 <PlaceLink m={m} /></p>
           <div className="tf-chips">
             {m.slots.map((s, i) => <button key={s} className="chip chip-btn" onClick={() => act(m, { action: "pick", index: i }, "면담 시간을 정했어요. 내 캘린더에 넣었어요.")}>✅ {when(s)}</button>)}
             <button className="chip chip-btn" onClick={() => { const note = window.prompt("가능한 시간을 적어 주세요 (선택)", ""); if (note !== null) act(m, { action: "other", note }, "다른 시간을 요청했어요."); }}>🙋 다른 시간 원해요</button>
@@ -127,7 +127,7 @@ export default function MeetingBoard() {
             <div className="mt-row" key={m.id}>
               <span className="mt-when">{when(m.startAt!, m.durationMin)}</span>
               <span className="mt-who">{m.isGuest ? `${m.host.name} (면담)` : m.guest.name}</span>
-              <span className="mt-place">{m.place && `📍 ${m.place}`}</span>
+              <span className="mt-place"><PlaceLink m={m} /></span>
               {m.canManage && (
                 <span className="mt-actions">
                   <button className="btn btn-line btn-xs" onClick={() => setPlanFor({ guest: m.guest, meeting: m })}>시간 바꾸기</button>
@@ -200,7 +200,7 @@ export default function MeetingBoard() {
               <div className="mt-hist-head">
                 <span className="mt-when">{when(metAt(m)!)}</span>
                 <b>{m.host.name} → {m.guest.name}</b>
-                {m.place && <span className="mt-place">📍 {m.place}</span>}
+                {(m.place || m.placeUrl) && <span className="mt-place"><PlaceLink m={m} /></span>}
                 {m.canManage && <button className="btn btn-ghost btn-xs" onClick={() => setNoteFor({ m, done: m.status !== "done" })}>{m.note ? "메모 수정" : "메모 쓰기"}</button>}
               </div>
               {m.note ? <p className="mt-note">{m.note}</p> : m.status !== "done" ? <p className="mt-note muted">면담이 끝났으면 메모를 남겨 주세요.</p> : null}
@@ -223,6 +223,7 @@ export default function MeetingBoard() {
 function PlanModal({ guest, meeting, onClose, onDone }: { guest: Person; meeting?: Mtg; onClose: () => void; onDone: (msg: string) => void }) {
   const [duration, setDuration] = useState(meeting?.durationMin ?? 60);
   const [place, setPlace] = useState(meeting?.place ?? "");
+  const [placeUrl, setPlaceUrl] = useState(meeting?.placeUrl ?? "");
   const [slots, setSlots] = useState<string[] | null>(null);
   const [day, setDay] = useState("");
   const [time, setTime] = useState("19:00");
@@ -247,12 +248,12 @@ function PlanModal({ guest, meeting, onClose, onDone }: { guest: Person; meeting
     let r: Response;
     if (confirmOne) {
       r = meeting
-        ? await fetch(`/api/meetings/${meeting.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "set", startAt: confirmOne, place }) })
-        : await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ guestId: guest.id, slots: [confirmOne], durationMin: duration, place, confirm: true }) });
+        ? await fetch(`/api/meetings/${meeting.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "set", startAt: confirmOne, place, placeUrl }) })
+        : await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ guestId: guest.id, slots: [confirmOne], durationMin: duration, place, placeUrl, confirm: true }) });
     } else if (meeting) {
-      r = await fetch(`/api/meetings/${meeting.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "propose", slots, place }) });
+      r = await fetch(`/api/meetings/${meeting.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "propose", slots, place, placeUrl }) });
     } else {
-      r = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ guestId: guest.id, slots, durationMin: duration, place }) });
+      r = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ guestId: guest.id, slots, durationMin: duration, place, placeUrl }) });
     }
     const d = await r.json().catch(() => ({} as any));
     setBusy(false);
@@ -272,6 +273,9 @@ function PlanModal({ guest, meeting, onClose, onDone }: { guest: Person; meeting
             </select>
           </div>
           <div className="field"><label>장소 (선택)</label><input value={place} onChange={(e) => setPlace(e.target.value)} maxLength={120} placeholder="예: 2층 카페, 온라인" /></div>
+        </div>
+        <div className="field"><label>장소 링크 (선택) <em className="tf-label-sub">네이버·카카오 지도, 카페 페이지, 온라인 회의 주소</em></label>
+          <input type="url" inputMode="url" value={placeUrl} onChange={(e) => setPlaceUrl(e.target.value)} maxLength={500} placeholder="https://naver.me/…" />
         </div>
         <div className="field">
           <label>후보 시간 <em className="tf-label-sub">두 사람 개인 일정·부재·담당 일정이 모두 비는 시간이에요</em></label>
@@ -307,11 +311,12 @@ function PlanModal({ guest, meeting, onClose, onDone }: { guest: Person; meeting
 function BulkModal({ onClose, onDone }: { onClose: () => void; onDone: (msg: string) => void }) {
   const [duration, setDuration] = useState(60);
   const [place, setPlace] = useState("");
+  const [placeUrl, setPlaceUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   async function run() {
     setBusy(true); setErr("");
-    const r = await fetch("/api/meetings/bulk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ durationMin: duration, place }) });
+    const r = await fetch("/api/meetings/bulk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ durationMin: duration, place, placeUrl }) });
     const d = await r.json().catch(() => ({} as any));
     setBusy(false);
     if (!r.ok) { setErr(d.error ?? "보내지 못했어요."); return; }
@@ -336,6 +341,7 @@ function BulkModal({ onClose, onDone }: { onClose: () => void; onDone: (msg: str
           </div>
           <div className="field"><label>장소 (선택)</label><input value={place} onChange={(e) => setPlace(e.target.value)} maxLength={120} placeholder="예: 2층 카페" /></div>
         </div>
+        <div className="field"><label>장소 링크 (선택)</label><input type="url" inputMode="url" value={placeUrl} onChange={(e) => setPlaceUrl(e.target.value)} maxLength={500} placeholder="https://naver.me/…" /></div>
         {err && <p className="err-msg">{err}</p>}
         <div className="modal-actions"><button className="btn btn-primary" disabled={busy} onClick={run}>{busy ? "보내는 중…" : "보내기"}</button></div>
       </div>
@@ -356,4 +362,11 @@ function NoteModal({ m, done, onClose, onSave }: { m: Mtg; done: boolean; onClos
       </div>
     </div>
   );
+}
+
+/** 장소 — 링크가 있으면 눌러서 지도·카페 페이지 열기 */
+function PlaceLink({ m }: { m: { place: string; placeUrl: string } }) {
+  if (!m.place && !m.placeUrl) return null;
+  if (!m.placeUrl) return <>📍 {m.place}</>;
+  return <a className="mt-place-link" href={m.placeUrl} target="_blank" rel="noopener noreferrer">📍 {m.place || "장소 보기"} ↗</a>;
 }
