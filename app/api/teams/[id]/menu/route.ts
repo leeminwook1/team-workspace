@@ -1,7 +1,7 @@
 import { connectDB } from "@/lib/mongodb";
 import { Team } from "@/models/Team";
 import { badId, json, requireActiveUser } from "@/lib/api";
-import { canManageTeams, isDeptLead } from "@/lib/permissions";
+import { canManageTeams, isDeptHead } from "@/lib/permissions";
 import { cleanHiddenNav } from "@/lib/nav";
 import { invalidateDepts } from "@/lib/dept";
 
@@ -11,8 +11,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   { const bad = badId(params.id); if (bad) return bad; }
   const { user, error } = await requireActiveUser();
   if (error) return error;
-  const mine = isDeptLead(user.role) && String(user.teamId) === params.id;
-  if (!canManageTeams(user) && !mine) return json({ error: "우리 과 과장·부과장만 메뉴를 바꿀 수 있어요." }, 403);
+  const mine = isDeptHead(user.role) && String(user.teamId) === params.id; // 과 설정은 과장만
+  if (!canManageTeams(user) && !mine) return json({ error: "우리 과 과장만 메뉴를 바꿀 수 있어요." }, 403);
 
   const body = await req.json().catch(() => null);
   if (!Array.isArray(body?.hiddenNav)) return json({ error: "잘못된 요청입니다." }, 400);

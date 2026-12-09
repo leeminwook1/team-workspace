@@ -1,6 +1,8 @@
 import { Schema, models, model } from "mongoose";
 
 // 행사 관리 — 행사(컨테이너) 하나당 그 안의 투두(items)를 칸반으로 관리.
+// 행사는 모든 과가 함께 본다(중복 없이 하나). 관련된 과는 "합류"해서 teamIds에 들어가고, 합류한 과가 함께 관리한다.
+// 큰 행사 안에 세부 행사를 둘 수 있다 (parentId — 한 단계).
 // items 상태: todo(할 일) → doing(진행중) → done(완료)
 const EventItemSchema = new Schema(
   {
@@ -39,9 +41,12 @@ const EventSchema = new Schema(
   {
     title: { type: String, required: true, trim: true, maxlength: 200 },
     description: { type: String, default: "", maxlength: 2000 },
-    teamIds: [{ type: Schema.Types.ObjectId, ref: "Team" }], // 참여 팀(태깅)
+    teamIds: [{ type: Schema.Types.ObjectId, ref: "Team" }], // 합류한 과 (함께 관리)
+    parentId: { type: Schema.Types.ObjectId, ref: "Event", default: null }, // 세부 행사면 큰 행사
     managerId: { type: Schema.Types.ObjectId, ref: "User", default: null }, // (사용 안 함 — 사진과는 할 일에만 담당자)
-    eventDate: { type: Date, default: null }, // 행사일 → D-day
+    eventDate: { type: Date, default: null }, // 행사일 → D-day (여러 날 행사면 첫날)
+    endDate: { type: Date, default: null }, // 여러 날 행사의 마지막 날 (연간 흐름 차트)
+    prepStart: { type: Date, default: null }, // 준비 시작일 — 연간 흐름 차트의 준비 막대
     location: { type: String, default: "" },
     meetTime: { type: String, default: "" }, // 집합 시간 "HH:MM"
     meetPlace: { type: String, default: "", maxlength: 120 }, // 집합 장소
@@ -65,6 +70,7 @@ const EventSchema = new Schema(
 );
 
 EventSchema.index({ eventDate: 1 });
+EventSchema.index({ parentId: 1, eventDate: 1 });
 EventSchema.index({ "positions.userIds": 1, eventDate: 1 }); // 내 캘린더·당일 알림
 EventSchema.index({ "items.assigneeId": 1 });
 

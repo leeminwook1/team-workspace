@@ -16,14 +16,25 @@ import { card } from "./tgCard";
 const KST = 9 * 3600_000;
 const DAY = 86_400_000;
 
-/** 면담을 잡을 수 있는 사람인가 (과장·부과장) */
+const BOARD = ["manager", "deputy", "secretary"]; // 부장단 — 모든 과의 과장·부과장·과원과 면담
+const isBoard = (u: SessionUser) => BOARD.includes(u.role);
+
+/** 면담을 잡을 수 있는 사람인가 (과장·부과장, 부장단) */
 export function canHostMeetings(u: SessionUser) {
-  return isActive(u) && (u.role === "leader" || u.role === "vice_leader") && !!u.teamId;
+  return isActive(u) && (isBoard(u) || ((u.role === "leader" || u.role === "vice_leader") && !!u.teamId));
 }
 
-/** 이 사람이 면담할 사람들 — 과장: 부과장·과원 / 부과장: 과원 (같은 과, 활성) */
-export async function guestsOf(u: SessionUser): Promise<{ id: string; name: string; role: string }[]> {
+/** 이 사람이 면담할 사람들 — 과장: 부과장·과원 / 부과장: 과원 (같은 과, 활성) / 부장단: 모든 과의 과장·부과장·과원 */
+export async function guestsOf(u: SessionUser): Promise<{ id: string; name: string; role: string; teamId?: string; teamName?: string }[]> {
   if (!canHostMeetings(u)) return [];
+  if (isBoard(u)) {
+    const us: any[] = await User.find({ status: "active", role: { $in: ["leader", "vice_leader", "member"] }, teamId: { $ne: null } })
+      .select("name role teamId").populate("teamId", "name order").lean();
+    const rank: Record<string, number> = { leader: 0, vice_leader: 1, member: 2 };
+    return us
+      .sort((a, b) => (a.teamId?.order ?? 0) - (b.teamId?.order ?? 0) || String(a.teamId?.name).localeCompare(String(b.teamId?.name), "ko") || rank[a.role] - rank[b.role] || a.name.localeCompare(b.name, "ko"))
+      .map((x) => ({ id: String(x._id), name: x.name, role: x.role, teamId: x.teamId?._id ? String(x.teamId._id) : undefined, teamName: x.teamId?.name ?? "" }));
+  }
   const roles = u.role === "leader" ? ["vice_leader", "member"] : ["member"];
   const us: any[] = await User.find({ teamId: u.teamId, status: "active", role: { $in: roles }, _id: { $ne: u.id } })
     .select("name role").sort({ role: -1, name: 1 }).lean();
@@ -33,8 +44,9 @@ export async function guestsOf(u: SessionUser): Promise<{ id: string; name: stri
 /** 이 상대와 면담할 수 있나 */
 export function canHostGuest(u: SessionUser, guest: { teamId: any; role: string; _id?: any; id?: string }) {
   if (!canHostMeetings(u)) return false;
-  if (String(guest.teamId) !== String(u.teamId)) return false;
   if (String(guest._id ?? guest.id) === u.id) return false;
+  if (isBoard(u)) return ["leader", "vice_leader", "member"].includes(guest.role) && !!guest.teamId;
+  if (String(guest.teamId) !== String(u.teamId)) return false;
   return u.role === "leader" ? ["vice_leader", "member"].includes(guest.role) : guest.role === "member";
 }
 

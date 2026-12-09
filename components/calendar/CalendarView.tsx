@@ -47,7 +47,7 @@ type TaskItem = {
 
 type ResourceOpt = { id: string; name: string; category: { id: string; name: string; color?: string; order?: number } | null; status?: "available" | "maintenance" | "broken"; ownerTeam?: { id: string; name?: string } | null };
 // 등록 전 중복 감지 결과 — /api/tasks/similar
-type SimilarItem = { id: string; title: string; startDate: string; endDate: string; allDay: boolean; teams: TeamRef[] };
+type SimilarItem = { id: string; title: string; startDate: string; endDate: string; allDay: boolean; teams: TeamRef[]; mine?: boolean }; // mine: 이미 우리 과가 들어 있는 일정
 
 const STATUS_LABEL: Record<string, [string, string]> = {
   todo: ["예정", "var(--st-todo)"],
@@ -989,6 +989,11 @@ function TaskFormModal({
     return () => { alive = false; clearTimeout(t); };
   }, [isEdit, title, startDate, endDate, startTime, endTime, allDay, teamIds]);
 
+  // 중복 감지 시간창 — 등록하려는 일정의 시작·끝
+  const dupWindow = () => ({
+    from: allDay ? new Date(`${startDate}T00:00:00`) : new Date(`${startDate}T${startTime || "00:00"}:00`),
+    to: allDay ? new Date(`${endDate}T23:59:59`) : new Date(`${endDate}T${endTime || "23:59"}:00`),
+  });
   // 기존 일정에 참여 — 새로 만들지 않고 선택한 팀·담당자만 추가
   async function joinExisting(s: SimilarItem) {
     setJoinErr("");
@@ -997,7 +1002,8 @@ function TaskFormModal({
     const res = await fetch(`/api/tasks/${s.id}/join`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ teamIds, assignees: Array.from(assignees) }),
+      // 다른 과 일정 합류는 내가 등록하려던 제목·시간을 함께 보내 서버가 '정말 같은 일정'인지 확인한다
+      body: JSON.stringify({ teamIds, assignees: Array.from(assignees), match: { title, from: dupWindow().from.toISOString(), to: dupWindow().to.toISOString() } }),
     });
     const data = await res.json().catch(() => ({}));
     setJoining("");
@@ -1243,12 +1249,20 @@ function TaskFormModal({
                     <div className="dup-row" key={s.id}>
                       <div className="dup-info">
                         <b>{s.title}</b>
-                        <span className="dup-meta">{range}</span>
+                        <span className="dup-meta">{range}{s.teams?.length ? ` · ${s.teams.map((t) => t.name).join("·")}` : ""}</span>
                       </div>
+                      {s.mine ? (
+                        <span className="dup-mine">우리 과 일정</span>
+                      ) : (
+                        <button type="button" className="btn btn-primary btn-xs" disabled={!!joining} onClick={() => joinExisting(s)}>
+                          {joining === s.id ? "합류 중…" : "우리 과도 합류"}
+                        </button>
+                      )}
                     </div>
                   );
                 })}
-                <p className="dup-hint">다른 일정이 맞으면 그대로 아래 등록 버튼을 누르면 돼요.</p>
+                {joinErr && <p className="err-msg" style={{ margin: "6px 0 0" }}>{joinErr}</p>}
+                <p className="dup-hint">같은 일정이면 <b>우리 과도 합류</b>를 누르세요 — 새로 만들지 않고 그 일정에 우리 과(와 고른 담당자)가 함께 들어가 두 과 달력에 모두 보여요. 다른 일정이면 그대로 아래 등록 버튼을 누르면 돼요.</p>
               </div>
             )}
           </div>

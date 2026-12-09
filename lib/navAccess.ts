@@ -15,7 +15,7 @@ export async function availableNav(user: SessionUser): Promise<NavDef[]> {
     "/team": lead,
     "/directives": canUseDirectives(user),
     "/polls": !!user.teamId && ["leader", "vice_leader", "member"].includes(user.role), // 모임 날짜 — 과에 속한 사람
-    "/meetings": user.role === "leader" || user.role === "vice_leader", // 면담 — 과장·부과장 (면담받는 사람은 알림 링크로 들어온다)
+    "/meetings": user.role === "leader" || user.role === "vice_leader" || ["manager", "deputy", "secretary"].includes(user.role), // 면담 — 과장·부과장·부장단 (면담받는 사람은 알림 링크로 들어온다)
     "/contests": features.contests,
     "/admin": canApproveUsers(user) || canManageTeams(user),
   };

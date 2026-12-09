@@ -8,10 +8,13 @@ import { logActivity } from "@/lib/activity";
 import { touchChanged } from "@/lib/changes";
 import { notify } from "@/lib/notify";
 import { z } from "zod";
+import { titlesSimilar } from "@/lib/similarTasks";
 
 const joinSchema = z.object({
   teamIds: z.array(z.string().min(1)).min(1, "추가할 팀을 선택하세요"),
   assignees: z.array(z.string()).optional().default([]),
+  // 중복 감지에서 합류할 때 — 내가 등록하려던 제목·시간 (다른 과 일정은 이게 비슷하고 겹칠 때만 합류 가능)
+  match: z.object({ title: z.string().max(200), from: z.string(), to: z.string() }).optional(),
 });
 
 // POST /api/tasks/:id/join — 기존 일정에 팀 참여 (중복 등록 대신 팀·담당자만 추가)
@@ -35,8 +38,14 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!task) return json({ error: "일정을 찾을 수 없습니다." }, 404);
 
   const existingTeams: string[] = (task.teamIds ?? []).map(String);
-  // 볼 수 없는 다른 과 일정에는 참여할 수 없다 — id만 알면 우리 과를 붙여 열람·수정하던 구멍 차단
-  if (!canSeeTeams(user, existingTeams)) return json({ error: "일정을 찾을 수 없습니다." }, 404);
+  // 볼 수 없는 다른 과 일정 — 중복 감지로 찾은 경우(내가 등록하려던 일정과 제목이 비슷하고 시간이 겹칠 때)만 합류.
+  // id만 알면 아무 일정에 우리 과를 붙여 열람·수정하던 구멍은 계속 막는다
+  if (!canSeeTeams(user, existingTeams)) {
+    const m = d.match;
+    const from = m ? new Date(m.from) : null, to = m ? new Date(m.to) : null;
+    const overlaps = !!from && !!to && !isNaN(from.getTime()) && !isNaN(to.getTime()) && new Date(task.startDate) < to && new Date(task.endDate) > from;
+    if (!m || !overlaps || !titlesSimilar(m.title, task.title)) return json({ error: "일정을 찾을 수 없습니다." }, 404);
+  }
   const existingTeamSet = new Set(existingTeams);
   const newTeams = d.teamIds.filter((id) => !existingTeamSet.has(id));
   // 추가하는 팀에 대해서만 등록 권한 검증 (이미 있는 팀은 통과 목적이 아님)

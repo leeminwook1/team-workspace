@@ -24,7 +24,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
   const body = await req.json().catch(() => ({}));
   const assignmentId: string | undefined = body?.assignmentId;
-  const manager = canManageDirective(user, String(dir.teamId));
+  const manager = canManageDirective(user, String(dir.teamId), String(dir.createdBy));
 
   if (body?.target === "personal") return toPersonal(dir, assignmentId, user, manager);
 

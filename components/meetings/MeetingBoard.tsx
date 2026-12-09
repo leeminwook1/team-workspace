@@ -15,8 +15,8 @@ type Mtg = {
   canManage: boolean; isGuest: boolean; createdAt: string;
 };
 type Data = {
-  canHost: boolean; isLeader: boolean; meId: string;
-  guests: (Person & { roleName: string })[]; vices: { id: string; name: string }[]; members: { id: string; name: string }[];
+  canHost: boolean; isLeader: boolean; isBoard?: boolean; meId: string;
+  guests: (Person & { roleName: string; teamName?: string })[]; vices: { id: string; name: string }[]; members: { id: string; name: string }[];
   meetings: Mtg[];
 };
 
@@ -64,10 +64,13 @@ export default function MeetingBoard() {
   }
 
   const mine = useMemo(() => (data?.meetings ?? []).filter((m) => m.host.id === data?.meId), [data]);
+  // 부장단 — 과로 걸러 보기 (전 과 사람이 다 나오므로)
+  const [teamF, setTeamF] = useState("");
+  const teamNames = useMemo(() => Array.from(new Set((data?.guests ?? []).map((g) => g.teamName ?? "").filter(Boolean))), [data]);
   // 사람별 — 내 마지막 면담·진행 중인 면담
   const rows = useMemo(() => {
     if (!data) return [];
-    return data.guests.map((g) => {
+    return data.guests.filter((g) => !teamF || g.teamName === teamF).map((g) => {
       const ms = mine.filter((m) => m.guest.id === g.id);
       const last = ms.filter((m) => m.status === "done" || (m.status === "confirmed" && m.startAt && new Date(m.startAt) < new Date()))
         .sort((a, b) => (metAt(b) ?? "").localeCompare(metAt(a) ?? ""))[0];
@@ -99,11 +102,11 @@ export default function MeetingBoard() {
           <h1 className="page-title">면담</h1>
           <p className="page-sub">
             {data.canHost
-              ? `${data.isLeader ? "부과장·과원" : "과원"}과의 면담을 잡고 기록해요. 두 사람이 모두 비는 시간을 골라 텔레그램으로 물어보고, 정해지면 두 사람 내 캘린더에 들어가요. 메모는 면담한 사람과 과장만 봐요.`
+              ? `${data.isBoard ? "모든 과의 과장·부과장·과원" : data.isLeader ? "부과장·과원" : "과원"}과의 면담을 잡고 기록해요. 두 사람이 모두 비는 시간을 골라 텔레그램으로 물어보고, 정해지면 두 사람 내 캘린더에 들어가요. 메모는 면담한 사람과 과장만 봐요.`
               : "받은 면담 요청에서 가능한 시간을 골라 주세요. 정해지면 내 캘린더에 들어가요."}
           </p>
         </div>
-        {data.canHost && <button className="btn btn-primary" onClick={() => setBulkOpen(true)}>한 번에 잡기</button>}
+        {data.canHost && !data.isBoard && <button className="btn btn-primary" onClick={() => setBulkOpen(true)}>한 번에 잡기</button>}
       </div>
       {err && <p className="err-msg">{err}</p>}
       {msg && <p className="ok-msg">{msg}</p>}
@@ -149,10 +152,16 @@ export default function MeetingBoard() {
       {data.canHost && (
         <section className="card mt-section">
           <h2 className="mt-h">내가 챙길 사람 <span>{rows.length}명</span></h2>
+          {data.isBoard && teamNames.length > 1 && (
+            <div className="tf-chips" style={{ margin: "0 0 10px" }}>
+              <button type="button" className={`chip chip-btn${!teamF ? " sel" : ""}`} onClick={() => setTeamF("")}>전체</button>
+              {teamNames.map((n) => <button type="button" key={n} className={`chip chip-btn${teamF === n ? " sel" : ""}`} onClick={() => setTeamF(n)}>{n}</button>)}
+            </div>
+          )}
           {rows.length === 0 ? <p className="muted-note">면담할 사람이 없어요.</p> : rows.map(({ g, last, open, pastConfirmed }) => (
             <div className="mt-person" key={g.id}>
               <div className="mt-person-main">
-                <b>{g.name}</b> <span className="mt-role">{g.roleName}</span>
+                <b>{g.name}</b> <span className="mt-role">{g.teamName ? `${g.teamName} · ` : ""}{g.roleName}</span>
                 <span className={`mt-last${!last ? " none" : daysAgo(metAt(last)!) > 60 ? " old" : ""}`}>
                   {last ? `마지막 면담 ${daysAgo(metAt(last)!)}일 전 (${when(metAt(last)!)})` : "아직 면담 기록 없음"}
                 </span>

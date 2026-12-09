@@ -1,0 +1,50 @@
+import { connectDB } from "@/lib/mongodb";
+import { Minutes } from "@/models/Minutes";
+import { User } from "@/models/User";
+import "@/models/Team";
+import { json, limitWrites, requireActiveUser } from "@/lib/api";
+import { minutesSchema, seesAllDocs, serializeMinutes } from "@/lib/docs";
+import { getDeptById } from "@/lib/dept";
+import { logActivity } from "@/lib/activity";
+import { touchChanged } from "@/lib/changes";
+
+// GET /api/minutes?team=&q= — 볼 수 있는 회의록 (부장단·관리자 전체 / 그 외 우리 과·내가 참석·내가 쓴 것)
+export async function GET(req: Request) {
+  const { user, error } = await requireActiveUser();
+  if (error) return error;
+  await connectDB();
+  const sp = new URL(req.url).searchParams;
+  const and: any[] = [{ deletedAt: null }];
+  if (!seesAllDocs(user)) {
+    and.push({ $or: [{ createdBy: user.id }, { attendeeIds: user.id }, ...(user.teamId ? [{ teamId: user.teamId }] : [])] });
+  }
+  const team = sp.get("team");
+  if (team === "none") and.push({ teamId: null });
+  else if (team && /^[0-9a-f]{24}$/i.test(team)) and.push({ teamId: team });
+  const q = (sp.get("q") ?? "").trim().slice(0, 40);
+  if (q) {
+    const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    and.push({ $or: [{ title: rx }, { "sections.body": rx }] });
+  }
+  const list = await Minutes.find({ $and: and }).populate("teamId", "name color").populate("attendeeIds", "name").populate("createdBy", "name").sort({ date: -1, createdAt: -1 }).limit(200).lean();
+  return json({ minutes: list.map((m) => serializeMinutes(m, user, true)) });
+}
+
+// POST /api/minutes — 회의록 작성. 과원은 우리 과, 부장단·관리자는 고른 과 또는 과 밖(부장단 회의)
+export async function POST(req: Request) {
+  const { user, error } = await requireActiveUser();
+  if (error) return error;
+  const limited = await limitWrites(`minutes:${user.id}`, 20, 60_000);
+  if (limited) return limited;
+  const parsed = minutesSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return json({ error: parsed.error.issues[0].message }, 400);
+  const d = parsed.data;
+  await connectDB();
+  let teamId: string | null = user.teamId ? String(user.teamId) : null;
+  if (seesAllDocs(user)) teamId = d.teamId && (await getDeptById(d.teamId)) ? d.teamId : null;
+  const valid = await User.find({ _id: { $in: d.attendeeIds }, status: "active" }).select("_id").lean();
+  const m = await Minutes.create({ ...d, date: new Date(d.date), teamId, attendeeIds: valid.map((v: any) => v._id), createdBy: user.id });
+  await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetType: "minutes", targetTitle: m.title });
+  await touchChanged("minutes");
+  return json({ id: String(m._id) }, 201);
+}

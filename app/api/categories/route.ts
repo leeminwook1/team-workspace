@@ -1,7 +1,7 @@
 import { connectDB } from "@/lib/mongodb";
 import { Category } from "@/models/Category";
 import { requireActiveUser, json } from "@/lib/api";
-import { canManageCategories, canManageCategory, isDeptLead } from "@/lib/permissions";
+import { canManageCategories, canManageCategory, isDeptHead } from "@/lib/permissions";
 import { categorySchema } from "@/lib/validations";
 import { ownOrSharedFilter } from "@/lib/scope";
 import { getDeptById } from "@/lib/dept";
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
 
   await connectDB();
   // 과장·부과장은 요청값과 무관하게 자기 과 분류로
-  const requested = isDeptLead(user.role) ? user.teamId : parsed.data.teamId;
+  const requested = isDeptHead(user.role) ? user.teamId : parsed.data.teamId;
   const teamId = requested && (await getDeptById(requested)) ? requested : null;
   if (!canManageCategory(user, teamId)) return json({ error: "그 과에 카테고리를 만들 권한이 없습니다." }, 403);
   const c = await Category.create({ ...parsed.data, teamId, createdBy: user.id });

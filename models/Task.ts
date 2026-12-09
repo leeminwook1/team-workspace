@@ -114,7 +114,7 @@ const TaskSchema = new Schema(
 
     // 이 일정이 생긴 출처 — 협업 요청 수락·공모전 출품 준비·전시 같이 가기 (화면에서 원래 항목으로 연결)
     origin: {
-      kind: { type: String, enum: ["collab", "contest", "exhibition", "assignment", null], default: null }, // assignment = 과제 출사 계획
+      kind: { type: String, enum: ["collab", "contest", "exhibition", "assignment", "event", null], default: null }, // assignment = 과제 출사 계획, event = 행사에서 달력에 올린 일정
       id: { type: Schema.Types.ObjectId, default: null },
     },
 

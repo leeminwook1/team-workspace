@@ -15,7 +15,7 @@ import "@/models/Team";
 import "@/models/Resource";
 import "@/models/Category";
 import {
-  visibleTeamIds, canUseDirectives, canApproveUsers, isDeptLead, type SessionUser,
+  visibleTeamIds, canUseDirectives, canApproveUsers, isDeptHead, type SessionUser,
 } from "@/lib/permissions";
 import { Icon } from "@/components/icons";
 import HomeWidgets, { type WTask } from "@/components/home/HomeWidgets";
@@ -71,7 +71,7 @@ export default async function HomePage() {
     noScope ? [] : Reservation.find({ ...(teamFilter(user, "teamId") ?? {}), status: "booked", startAt: { $lt: end }, endAt: { $gt: start } })
       .populate("resourceId", "name").populate("teamId", "name color").sort({ startAt: 1 }).limit(6).lean(),
     // 5) 승인 대기 (승인권자만)
-    canApproveUsers(user) ? User.countDocuments({ status: "pending", ...(isDeptLead(user.role) ? { teamId: user.teamId } : {}) }) : 0,
+    canApproveUsers(user) ? User.countDocuments({ status: "pending", ...(isDeptHead(user.role) ? { teamId: user.teamId } : {}) }) : 0,
     // 6) 이번 달 업무 — 미니 달력 + 진행 현황
     noScope ? [] : Task.find(scoped({ startDate: { $lt: monthEnd }, endDate: { $gt: monthStart } }))
       .populate("teamIds", "name color").populate("categoryId", "name color").sort({ startDate: 1 }).limit(300).lean(),

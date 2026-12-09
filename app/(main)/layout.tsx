@@ -12,6 +12,7 @@ import LogoutButton from "@/components/LogoutButton";
 import NavLinks, { BottomNav, type NavItem } from "@/components/NavLinks";
 import ThemeToggle from "@/components/ThemeToggle";
 import GlobalSearch from "@/components/GlobalSearch";
+import SessionTimer from "@/components/SessionTimer";
 import NotificationBell from "@/components/NotificationBell";
 import ErrorReporter from "@/components/ErrorReporter";
 import { InstallBanner } from "@/components/PwaSupport";
@@ -90,6 +91,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
             <NotificationBell />
           </div>
         </div>
+        <SessionTimer />
         <GlobalSearch />
         <NavLinks items={navItems} />
         <div className="side-foot">
@@ -116,6 +118,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
           {brand}
         </Link>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <SessionTimer compact />
           <GlobalSearch compact />
           <NotificationBell />
           <Link href="/settings" className="avatar avatar-set" aria-label="내 계정 설정" style={{ textDecoration: "none" }}>

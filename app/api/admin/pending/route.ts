@@ -1,7 +1,7 @@
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
 import { requireActiveUser, json } from "@/lib/api";
-import { canApproveUsers, isDeptLead } from "@/lib/permissions";
+import { canApproveUsers, isDeptHead } from "@/lib/permissions";
 
 // GET /api/admin/pending — 가입 승인 대기열 (Admin·과장·부과장, 설계 확정)
 export async function GET() {
@@ -11,7 +11,7 @@ export async function GET() {
 
   await connectDB();
   // 과장·부과장은 자기 과로 신청한 사람만
-  const pending = await User.find({ status: "pending", ...(isDeptLead(user.role) ? { teamId: user.teamId } : {}) })
+  const pending = await User.find({ status: "pending", ...(isDeptHead(user.role) ? { teamId: user.teamId } : {}) })
     .select("name email createdAt role teamId")
     .sort({ createdAt: 1 })
     .lean();

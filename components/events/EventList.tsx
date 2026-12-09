@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { LoadError } from "@/components/LoadError";
 import { useAutoRefresh } from "@/components/useAutoRefresh";
+import EventTimeline from "@/components/events/EventTimeline";
 
 type Team = { id: string; name: string; color: string };
 type EventSummary = {
@@ -21,7 +22,10 @@ type EventSummary = {
   itemsTotal: number;
   itemsDone: number;
   closedAt: string | null;
+  childCount?: number;
+  joined?: boolean;
 };
+type Dup = { id: string; title: string; eventDate: string | null; teams: Team[]; joined: boolean };
 
 function ddayOf(iso: string | null) {
   if (!iso) return null;
@@ -36,8 +40,10 @@ function fmtDate(iso: string | null) {
   return iso ? new Date(iso).toLocaleDateString("ko-KR", { month: "long", day: "numeric" }) : "";
 }
 
-export default function EventList({ teams, canManage, multiDept = false }: { teams: Team[]; canManage: boolean; multiDept?: boolean }) {
+export default function EventList({ teams, canManage, multiDept = false, allTeams = [] }: { teams: Team[]; canManage: boolean; multiDept?: boolean; allTeams?: Team[] }) {
+  const [view, setView] = useState<"list" | "year">("list"); // 목록 / 연간 흐름(간트)
   const [events, setEvents] = useState<EventSummary[]>([]);
+  const [mineOnly, setMineOnly] = useState(false); // 우리 과가 합류한 행사만
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -62,7 +68,7 @@ export default function EventList({ teams, canManage, multiDept = false }: { tea
       <div className="page-head">
         <div>
           <h1 className="page-title">행사 관리</h1>
-          <p className="page-sub">행사를 누르면 알아야 할 내용·포지션·식순·할 일을 한 화면에서 봐요.</p>
+          <p className="page-sub">모든 과가 같은 행사 목록을 봐요 — 같은 행사는 하나만 만들고, 관련 과는 행사 안에서 <b>합류</b>하세요.</p>
         </div>
         {canManage && (
           <button className="btn btn-primary btn-sm" onClick={() => setCreateOpen(true)}>
@@ -71,7 +77,14 @@ export default function EventList({ teams, canManage, multiDept = false }: { tea
         )}
       </div>
 
-      {loading ? (
+      <div className="seg" style={{ marginBottom: 14 }}>
+        <button className={view === "list" ? "on" : ""} onClick={() => setView("list")}>목록</button>
+        <button className={view === "year" ? "on" : ""} onClick={() => setView("year")}>연간 흐름</button>
+      </div>
+
+      {view === "year" ? (
+        <EventTimeline teams={allTeams.length ? allTeams : teams} />
+      ) : loading ? (
         <p className="muted-note">불러오는 중…</p>
       ) : loadErr ? (
         <LoadError onRetry={() => { setLoading(true); load(); }} />
@@ -82,8 +95,9 @@ export default function EventList({ teams, canManage, multiDept = false }: { tea
           // 종료(보관)된 행사와 지난 행사(행사일이 지난 것)는 아래 섹션으로 분리
           const t0 = new Date(); t0.setHours(0, 0, 0, 0);
           const isPast = (ev: EventSummary) => !!ev.eventDate && new Date(ev.eventDate).getTime() < t0.getTime();
-          const closed = events.filter((e) => e.closedAt);
-          const active = events.filter((e) => !e.closedAt);
+          const shown = mineOnly ? events.filter((e) => e.joined) : events;
+          const closed = shown.filter((e) => e.closedAt);
+          const active = shown.filter((e) => !e.closedAt);
           const ongoing = active.filter((e) => !isPast(e));
           const past = active.filter(isPast);
           const renderCard = (ev: EventSummary) => {
@@ -93,7 +107,7 @@ export default function EventList({ teams, canManage, multiDept = false }: { tea
             return (
               <Link href={`/events/${ev.id}`} key={ev.id} className="ev-item">
                 <div className="ev-item-top">
-                  {multiDept && ev.teams?.[0] && <span className="dept-badge"><span className="dot" style={{ background: ev.teams[0].color }} />{ev.teams[0].name}</span>}
+                  {multiDept && ev.teams.map((t) => <span key={t.id} className="dept-badge"><span className="dot" style={{ background: t.color }} />{t.name}</span>)}
                   {dday && <span className={`kb-dday ${dday.tone}`}>{dday.label}</span>}
                   {ev.myPositions.length > 0 && <span className="ev-mypos">🎯 내 포지션 · {ev.myPositions.join(", ")}</span>}
                 </div>
@@ -103,6 +117,7 @@ export default function EventList({ teams, canManage, multiDept = false }: { tea
                   {ev.meetTime && <span>· 집합 {ev.meetTime}</span>}
                   {ev.location && <span>· {ev.location}</span>}
                   {ev.positionsTotal > 0 && <span>· 포지션 {ev.positionsTotal}</span>}
+                  {!!ev.childCount && <span>· 세부 행사 {ev.childCount}</span>}
                 </div>
                 <div className="ev-item-foot">
                   <div className="kb-check-bar"><span style={{ width: `${pct}%` }} /></div>
@@ -119,6 +134,12 @@ export default function EventList({ teams, canManage, multiDept = false }: { tea
           };
           return (
             <>
+              {multiDept && (
+                <div className="tf-chips" style={{ marginBottom: 12 }}>
+                  <button type="button" className={`chip chip-btn${!mineOnly ? " sel" : ""}`} onClick={() => setMineOnly(false)}>전체 행사</button>
+                  <button type="button" className={`chip chip-btn${mineOnly ? " sel" : ""}`} onClick={() => setMineOnly(true)}>우리 과 합류 행사</button>
+                </div>
+              )}
               <div className="ev-grid">{ongoing.map(renderCard)}</div>
               {ongoing.length === 0 && <p className="muted-note">진행 중인 행사가 없습니다.</p>}
               {past.length > 0 && (
@@ -146,15 +167,19 @@ export default function EventList({ teams, canManage, multiDept = false }: { tea
 }
 
 export function EventFormModal({
-  teams, ev, onClose, onSaved,
+  teams, ev, parent, onClose, onSaved,
 }: {
-  teams: Team[]; ev?: any; onClose: () => void; onSaved: () => void;
+  teams: Team[]; ev?: any; parent?: { id: string; title: string; eventDate?: string | null; teams?: Team[] }; onClose: () => void; onSaved: () => void;
 }) {
+  const [dups, setDups] = useState<Dup[]>([]);
+  const [joining, setJoining] = useState("");
   const isEdit = !!ev;
   const toDate = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() + 9 * 3600_000).toISOString().slice(0, 10) : "");
   const [title, setTitle] = useState(ev?.title ?? "");
-  const [eventDate, setEventDate] = useState(toDate(ev?.eventDate ?? null));
+  const [eventDate, setEventDate] = useState(toDate(ev?.eventDate ?? parent?.eventDate ?? null));
   const [location, setLocation] = useState(ev?.location ?? "");
+  const [endDate, setEndDate] = useState(toDate(ev?.endDate ?? null));
+  const [prepStart, setPrepStart] = useState(toDate(ev?.prepStart ?? null));
   const [meetTime, setMeetTime] = useState(ev?.meetTime ?? "");
   const [meetPlace, setMeetPlace] = useState(ev?.meetPlace ?? "");
   const [dress, setDress] = useState(ev?.brief?.dress ?? "");
@@ -167,7 +192,17 @@ export function EventFormModal({
   // 행사 과 — 새 행사만 고른다 (과장·부과장은 자기 과 하나)
   const [teamId, setTeamId] = useState(teams.length === 1 ? teams[0].id : "");
 
-  async function save(e: React.FormEvent) {
+  // 비슷한 행사에 합류 — 새로 만들지 않는다
+  async function joinDup(d: Dup) {
+    setJoining(d.id); setErr("");
+    const res = await fetch(`/api/events/${d.id}/join`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ teamId: teamId || undefined }) });
+    const data = await res.json().catch(() => ({}));
+    setJoining("");
+    if (!res.ok && res.status !== 409) { setErr(data.error ?? "합류하지 못했어요."); return; }
+    window.location.href = `/events/${d.id}`;
+  }
+
+  async function save(e: React.FormEvent, force = false) {
     e.preventDefault();
     setErr("");
     if (!isEdit && teams.length > 1 && !teamId) { setErr("어느 과 행사인지 골라주세요."); return; }
@@ -178,12 +213,13 @@ export function EventFormModal({
         method: isEdit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title, eventDate: eventDate || null, location, meetTime, meetPlace, description,
+          title, eventDate: eventDate || null, endDate: endDate || null, prepStart: prepStart || null, location, meetTime, meetPlace, description,
           brief: { dress, caution, delivery, contact },
-          ...(isEdit ? {} : { teamIds: teamId ? [teamId] : [] }),
+          ...(isEdit ? {} : { teamIds: teamId ? [teamId] : [], parentId: parent?.id ?? null, force }),
         }),
       });
       const data = await res.json().catch(() => ({} as any));
+      if (res.status === 409 && data.duplicates) { setDups(data.duplicates); return; }
       if (!res.ok) { setErr(data.error ?? "저장 실패"); return; }
       onSaved();
     } catch {
@@ -197,7 +233,8 @@ export function EventFormModal({
     <div className="modal-overlay">
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>{isEdit ? "행사 수정" : "행사 추가"}</h2>
+        <h2>{isEdit ? "행사 수정" : parent ? "세부 행사 추가" : "행사 추가"}</h2>
+        {parent && !isEdit && <p className="page-sub" style={{ marginTop: -6 }}>「{parent.title}」 안에 들어가는 행사예요.</p>}
         <form onSubmit={save}>
           {!isEdit && teams.length > 1 && (
             <div className="field">
@@ -225,6 +262,18 @@ export function EventFormModal({
               <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="예: 6층 대강당" />
             </div>
           </div>
+          {eventDate && (
+            <div className="form-grid-2">
+              <div className="field">
+                <label>끝나는 날 <em className="evf-opt">여러 날 행사면</em></label>
+                <DateField value={endDate} onChange={(v) => setEndDate(v)} min={eventDate} clearable placeholder="하루 행사" />
+              </div>
+              <div className="field">
+                <label>준비 시작 <em className="evf-opt">연간 흐름에 표시</em></label>
+                <DateField value={prepStart} onChange={(v) => setPrepStart(v)} max={eventDate} clearable placeholder="정하지 않음" />
+              </div>
+            </div>
+          )}
           <div className="form-grid-2">
             <div className="field">
               <label>집합 시간</label>
@@ -260,6 +309,25 @@ export function EventFormModal({
             <label>자유 메모</label>
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} placeholder="그 밖에 알아둘 것" />
           </div>
+          {dups.length > 0 && (
+            <div className="dup-warn">
+              <p className="dup-warn-head">⚠️ 같은 날 비슷한 행사가 이미 있어요 — 같은 행사면 새로 만들지 말고 합류하세요</p>
+              {dups.map((d) => (
+                <div className="dup-row" key={d.id}>
+                  <div className="dup-info">
+                    <b>{d.title}</b>
+                    <span className="dup-meta">{d.eventDate ? fmtDate(d.eventDate) : "날짜 미정"}{d.teams.length ? ` · ${d.teams.map((t) => t.name).join("·")}` : ""}</span>
+                  </div>
+                  {d.joined ? (
+                    <a className="btn btn-line btn-xs" href={`/events/${d.id}`}>열기</a>
+                  ) : (
+                    <button type="button" className="btn btn-primary btn-xs" disabled={!!joining} onClick={() => joinDup(d)}>{joining === d.id ? "합류 중…" : "우리 과도 합류"}</button>
+                  )}
+                </div>
+              ))}
+              <p className="dup-hint">다른 행사가 맞으면 <button type="button" className="link-btn" onClick={(e) => save(e as any, true)}>그래도 새로 만들기</button></p>
+            </div>
+          )}
           {err && <p className="err-msg">{err}</p>}
           <div className="modal-actions">
             <button className="btn btn-primary" disabled={busy}>{busy ? "저장 중…" : isEdit ? "저장" : "등록"}</button>

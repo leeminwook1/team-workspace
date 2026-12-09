@@ -2,7 +2,8 @@
 // - admin(시스템 관리자): 계정·설정 관리, 전체 권한
 // - 부장단 = manager(부장)·secretary(서무)·deputy(총교관): 전체 과 조회·등록·수정, 전체 공지, 가입 승인 (삭제 ✕)
 // - leader(과장)·vice_leader(부과장) = "과 책임자": 자기 과 일정 등록·수정·삭제, TODO·공지 작성(과원에게),
-//   과원 개인일정 열람, 자기 과 가입 승인, 자기 과 분류 관리 — 과장이 없을 때 부과장이 대신하도록 같은 권한
+//   과원 개인일정 열람
+// - leader(과장)만: 자기 과 가입 승인, 과 설정(메뉴·협력 과·진행 단계), 분류·장비 관리 — 부과장은 과장보다 한 단계 아래
 // - member(과원): 일정 등록·장비 예약 + 본인이 만든 일정 수정·삭제 + 본인 담당 업무 상태 변경
 // 아래의 "팀"은 곧 "과"다. inTeam = 그 과 소속.
 
@@ -20,7 +21,7 @@ export const BOARD_ROLES: Role[] = ["manager", "secretary", "deputy"]; // 부장
 const ORG_ROLES: Role[] = ["admin", ...BOARD_ROLES]; // 전체 조회
 const ALL_TEAM_EDITORS: Role[] = ["admin", ...BOARD_ROLES]; // 전체 등록·수정
 export const DEPT_LEADS: Role[] = ["leader", "vice_leader"]; // 과 책임자 (과장·부과장 — 같은 권한)
-const APPROVERS: Role[] = ["admin", ...BOARD_ROLES, ...DEPT_LEADS]; // 가입 승인 (과장·부과장 포함)
+const APPROVERS: Role[] = ["admin", ...BOARD_ROLES, "leader"]; // 가입 승인 (과장 — 부과장 제외)
 const TEAM_EDITORS: Role[] = DEPT_LEADS; // 소속 팀 등록·수정
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -43,6 +44,10 @@ export function isTeamRole(role: Role) {
 /** 과 책임자(과장·부과장)인가 */
 export function isDeptLead(role: Role | string | null | undefined) {
   return DEPT_LEADS.includes(role as Role);
+}
+/** 과장인가 — 가입 승인·과 설정·분류·장비 관리처럼 과장만 하는 일 */
+export function isDeptHead(role: Role | string | null | undefined) {
+  return role === "leader";
 }
 
 export function isActive(u: SessionUser) {
@@ -109,9 +114,9 @@ export function canDeleteEvent(u: SessionUser, createdById: string) {
 }
 
 // ── TODO (지시) ──
-// 과장·부과장이 과원에게 내린다. 발신: 과장·부과장·admin. 수신: TODO에 지정된 과원.
-// 부장단은 TODO 흐름에 들어가지 않는다.
-const DIRECTIVE_SENDERS: Role[] = ["admin", ...DEPT_LEADS];
+// 과장·부과장이 과원에게, 부장단은 과장에게 내린다. 발신: 과장·부과장·부장단·admin. 수신: TODO에 지정된 사람.
+// 부장단이 보낸 TODO는 보낸 부장단과 받은 과장이 본다 (과장은 받아서 과원에게 나눠 줄 수 있다).
+const DIRECTIVE_SENDERS: Role[] = ["admin", ...BOARD_ROLES, ...DEPT_LEADS];
 export function canCreateDirective(u: SessionUser) {
   return isActive(u) && DIRECTIVE_SENDERS.includes(u.role);
 }
@@ -126,10 +131,11 @@ export function canViewDirective(u: SessionUser, teamId: string, assigneeIds: st
   if (isDirectiveLeader(u, teamId)) return true;
   return assigneeIds.includes(String(u.id));
 }
-// 상태 변경·과원 재배분·일정 등록 (과장 또는 admin)
-export function canManageDirective(u: SessionUser, teamId: string) {
+// 상태 변경·과원 재배분·일정 등록 (과장 또는 admin, 부장단은 자기가 보낸 TODO)
+export function canManageDirective(u: SessionUser, teamId: string, createdById?: string | null) {
   if (!isActive(u)) return false;
   if (u.role === "admin") return true;
+  if (BOARD_ROLES.includes(u.role) && createdById != null && String(createdById) === String(u.id)) return true;
   return isDirectiveLeader(u, teamId);
 }
 // TODO 삭제·본문 수정 (발신자 본인 또는 admin)
@@ -214,14 +220,14 @@ export function canGrantRole(u: SessionUser, role: string) {
 /** 이 과로 신청한 사람을 승인할 수 있는가 — 과장·부과장은 자기 과만 */
 export function canApproveInto(u: SessionUser, teamId: string | null) {
   if (!canApproveUsers(u)) return false;
-  if (!isDeptLead(u.role)) return true;
+  if (!isDeptHead(u.role)) return true; // 관리자·부장단
   return teamId != null && inTeam(u, teamId);
 }
 
 // ── 분류(카테고리) 관리 ──
-// admin·부장단: 모든 분류(전체 공통 포함). 과장·부과장: 자기 과 전용 분류만 추가·수정·삭제.
+// admin·부장단: 모든 분류(전체 공통 포함). 과장: 자기 과 전용 분류만 추가·수정·삭제.
 export function canManageCategories(u: SessionUser) {
-  return isActive(u) && (ALL_TEAM_EDITORS.includes(u.role) || (isDeptLead(u.role) && u.teamId != null));
+  return isActive(u) && (ALL_TEAM_EDITORS.includes(u.role) || (isDeptHead(u.role) && u.teamId != null));
 }
 /** 이 분류(teamId, null=전체 공통)를 관리할 수 있는가 */
 export function canManageCategory(u: SessionUser, teamId: string | null) {

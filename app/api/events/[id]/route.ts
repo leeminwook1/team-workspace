@@ -5,6 +5,7 @@ import "@/models/User";
 import mongoose from "mongoose";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { canManageEventDoc, canDeleteEvent, canSeeTeams } from "@/lib/permissions";
+import { Task } from "@/models/Task";
 import { eventUpdateSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
 import { notify } from "@/lib/notify";
@@ -17,6 +18,8 @@ function serializeFull(e: any) {
     description: e.description,
     teams: (e.teamIds ?? []).filter(Boolean).map((tm: any) => ({ id: String(tm._id ?? tm), name: tm.name ?? "", color: tm.color ?? "#8b95a1" })),
     eventDate: e.eventDate,
+    endDate: e.endDate ?? null,
+    prepStart: e.prepStart ?? null,
     location: e.location,
     meetTime: e.meetTime ?? "",
     meetPlace: e.meetPlace ?? "",
@@ -64,8 +67,30 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     .populate("positions.userIds", "name")
     .lean();
   if (!ev || ev.deletedAt) return json({ error: "행사를 찾을 수 없습니다." }, 404);
-  if (!canSeeTeams(user, (ev.teamIds ?? []).map((t: any) => String(t._id ?? t)))) return json({ error: "다른 과 행사예요." }, 403);
-  return json({ event: serializeFull(ev) });
+  // 행사는 모든 과가 함께 본다 — 관리(수정)는 합류한 과·부장단만
+  const teamIds = (ev.teamIds ?? []).map((t: any) => String(t._id ?? t));
+  const [parent, children, linked]: [any, any[], any[]] = await Promise.all([
+    ev.parentId ? Event.findById(ev.parentId).select("title eventDate deletedAt").lean() : Promise.resolve(null),
+    Event.find({ parentId: ev._id, deletedAt: null }).populate("teamIds", "name color").sort({ eventDate: 1, createdAt: 1 }).lean(),
+    Task.find({ "origin.kind": "event", "origin.id": ev._id, deletedAt: null }).select("teamIds").lean(),
+  ]);
+  const myTeam = user.teamId ? String(user.teamId) : null;
+  return json({
+    event: {
+      ...serializeFull(ev),
+      parent: parent && !parent.deletedAt ? { id: String(parent._id), title: parent.title, eventDate: parent.eventDate } : null,
+      children: children.map((c) => ({
+        id: String(c._id), title: c.title, eventDate: c.eventDate, location: c.location ?? "", meetTime: c.meetTime ?? "",
+        teams: (c.teamIds ?? []).map((t: any) => ({ id: String(t._id), name: t.name, color: t.color })),
+        itemsTotal: (c.items ?? []).length, itemsDone: (c.items ?? []).filter((it: any) => it.status === "done").length,
+      })),
+      joined: !!myTeam && teamIds.includes(myTeam),
+      myOnCalendar: !!myTeam && linked.some((t) => (t.teamIds ?? []).map(String).includes(myTeam)),
+      canManage: canManageEventDoc(user, teamIds),
+      // 달력에 이미 올린 과
+      onCalendar: Array.from(new Set(linked.flatMap((t) => (t.teamIds ?? []).map(String)))),
+    },
+  });
 }
 
 // PATCH /api/events/:id — 행사 수정 + 투두(items) 갱신 (편집자 역할)
@@ -96,6 +121,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.description !== undefined) ev.description = d.description;
   // 참여 과는 바꾸지 않는다. 행사 담당자·우선순위는 쓰지 않음 (할 일에만 담당자)
   if (d.eventDate !== undefined) ev.eventDate = d.eventDate ? new Date(d.eventDate) : null;
+  if (d.endDate !== undefined) ev.endDate = d.endDate ? new Date(d.endDate) : null;
+  if (d.prepStart !== undefined) ev.prepStart = d.prepStart ? new Date(d.prepStart) : null;
+  // 날짜 순서 — 끝날이 행사일보다 앞이면 없앤다, 준비 시작이 행사일보다 뒤면 없앤다
+  if (ev.endDate && (!ev.eventDate || ev.endDate <= ev.eventDate)) ev.endDate = null;
+  if (ev.prepStart && ev.eventDate && ev.prepStart >= ev.eventDate) ev.prepStart = null;
   if (d.location !== undefined) ev.location = d.location;
   if (d.meetTime !== undefined) ev.meetTime = d.meetTime;
   if (d.meetPlace !== undefined) ev.meetPlace = d.meetPlace;

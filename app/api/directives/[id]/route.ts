@@ -61,7 +61,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const needsManage = keys.some((k) => MANAGE_KEYS.includes(k));
   const needsEdit = keys.some((k) => EDIT_KEYS.includes(k));
 
-  if (needsManage && !canManageDirective(user, teamId)) {
+  if (needsManage && !canManageDirective(user, teamId, String(dir.createdBy))) {
     return json({ error: "상태 변경·배분은 과장만 할 수 있어요." }, 403);
   }
   if (needsEdit && !canEditDirective(user, String(dir.createdBy))) {

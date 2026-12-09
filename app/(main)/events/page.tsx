@@ -19,6 +19,7 @@ export default async function EventsPage() {
       teams={teams.map((d) => ({ id: d.id, name: d.name, color: d.color }))}
       multiDept={all.length > 1}
       canManage={canManageEvents(user)}
+      allTeams={all.map((d) => ({ id: d.id, name: d.name, color: d.color }))}
     />
   );
 }

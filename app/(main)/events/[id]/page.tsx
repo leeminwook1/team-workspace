@@ -4,7 +4,7 @@ import { connectDB } from "@/lib/mongodb";
 import { Event } from "@/models/Event";
 import { Team } from "@/models/Team";
 import { authOptions } from "@/lib/auth";
-import { canManageEventDoc, canSeeTeams, type SessionUser } from "@/lib/permissions";
+import { canManageEventDoc, canManageEvents, isBoardRole, type SessionUser } from "@/lib/permissions";
 import { getDepts } from "@/lib/dept";
 import { LazyEventKanban as EventKanban } from "@/components/LazyLoad";
 
@@ -25,7 +25,7 @@ export default async function EventDetailPage({ params }: { params: { id: string
   ]);
   if (!ev) redirect("/events");
   const teamIds = (ev.teamIds ?? []).map(String);
-  if (!canSeeTeams(user, teamIds)) redirect("/events"); // 다른 과 행사
+  // 행사는 모든 과가 함께 본다 — 수정은 합류한 과·부장단만 (canManage)
   // 행사 과의 기능 — 포지션 배치를 쓰는 과만
   const dept = (await getDepts()).find((d) => teamIds.includes(d.id));
 
@@ -36,6 +36,8 @@ export default async function EventDetailPage({ params }: { params: { id: string
       canManage={canManageEventDoc(user, teamIds)}
       positionsEnabled={dept ? dept.features.eventPositions : true}
       deptId={dept?.id ?? null}
+      canJoin={canManageEvents(user)}
+      pickTeam={user.role === "admin" || isBoardRole(user.role)}
     />
   );
 }

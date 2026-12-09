@@ -27,6 +27,11 @@ type EventFull = {
   meetTime: string; meetPlace: string; brief: Brief; positions: Position[];
   program: ProgramRow[];
   closedAt: string | null;
+  parent?: { id: string; title: string; eventDate: string | null } | null;
+  children?: { id: string; title: string; eventDate: string | null; location: string; meetTime: string; teams: Team[]; itemsTotal: number; itemsDone: number }[];
+  joined?: boolean;
+  onCalendar?: string[]; // 이 행사가 달력에 올라간 과
+  myOnCalendar?: boolean; // 우리 과 달력에 이미 있음
 };
 
 // 상태색 — 디자인 토큰 사용 (다크모드 자동 대응)
@@ -63,8 +68,8 @@ function dueInfo(iso: string | null, done: boolean) {
   return { label, overdue, soon: !done && diff >= 0 && diff <= 2 };
 }
 
-export default function EventKanban({ eventId, allTeams, canManage, positionsEnabled = true, deptId = null }: {
-  eventId: string; allTeams: Team[]; canManage: boolean; positionsEnabled?: boolean; deptId?: string | null;
+export default function EventKanban({ eventId, allTeams, canManage, positionsEnabled = true, deptId = null, canJoin = false, pickTeam = false }: {
+  eventId: string; allTeams: Team[]; canManage: boolean; positionsEnabled?: boolean; deptId?: string | null; canJoin?: boolean; pickTeam?: boolean;
 }) {
   const router = useRouter();
   const confirm = useConfirm();
@@ -77,6 +82,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
   const [itemModal, setItemModal] = useState<{ status: Item["status"]; item?: Item } | null>(null);
   const [editEvent, setEditEvent] = useState(false);
+  const [subOpen, setSubOpen] = useState(false); // 세부 행사 추가
   const [programOpen, setProgramOpen] = useState(false);
   const [positionsOpen, setPositionsOpen] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -249,7 +255,11 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
 
   return (
     <div className="events">
-      <Link href="/events" className="ev-back"><Icon name="chevronL" size={15} /> 행사 목록</Link>
+      {ev.parent ? (
+        <Link href={`/events/${ev.parent.id}`} className="ev-back"><Icon name="chevronL" size={15} /> {ev.parent.title}</Link>
+      ) : (
+        <Link href="/events" className="ev-back"><Icon name="chevronL" size={15} /> 행사 목록</Link>
+      )}
 
       {/* 헤더 — 제목 + D-day, 아래에 날짜·장소·집합·내 포지션 칩 */}
       <div className="evd-head">
@@ -274,6 +284,40 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
           </div>
         )}
       </div>
+
+      <EventShareBar ev={ev} allTeams={allTeams} canJoin={canJoin} pickTeam={pickTeam} onChanged={load} />
+
+      {/* 세부 행사 — 큰 행사 안의 작은 행사들 (한 단계) */}
+      {!ev.parent && ((ev.children?.length ?? 0) > 0 || canManage) && (
+        <div className={`card evd-sub${(ev.children?.length ?? 0) === 0 ? " is-empty" : ""}`}>
+          <div className="evd-card-head">
+            <b>세부 행사 {ev.children?.length ? <em>{ev.children.length}</em> : null}</b>
+            {canManage && <button className="evd-link" onClick={() => setSubOpen(true)}>+ 세부 행사</button>}
+          </div>
+          {(ev.children?.length ?? 0) === 0 ? (
+            <p className="evd-empty">큰 행사 안에 부스·공연·리허설처럼 따로 챙길 행사가 있으면 세부 행사로 나눠요.</p>
+          ) : (
+            <div className="evd-sub-list">
+              {ev.children!.map((c) => (
+                <Link key={c.id} href={`/events/${c.id}`} className="evd-sub-row">
+                  <span className="evd-sub-date">{c.eventDate ? new Date(c.eventDate).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric", weekday: "short" }) : "미정"}{c.meetTime ? ` ${c.meetTime}` : ""}</span>
+                  <b>{c.title}</b>
+                  <span className="evd-sub-teams">{c.teams.map((t) => <span key={t.id} className="dot" title={t.name} style={{ background: t.color }} />)}</span>
+                  {c.itemsTotal > 0 && <span className="evd-sub-prog">{c.itemsDone}/{c.itemsTotal}</span>}
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {subOpen && (
+        <EventFormModal
+          teams={ev.teams.length ? ev.teams : allTeams}
+          parent={{ id: ev.id, title: ev.title, eventDate: ev.eventDate, teams: ev.teams }}
+          onClose={() => setSubOpen(false)}
+          onSaved={() => { setSubOpen(false); load(); }}
+        />
+      )}
 
       {ev.closedAt && (
         <p className="pc-banner" style={{ marginBottom: 12 }}>
@@ -714,6 +758,68 @@ function PositionsModal({ initial, members, onClose, onSave }: {
           </div>
         </form>
       </div>
+    </div>
+  );
+}
+
+/* ── 합류한 과 · 우리 과 합류 · 달력에 올리기 ── */
+function EventShareBar({ ev, allTeams, canJoin, pickTeam, onChanged }: {
+  ev: EventFull; allTeams: Team[]; canJoin: boolean; pickTeam: boolean; onChanged: () => void;
+}) {
+  const [busy, setBusy] = useState("");
+  const [msg, setMsg] = useState("");
+  const [pick, setPick] = useState(""); // 부장단·관리자: 합류시킬 과
+  const joinedIds = new Set(ev.teams.map((t) => t.id));
+  const notJoined = allTeams.filter((t) => !joinedIds.has(t.id));
+  const onCal = new Set(ev.onCalendar ?? []);
+
+  async function call(key: string, url: string, body: any) {
+    setBusy(key); setMsg("");
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await res.json().catch(() => ({}));
+    setBusy("");
+    if (!res.ok) { setMsg(d.error ?? "하지 못했어요."); return; }
+    setMsg(key === "join" ? "합류했어요." : key === "personal" ? "내 캘린더에 넣었어요." : d.joined ? "이미 있던 행사 일정에 우리 과를 붙였어요." : "과 달력에 올렸어요.");
+    onChanged();
+  }
+
+  // 달력에 올릴 과 — 과원은 자기 과, 부장단은 합류한 과 중 고른 과(없으면 첫 과)
+  const calTeam = pickTeam ? (pick && joinedIds.has(pick) ? pick : ev.teams[0]?.id) : undefined;
+  const myOnCal = pickTeam ? !!calTeam && onCal.has(calTeam) : !!ev.myOnCalendar;
+
+  return (
+    <div className="evd-share">
+      <div className="evd-share-teams">
+        <span className="evd-share-label">합류한 과</span>
+        {ev.teams.map((t) => (
+          <span key={t.id} className="dept-badge"><span className="dot" style={{ background: t.color }} />{t.name}{onCal.has(t.id) && <em title="달력에 올라가 있어요"> 📅</em>}</span>
+        ))}
+      </div>
+      <div className="evd-share-actions">
+        {canJoin && (pickTeam ? notJoined.length > 0 && (
+          <>
+            <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="과 선택">
+              <option value="">과 선택…</option>
+              {allTeams.map((t) => <option key={t.id} value={t.id}>{t.name}{joinedIds.has(t.id) ? " (합류)" : ""}</option>)}
+            </select>
+            {pick && !joinedIds.has(pick) && (
+              <button className="btn btn-primary btn-xs" disabled={!!busy} onClick={() => call("join", `/api/events/${ev.id}/join`, { teamId: pick })}>{busy === "join" ? "합류 중…" : "이 과 합류"}</button>
+            )}
+          </>
+        ) : !ev.joined && (
+          <button className="btn btn-primary btn-xs" disabled={!!busy} onClick={() => call("join", `/api/events/${ev.id}/join`, {})}>{busy === "join" ? "합류 중…" : "우리 과도 합류"}</button>
+        ))}
+        {ev.eventDate && (ev.joined || pickTeam) && !myOnCal && (
+          <button className="btn btn-line btn-xs" disabled={!!busy} onClick={() => call("team", `/api/events/${ev.id}/calendar`, { target: "team", teamId: calTeam })}>
+            📅 {pickTeam && calTeam ? `${allTeams.find((t) => t.id === calTeam)?.name ?? ""} ` : "우리 과 "}달력에 올리기
+          </button>
+        )}
+        {ev.eventDate && (
+          <button className="btn btn-line btn-xs" disabled={!!busy} onClick={() => call("personal", `/api/events/${ev.id}/calendar`, { target: "personal" })}>🗓 내 개인일정에 넣기</button>
+        )}
+      </div>
+      {msg && <p className="evd-share-msg">{msg}</p>}
+      {!ev.eventDate && <p className="evd-share-msg">행사일을 정하면 달력·개인일정에 올릴 수 있어요.</p>}
     </div>
   );
 }

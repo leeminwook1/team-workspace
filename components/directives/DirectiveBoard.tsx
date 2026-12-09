@@ -58,7 +58,7 @@ function daysSince(iso: string) {
   return Math.floor((Date.now() - new Date(iso).getTime()) / 86400_000);
 }
 
-export default function DirectiveBoard({ teams, canCreate }: { teams: Team[]; canCreate: boolean }) {
+export default function DirectiveBoard({ teams, canCreate, board = false }: { teams: Team[]; canCreate: boolean; board?: boolean }) {
   const { data: session } = useSession();
   const user = session?.user;
   const [items, setItems] = useState<Directive[]>([]);
@@ -91,7 +91,7 @@ export default function DirectiveBoard({ teams, canCreate }: { teams: Team[]; ca
   useAutoRefresh(load, ["directive"]); // 새 TODO·상태 변경 자동 반영
 
   const canManage = (d: Directive) =>
-    user?.role === "admin" || ((user?.role === "leader" || user?.role === "vice_leader") && !!d.team && user?.teamId === d.team.id);
+    user?.role === "admin" || (board && d.createdBy?.id === user?.id) || ((user?.role === "leader" || user?.role === "vice_leader") && !!d.team && user?.teamId === d.team.id);
   const canDelete = (d: Directive) => user?.role === "admin" || d.createdBy?.id === user?.id;
 
   // 마감 지남 — 완료·보류가 아니고 마감일(그날 끝)이 지난 것
@@ -350,7 +350,7 @@ function DirectiveCard({
                 {Object.entries(STATUS).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
               </select>
               <button className="btn btn-line btn-xs" onClick={() => setAssignOpen(true)}>
-                <Icon name="userLine" size={13} /> 받는 과원
+                <Icon name="userLine" size={13} /> 받는 사람
               </button>
               {dir.assignments.length === 0 && (
                 <>
@@ -409,21 +409,22 @@ function DirectiveCard({
 
 type PickRows = Record<string, { on: boolean; note: string }>;
 const DEPT_ROLES = ["leader", "vice_leader", "member"];
+const BOARD = ["manager", "deputy", "secretary"]; // 부장단 — TODO는 과장에게
 
-/** 과원 목록 (과장·부과장·과원) — 받는 사람 고르기용 */
-function useDeptMembers(teamId: string) {
+/** 과원 목록 (과장·부과장·과원) — 받는 사람 고르기용. headsOnly: 부장단은 과장에게만 보낸다 */
+function useDeptMembers(teamId: string, headsOnly = false) {
   const [members, setMembers] = useState<{ id: string; name: string }[] | null>(null);
   useEffect(() => {
     if (!teamId) { setMembers([]); return; }
     fetch(`/api/users?team=${teamId}`)
       .then((r) => (r.ok ? r.json() : { users: [] }))
-      .then((d) => setMembers((d.users ?? []).filter((u: any) => DEPT_ROLES.includes(u.role))))
+      .then((d) => setMembers((d.users ?? []).filter((u: any) => (headsOnly ? u.role === "leader" : DEPT_ROLES.includes(u.role)))))
       .catch(() => setMembers([]));
-  }, [teamId]);
+  }, [teamId, headsOnly]);
   return members;
 }
 
-/** 받는 과원 고르기 — 체크 + 각자 담당 내용 */
+/** 받는 사람 고르기 — 체크 + 각자 담당 내용 */
 function MemberPicker({ members, rows, setRows, meId }: {
   members: { id: string; name: string }[] | null; rows: PickRows; setRows: (f: (p: PickRows) => PickRows) => void; meId?: string;
 }) {
@@ -435,7 +436,7 @@ function MemberPicker({ members, rows, setRows, meId }: {
   return (
     <>
       <div className="assign-head">
-        <span>받는 과원 <b>{n}</b>명</span>
+        <span>받는 사람 <b>{n}</b>명</span>
         <button type="button" className="btn btn-ghost btn-xs" onClick={() => setRows((p) => {
           const next = { ...p };
           others.forEach((m) => { next[m.id] = { on: !allOn, note: p[m.id]?.note ?? "" }; });
@@ -466,7 +467,7 @@ function MemberPicker({ members, rows, setRows, meId }: {
 function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () => void; onSaved: () => void }) {
   const { data: session } = useSession();
   const [teamId, setTeamId] = useState(teams[0]?.id ?? "");
-  const members = useDeptMembers(teamId);
+  const members = useDeptMembers(teamId, BOARD.includes(useSession().data?.user?.role ?? "")); // 부장단은 과장에게만
   const [rows, setRows] = useState<PickRows>({});
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -479,7 +480,7 @@ function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () =
     e.preventDefault();
     setErr("");
     const assignments = (members ?? []).filter((m) => rows[m.id]?.on).map((m) => ({ userId: m.id, note: rows[m.id]?.note ?? "" }));
-    if (assignments.length === 0) { setErr("받을 과원을 1명 이상 골라주세요."); return; }
+    if (assignments.length === 0) { setErr("받을 사람을 1명 이상 골라주세요."); return; }
     setBusy(true);
     try {
       const res = await fetch("/api/directives", {
@@ -621,7 +622,7 @@ function AssignModal({
   dir: Directive; teamId: string; onClose: () => void; onSaved: () => void;
 }) {
   const { data: session } = useSession();
-  const members = useDeptMembers(teamId);
+  const members = useDeptMembers(teamId, BOARD.includes(useSession().data?.user?.role ?? "")); // 부장단은 과장에게만
   const [rows, setRows] = useState<PickRows>(() => {
     const init: PickRows = {};
     dir.assignments.forEach((a) => { if (a.user?.id) init[a.user.id] = { on: true, note: a.note ?? "" }; });
@@ -635,7 +636,7 @@ function AssignModal({
     const assignments = (members ?? [])
       .filter((m) => rows[m.id]?.on)
       .map((m) => ({ userId: m.id, note: rows[m.id]?.note ?? "" }));
-    if (assignments.length === 0) { setErr("받을 과원을 1명 이상 골라주세요."); return; }
+    if (assignments.length === 0) { setErr("받을 사람을 1명 이상 골라주세요."); return; }
     setBusy(true);
     const res = await fetch(`/api/directives/${dir.id}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -650,7 +651,7 @@ function AssignModal({
     <div className="modal-overlay">
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>받는 과원</h2>
+        <h2>받는 사람</h2>
         <p className="page-sub" style={{ marginTop: -4 }}>새로 추가한 과원에게는 알림이 가요. 이미 완료한 기록은 그대로 남아요.</p>
         <MemberPicker members={members} rows={rows} setRows={setRows} meId={session?.user?.id} />
         {err && <p className="err-msg">{err}</p>}

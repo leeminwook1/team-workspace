@@ -3,8 +3,9 @@ import { requireActiveUser, json, limitWrites } from "@/lib/api";
 import { findSimilarTasks } from "@/lib/similarTasks";
 import { visibleTeamIds } from "@/lib/permissions";
 
-// GET /api/tasks/similar?title=&from=&to= — 등록 전 중복(유사 일정) 감지.
-// 볼 수 있는 과 안에서만 찾는다 (과원은 우리 과, 부장단·관리자는 전체 — team을 주면 그 과).
+// GET /api/tasks/similar?title=&from=&to=&team= — 등록 전 중복(유사 일정) 감지.
+// 모든 과에서 찾는다 — 여러 과가 같은 행사를 각자 등록하는 걸 막고, 다른 과 일정이면 "우리 과도 합류"로 잇는다.
+// 시간이 겹치고 제목이 비슷한 일정만, 3건까지 (제목·시간·과 이름만 돌려준다). mine = 이미 그 과가 들어 있는 일정
 export async function GET(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
@@ -24,8 +25,7 @@ export async function GET(req: Request) {
 
   await connectDB();
   const scope = visibleTeamIds(user);
-  const pick = url.searchParams.get("team");
-  const teams = scope === "all" ? (pick ? [pick] : "all") : scope;
-  const similar = await findSimilarTasks(title, from, to, 3, teams);
-  return json({ similar });
+  const pick = url.searchParams.get("team") ?? (scope === "all" ? null : scope[0] ?? null); // 등록하려는 과
+  const similar = await findSimilarTasks(title, from, to, 3, "all");
+  return json({ similar: similar.map((s) => ({ ...s, mine: !!pick && s.teams.some((t) => t.id === pick) })) });
 }

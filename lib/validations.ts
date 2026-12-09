@@ -94,11 +94,15 @@ export const eventCreateSchema = z.object({
   teamIds: z.array(objectId).optional().default([]), // 부장단·관리자가 고른 과 (과원은 서버가 자기 과로)
   managerId: objectId.nullable().optional(), // (사용 안 함)
   eventDate: z.string().nullable().optional(),
+  endDate: z.string().nullable().optional(), // 여러 날 행사의 마지막 날
+  prepStart: z.string().nullable().optional(), // 준비 시작일
   location: z.string().max(120).optional().default(""),
   priority: z.enum(["low", "normal", "high", "urgent"]).optional().default("normal"), // (사용 안 함)
   meetTime: hhmm.optional().default(""),
   meetPlace: z.string().max(120).optional().default(""),
   brief: eventBriefSchema.optional(),
+  parentId: objectId.nullable().optional(), // 세부 행사로 만들 때 큰 행사
+  force: z.boolean().optional(), // 비슷한 행사가 있어도 새로 만들기
 });
 const eventItemSchema = z.object({
   id: z.string().optional(), // 기존 항목이면 _id 유지
@@ -115,6 +119,8 @@ export const eventUpdateSchema = z.object({
   teamIds: z.array(objectId).min(1).optional(),
   managerId: objectId.nullable().optional(),
   eventDate: z.string().nullable().optional(),
+  endDate: z.string().nullable().optional(), // 여러 날 행사의 마지막 날
+  prepStart: z.string().nullable().optional(), // 준비 시작일
   location: z.string().max(120).optional(),
   priority: z.enum(["low", "normal", "high", "urgent"]).optional(),
   meetTime: hhmm.optional(),

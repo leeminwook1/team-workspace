@@ -62,6 +62,7 @@ export async function GET() {
   return json({
     canHost: canHostMeetings(user),
     isLeader: user.role === "leader",
+    isBoard: ["manager", "deputy", "secretary"].includes(user.role), // 부장단 — 모든 과 사람과 면담
     meId: user.id,
     guests: guests.map((g) => ({ ...g, roleName: ROLE_NAME[g.role] ?? "" })),
     vices: vices.map((v) => ({ id: String(v._id), name: v.name })),
@@ -74,7 +75,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
-  if (!canHostMeetings(user)) return json({ error: "면담은 과장·부과장이 잡을 수 있어요." }, 403);
+  if (!canHostMeetings(user)) return json({ error: "면담은 과장·부과장·부장단이 잡을 수 있어요." }, 403);
   const limited = await limitWrites(`meeting:${user.id}`, 40, 60_000);
   if (limited) return limited;
 
@@ -99,7 +100,7 @@ export async function POST(req: Request) {
     m.slots = slots; m.durationMin = durationMin; m.place = place; m.placeUrl = placeUrl; m.wantsOther = false; m.otherNote = ""; m.seenAt = null;
     await m.save();
   } else {
-    m = await Meeting.create({ teamId: user.teamId, hostId: user.id, guestId: guest._id, slots, durationMin, place, placeUrl });
+    m = await Meeting.create({ teamId: guest.teamId, hostId: user.id, guestId: guest._id, slots, durationMin, place, placeUrl }); // 면담받는 사람의 과 (부장단 면담도 그 과로)
   }
   // confirm: true — 묻지 않고 첫 후보 시각으로 바로 정한다 (이미 말로 정한 경우)
   if (body?.confirm === true) {
