@@ -4,10 +4,10 @@ import "@/models/Team";
 import { requireActiveUser, json } from "@/lib/api";
 import { canManageTeams } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity";
-import { setBotCommands, setBotProfile, telegramEnabled, BOT_COMMANDS } from "@/lib/telegram";
+import { setBotCommands, setBotProfile, setBotMenuButton, telegramEnabled, BOT_COMMANDS } from "@/lib/telegram";
 
 
-// POST /api/admin/telegram — 봇 명령 메뉴·프로필(이름·소개 글) 등록 (Admin). 텔레그램 / 입력 시 자동완성 메뉴에 표시.
+// POST /api/admin/telegram — 봇 명령 메뉴·프로필(이름·소개 글)·☰ 미니 앱 버튼 등록 (Admin). 텔레그램 / 입력 시 자동완성 메뉴에 표시.
 export async function POST() {
   const { user, error } = await requireActiveUser();
   if (error) return error;
@@ -15,9 +15,9 @@ export async function POST() {
   if (!telegramEnabled()) return json({ error: "서버에 봇 토큰(TELEGRAM_BOT_TOKEN)이 설정되지 않았습니다." }, 400);
 
   // 명령 메뉴 + 봇 프로필(이름·소개 글)을 함께 등록
-  const [ok, profile] = await Promise.all([setBotCommands(BOT_COMMANDS), setBotProfile()]);
+  const [ok, profile, menu] = await Promise.all([setBotCommands(BOT_COMMANDS), setBotProfile(), setBotMenuButton()]);
   if (!ok) return json({ error: "텔레그램 API 호출에 실패했습니다. 서버 로그를 확인하세요." }, 502);
-  return json({ registered: BOT_COMMANDS.length, profile });
+  return json({ registered: BOT_COMMANDS.length, profile, menu });
 }
 
 // GET /api/admin/telegram — 텔레그램 연동 현황 (Admin)

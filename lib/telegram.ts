@@ -185,6 +185,13 @@ export const BOT_PROFILE = {
     "처음이면 웹 → 내 계정 → 텔레그램 연동에서 코드를 받아 /link 코드 를 보내세요.",
   ].join("\n"),
 };
+/** 봇 대화방 ☰ 메뉴 버튼 → 미니 앱(텔레그램 안에서 CHQ 웹) — 모든 1:1 대화방 기본값 */
+export async function setBotMenuButton() {
+  const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
+  if (!base.startsWith("https://")) return false; // 미니 앱은 https 주소만
+  return tgCall("setChatMenuButton", { menu_button: { type: "web_app", text: "CHQ 열기", web_app: { url: `${base}/tg` } } });
+}
+
 export async function setBotProfile() {
   const r = await Promise.all([
     tgCall("setMyName", { name: BOT_PROFILE.name }),
