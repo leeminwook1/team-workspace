@@ -37,6 +37,7 @@ export default async function EventDetailPage({ params }: { params: { id: string
       positionsEnabled={dept ? dept.features.eventPositions : true}
       deptId={dept?.id ?? null}
       canJoin={canManageEvents(user)}
+      myTeamId={user.teamId ? String(user.teamId) : null}
       pickTeam={user.role === "admin" || isBoardRole(user.role)}
     />
   );

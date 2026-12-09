@@ -3823,3 +3823,10 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 420px) { .topbar-m .sess-timer.compact:not(.warn) { font-size: 10.5px; } }
 .evd-sub.is-empty { box-shadow: none; border-style: dashed; background: transparent; padding: 12px 18px; }
 .evd-sub.is-empty .evd-card-head { margin-bottom: 4px; }
+
+/* 행사 할 일 — 과별 */
+.evd-team-f { flex-wrap: wrap; }
+.evd-team-n { font-style: normal; font-size: 10.5px; font-weight: 800; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--primary); }
+.kb-card-team { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: var(--ink-faint); margin-bottom: 3px; }
+.kb-card-team .dot { width: 7px; height: 7px; border-radius: 50%; }
+.kb-card.readonly { cursor: default; }

@@ -18,7 +18,7 @@ import { ProgramModal, uid, type ProgramRow } from "@/components/ProgramModal";
 
 type Team = { id: string; name: string; color: string };
 type Person = { id: string; name: string } | null;
-type Item = { id: string; title: string; status: "todo" | "doing" | "hold" | "done"; assignee: Person; dueDate: string | null; note: string };
+type Item = { id: string; title: string; status: "todo" | "doing" | "hold" | "done"; teamId?: string | null; assignee: Person; dueDate: string | null; note: string }; // teamId = 이 할 일을 맡은 과
 type Brief = { dress: string; caution: string; delivery: string; contact: string };
 type Position = { id: string; name: string; note: string; people: { id: string; name: string }[] };
 type EventFull = {
@@ -51,7 +51,7 @@ function ddayOf(iso: string | null) {
   return { label: `D+${-diff}`, tone: "past" as const };
 }
 const toPayload = (items: Item[]) =>
-  items.map((it) => ({ id: it.id, title: it.title, status: it.status, assigneeId: it.assignee?.id ?? null, dueDate: it.dueDate, note: it.note }));
+  items.map((it) => ({ id: it.id, title: it.title, status: it.status, teamId: it.teamId ?? null, assigneeId: it.assignee?.id ?? null, dueDate: it.dueDate, note: it.note }));
 // 집합 시간 "13:30" → "오후 1:30"
 function fmtMeet(t: string) {
   if (!/^\d{2}:\d{2}$/.test(t)) return "";
@@ -68,8 +68,8 @@ function dueInfo(iso: string | null, done: boolean) {
   return { label, overdue, soon: !done && diff >= 0 && diff <= 2 };
 }
 
-export default function EventKanban({ eventId, allTeams, canManage, positionsEnabled = true, deptId = null, canJoin = false, pickTeam = false }: {
-  eventId: string; allTeams: Team[]; canManage: boolean; positionsEnabled?: boolean; deptId?: string | null; canJoin?: boolean; pickTeam?: boolean;
+export default function EventKanban({ eventId, allTeams, canManage, positionsEnabled = true, deptId = null, canJoin = false, pickTeam = false, myTeamId = null }: {
+  eventId: string; allTeams: Team[]; canManage: boolean; positionsEnabled?: boolean; deptId?: string | null; canJoin?: boolean; pickTeam?: boolean; myTeamId?: string | null;
 }) {
   const router = useRouter();
   const confirm = useConfirm();
@@ -78,6 +78,9 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   const [ev, setEv] = useState<EventFull | null>(null);
   const [loading, setLoading] = useState(true);
   const [mineOnly, setMineOnly] = useState(false);
+  // 할 일 과 필터 — 과마다 할 일이 따로다. 처음엔 우리 과(합류했으면), 아니면 전체
+  const [teamF, setTeamF] = useState<string | null>(null);
+  const [modalTeam, setModalTeam] = useState<string | null>(null); // 부장단·관리자가 할 일 창에서 고른 과
   const [view, setView] = useState<"board" | "calendar">("board");
   const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
   const [itemModal, setItemModal] = useState<{ status: Item["status"]; item?: Item } | null>(null);
@@ -105,9 +108,19 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   // 자동 반영 — 단, 모달·드래그 중에는 건너뛴다 (작업 방해 방지)
   useAutoRefresh(() => { if (!itemModal && !editEvent && !dragId && !programOpen && !positionsOpen) load(); }, ["event"]);
 
-  // 담당자 후보 = 행사 과의 활성 구성원 (과 정보가 없는 행사는 전체)
+  // 할 일의 과 · 권한 — 과장·부과장은 우리 과 할 일만, 부장단·관리자는 모든 과
+  const evTeamIds = ev?.teams.map((t) => t.id) ?? [];
+  const myTeamIn = !!myTeamId && evTeamIds.includes(myTeamId);
+  const tf = teamF ?? (myTeamIn ? myTeamId! : "all");
+  const canEditItem = (it: Item) => canManage && (pickTeam || (myTeamIn && (it.teamId ?? evTeamIds[0]) === myTeamId));
+  // 새 할 일이 들어갈 과 — 고른 과, 전체면 우리 과(부장단은 첫 과)
+  const newItemTeam = tf !== "all" ? tf : myTeamIn ? myTeamId! : evTeamIds[0] ?? null;
+  const canAddItem = canManage && !!newItemTeam && (pickTeam || newItemTeam === myTeamId);
+  const memberTeam = (itemModal ? modalTeam ?? itemModal.item?.teamId : null) ?? newItemTeam ?? deptId;
+
+  // 담당자 후보 = 할 일을 맡은 과의 활성 구성원 (과 정보가 없는 행사는 전체)
   useEffect(() => {
-    fetch(deptId ? `/api/users?team=${deptId}` : "/api/users")
+    fetch(memberTeam ? `/api/users?team=${memberTeam}` : "/api/users")
       .then((r) => (r.ok ? r.json() : { users: [] }))
       .then((d) => {
         // 시스템 관리자 계정은 빼고, 과원(과장·부과장·과원)을 먼저 — 그다음 부장단
@@ -117,14 +130,15 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
         setMembers(list.map((u: any) => ({ id: u.id, name: u.name })));
       })
       .catch(() => setMembers([]));
-  }, [deptId]);
+  }, [memberTeam]);
 
   const filtered = useMemo(() => {
     if (!ev) return [];
     let list = ev.items;
+    if (tf !== "all") list = list.filter((i) => (i.teamId ?? ev.teams[0]?.id) === tf);
     if (mineOnly) list = list.filter((i) => i.assignee?.id === myId);
     return list;
-  }, [ev, mineOnly, myId]);
+  }, [ev, mineOnly, myId, tf]);
 
   const byCol = useMemo(() => {
     const m: Record<string, Item[]> = { todo: [], doing: [], hold: [], done: [] };
@@ -175,18 +189,19 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
     setDragOver(null);
     const item = ev?.items.find((i) => i.id === dragId);
     setDragId(null);
-    if (item) setStatus(item, status);
+    if (item && canEditItem(item)) setStatus(item, status);
   }
-  function saveItem(data: { title: string; assigneeId: string; dueDate: string; note: string; status: Item["status"] }, existing?: Item) {
+  function saveItem(data: ItemForm, existing?: Item) {
     if (!ev) return;
+    const teamId = pickTeam && data.teamId ? data.teamId : existing?.teamId ?? newItemTeam; // 과를 고르는 건 부장단·관리자만
     const assignee = members.find((m) => m.id === data.assigneeId) ?? null;
     const dueDate = data.dueDate || null;
     if (existing) {
-      persist(ev.items.map((i) => (i.id === existing.id ? { ...i, title: data.title, assignee, dueDate, note: data.note, status: data.status } : i)));
+      persist(ev.items.map((i) => (i.id === existing.id ? { ...i, title: data.title, teamId, assignee, dueDate, note: data.note, status: data.status } : i)));
     } else {
-      persist([...ev.items, { id: uid(), title: data.title, status: data.status, assignee, dueDate, note: data.note }]);
+      persist([...ev.items, { id: uid(), title: data.title, status: data.status, teamId, assignee, dueDate, note: data.note }]);
     }
-    setItemModal(null);
+    setItemModal(null); setModalTeam(null);
   }
   async function deleteItem(item: Item) {
     if (!ev) return;
@@ -248,8 +263,10 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
 
   const dday = ddayOf(ev.eventDate);
   // 진행률 요약 (전체 items 기준 — 필터와 무관)
-  const totalCount = ev.items.length;
-  const doneCount = ev.items.filter((i) => i.status === "done").length;
+  const teamItems = tf === "all" ? ev.items : ev.items.filter((i) => (i.teamId ?? ev.teams[0]?.id) === tf);
+  const totalCount = teamItems.length;
+  const doneCount = teamItems.filter((i) => i.status === "done").length;
+  const teamById = new Map(ev.teams.map((t) => [t.id, t]));
   const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
   const myPositions = ev.positions.filter((p) => p.people.some((x) => x.id === myId)).map((p) => p.name);
 
@@ -425,6 +442,19 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
           </div>
         )}
         <div className="evd-toolbar-right">
+          {ev.teams.length > 1 && (
+            <div className="tf-chips evd-team-f" role="radiogroup" aria-label="과별 할 일">
+              <button type="button" role="radio" aria-checked={tf === "all"} className={`chip chip-btn${tf === "all" ? " sel" : ""}`} onClick={() => setTeamF("all")}>전체</button>
+              {ev.teams.map((t) => {
+                const n = ev.items.filter((i) => (i.teamId ?? ev.teams[0]?.id) === t.id && i.status !== "done").length;
+                return (
+                  <button type="button" role="radio" key={t.id} aria-checked={tf === t.id} className={`chip chip-btn${tf === t.id ? " sel" : ""}`} onClick={() => setTeamF(t.id)}>
+                    <span className="dot" style={{ background: t.color }} />{t.name}{t.id === myTeamId ? " (우리 과)" : ""}{n > 0 && <em className="evd-team-n">{n}</em>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <button className={`chip chip-btn${mineOnly ? " sel" : ""}`} onClick={() => setMineOnly((v) => !v)}>
             <Icon name="userLine" size={13} /> 내 담당만
           </button>
@@ -459,31 +489,35 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
                 {byCol[c.key].length === 0 && <div className="kb-empty">{dragOver === c.key ? "여기에 놓기" : "비어 있음"}</div>}
                 {byCol[c.key].map((it) => (
                   <ItemCard
-                    key={it.id} item={it} colIdx={ci} canManage={canManage}
+                    key={it.id} item={it} colIdx={ci} canManage={canEditItem(it)}
+                    team={tf === "all" && ev.teams.length > 1 ? teamById.get(it.teamId ?? ev.teams[0]?.id ?? "") ?? null : null}
                     dragging={dragId === it.id}
                     onDragStart={() => setDragId(it.id)}
                     onDragEnd={() => { setDragId(null); setDragOver(null); }}
-                    onOpen={() => canManage && setItemModal({ status: it.status, item: it })}
+                    onOpen={() => canEditItem(it) && setItemModal({ status: it.status, item: it })}
                     onMove={(d) => move(it, d)}
                   />
                 ))}
               </div>
-              {canManage && (
+              {canAddItem && (
                 <button className="kb-add" onClick={() => setItemModal({ status: c.key })}>
-                  <Icon name="plus" size={14} strokeWidth={2.4} /> 할 일 추가
+                  <Icon name="plus" size={14} strokeWidth={2.4} /> {ev.teams.length > 1 && newItemTeam ? `${teamById.get(newItemTeam)?.name ?? ""} ` : ""}할 일 추가
                 </button>
               )}
             </div>
           ))}
         </div>
       ) : (
-        <EventItemCalendar items={filtered} eventDate={ev.eventDate} onOpen={(it) => canManage && setItemModal({ status: it.status, item: it })} />
+        <EventItemCalendar items={filtered} eventDate={ev.eventDate} onOpen={(it) => canEditItem(it) && setItemModal({ status: it.status, item: it })} />
       )}
 
       {itemModal && (
         <ItemModal
           members={members} status={itemModal.status} item={itemModal.item}
-          onClose={() => setItemModal(null)}
+          teams={pickTeam && ev.teams.length > 1 ? ev.teams : []}
+          teamId={itemModal.item?.teamId ?? newItemTeam}
+          onTeamChange={setModalTeam}
+          onClose={() => { setItemModal(null); setModalTeam(null); }}
           onSave={saveItem}
           onDelete={itemModal.item ? () => deleteItem(itemModal.item!) : undefined}
         />
@@ -510,18 +544,19 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
 }
 
 function ItemCard({
-  item, colIdx, canManage, dragging, onDragStart, onDragEnd, onOpen, onMove,
+  item, colIdx, canManage, dragging, onDragStart, onDragEnd, onOpen, onMove, team = null,
 }: {
-  item: Item; colIdx: number; canManage: boolean; dragging: boolean;
+  item: Item; colIdx: number; canManage: boolean; dragging: boolean; team?: Team | null; // team: 전체 보기에서 어느 과 할 일인지
   onDragStart: () => void; onDragEnd: () => void; onOpen: () => void; onMove: (dir: -1 | 1) => void;
 }) {
   const due = dueInfo(item.dueDate, item.status === "done");
   return (
-    <div className={`kb-card${dragging ? " dragging" : ""}`} onClick={onOpen} role="button" tabIndex={0}
+    <div className={`kb-card${dragging ? " dragging" : ""}${canManage ? "" : " readonly"}`} onClick={onOpen} role="button" tabIndex={0}
       draggable={canManage}
       onDragStart={canManage ? (e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", item.id); onDragStart(); } : undefined}
       onDragEnd={canManage ? onDragEnd : undefined}
       onKeyDown={(e) => { if (e.key === "Enter") onOpen(); }}>
+      {team && <span className="kb-card-team"><span className="dot" style={{ background: team.color }} />{team.name}</span>}
       <div className="kb-card-title">{item.title}</div>
       {(item.assignee || due) && (
         <div className="kb-card-meta">
@@ -540,12 +575,15 @@ function ItemCard({
   );
 }
 
+type ItemForm = { title: string; assigneeId: string; dueDate: string; note: string; status: Item["status"]; teamId?: string | null };
 function ItemModal({
-  members, status, item, onClose, onSave, onDelete,
+  members, status, item, onClose, onSave, onDelete, teams = [], teamId = null, onTeamChange,
 }: {
   members: { id: string; name: string }[]; status: Item["status"]; item?: Item;
-  onClose: () => void; onSave: (d: { title: string; assigneeId: string; dueDate: string; note: string; status: Item["status"] }, existing?: Item) => void; onDelete?: () => void;
+  onClose: () => void; onSave: (d: ItemForm, existing?: Item) => void; onDelete?: () => void;
+  teams?: Team[]; teamId?: string | null; onTeamChange?: (id: string) => void; // teams: 부장단·관리자 — 어느 과 할 일인지 고른다
 }) {
+  const [team, setTeam] = useState<string | null>(teamId);
   const toDate = (iso: string | null | undefined) => (iso ? new Date(iso).toISOString().slice(0, 10) : "");
   const [title, setTitle] = useState(item?.title ?? "");
   const [assigneeId, setAssigneeId] = useState(item?.assignee?.id ?? "");
@@ -557,7 +595,7 @@ function ItemModal({
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) { setErr("할 일 내용을 입력하세요."); return; }
-    onSave({ title: title.trim(), assigneeId, dueDate, note: note, status: st }, item);
+    onSave({ title: title.trim(), assigneeId, dueDate, note: note, status: st, teamId: team }, item);
   }
 
   return (
@@ -570,6 +608,19 @@ function ItemModal({
             <label>내용</label>
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 단체 촬영 배치도 만들기" required autoFocus />
           </div>
+          {teams.length > 0 && (
+            <div className="field">
+              <label>어느 과 할 일</label>
+              <div className="tf-chips" role="radiogroup" aria-label="과">
+                {teams.map((t) => (
+                  <button type="button" role="radio" key={t.id} aria-checked={team === t.id} className={`chip chip-btn${team === t.id ? " sel" : ""}`}
+                    onClick={() => { if (team !== t.id) { setTeam(t.id); setAssigneeId(""); onTeamChange?.(t.id); } }}>
+                    <span className="dot" style={{ background: t.color }} />{t.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="form-grid-2">
             <div className="field">
               <label>담당자</label>

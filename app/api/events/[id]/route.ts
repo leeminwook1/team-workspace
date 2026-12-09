@@ -4,7 +4,7 @@ import "@/models/Team";
 import "@/models/User";
 import mongoose from "mongoose";
 import { requireActiveUser, json, badId } from "@/lib/api";
-import { canManageEventDoc, canDeleteEvent, canSeeTeams } from "@/lib/permissions";
+import { canManageEventDoc, canDeleteEvent, canSeeTeams, isBoardRole } from "@/lib/permissions";
 import { Task } from "@/models/Task";
 import { eventUpdateSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
@@ -12,6 +12,8 @@ import { notify } from "@/lib/notify";
 import { touchChanged } from "@/lib/changes";
 
 function serializeFull(e: any) {
+  // 할 일의 과 — 예전 할 일(과 없음)은 행사를 만든 과(첫 과)로 본다
+  const firstTeam = e.teamIds?.[0] ? String(e.teamIds[0]._id ?? e.teamIds[0]) : null;
   return {
     id: String(e._id),
     title: e.title,
@@ -38,6 +40,7 @@ function serializeFull(e: any) {
       id: String(it._id),
       title: it.title,
       status: it.status,
+      teamId: it.teamId ? String(it.teamId) : firstTeam,
       assignee: it.assigneeId?.name ? { id: String(it.assigneeId._id ?? it.assigneeId), name: it.assigneeId.name } : null,
       dueDate: it.dueDate ?? null,
       note: it.note ?? "",
@@ -159,20 +162,41 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       return json({ error: "행사 할 일 전체를 비우려면 행사 삭제 권한이 필요합니다." }, 403);
     }
     const before = new Map((ev.items ?? []).map((it: any) => [String(it._id), it.assigneeId ? String(it.assigneeId) : ""]));
-    // 기존 _id는 유지하고, 새 항목만 생성 (id 안정성)
-    ev.items = d.items.map((it) => ({
-      ...(it.id && mongoose.isValidObjectId(it.id) ? { _id: it.id } : {}),
-      title: it.title,
-      status: it.status ?? "todo",
-      teamId: null,
-      assigneeId: it.assigneeId || null,
-      dueDate: it.dueDate ? new Date(it.dueDate) : null,
-      note: it.note ?? "",
-    }));
+    // 할 일은 과마다 따로 — 과장·부과장은 우리 과 할 일만 더하고 고치고 지운다. 부장단·관리자는 모든 과.
+    // 다른 과 할 일은 요청에 무엇이 오든 DB에 있던 그대로 둔다 (빠져 있어도 지우지 않는다)
+    const evTeams = (ev.teamIds ?? []).map(String);
+    const firstTeam = evTeams[0] ?? null;
+    const allTeamsOk = user.role === "admin" || isBoardRole(user.role);
+    const myTeam = user.teamId && evTeams.includes(String(user.teamId)) ? String(user.teamId) : null;
+    const teamOf = (it: any) => (it.teamId ? String(it.teamId) : firstTeam);
+    const mayEdit = (team: string | null) => allTeamsOk || (!!myTeam && team === myTeam);
+    const old = new Map<string, any>((ev.items ?? []).map((it: any) => [String(it._id), it]));
+    const seen = new Set<string>();
+    const next: any[] = [];
     for (const it of d.items) {
+      const prev = it.id ? old.get(String(it.id)) : null;
+      if (prev) {
+        seen.add(String(prev._id));
+        const team = teamOf(prev);
+        if (!mayEdit(team)) { next.push(prev.toObject ? prev.toObject() : prev); continue; } // 다른 과 할 일 — 그대로
+        const moveTo = allTeamsOk && it.teamId && evTeams.includes(String(it.teamId)) ? String(it.teamId) : team; // 과 옮기기는 부장단·관리자만
+        next.push({ _id: prev._id, title: it.title, status: it.status ?? "todo", teamId: moveTo, assigneeId: it.assigneeId || null, dueDate: it.dueDate ? new Date(it.dueDate) : null, note: it.note ?? "" });
+      } else {
+        // 새 할 일 — 부장단·관리자는 고른 과, 그 외에는 우리 과 (합류하지 않은 과는 추가 불가)
+        const team = allTeamsOk ? (it.teamId && evTeams.includes(String(it.teamId)) ? String(it.teamId) : firstTeam) : myTeam;
+        if (!team) continue;
+        next.push({ title: it.title, status: it.status ?? "todo", teamId: team, assigneeId: it.assigneeId || null, dueDate: it.dueDate ? new Date(it.dueDate) : null, note: it.note ?? "" });
+      }
+    }
+    // 요청에서 빠진 할 일 — 내가 지울 수 있는 과의 것만 지워지고, 나머지는 남긴다
+    for (const [id, prev] of Array.from(old.entries())) {
+      if (!seen.has(id) && !mayEdit(teamOf(prev))) next.push(prev.toObject ? prev.toObject() : prev);
+    }
+    ev.items = next;
+    for (const it of next) { // 실제로 저장되는 것만 (다른 과 할 일로 알림을 보내지 못하게)
       const a = it.assigneeId ? String(it.assigneeId) : "";
       if (!a || a === user.id) continue;
-      const prev = it.id ? (before.get(String(it.id)) ?? "") : "";
+      const prev = it._id ? (before.get(String(it._id)) ?? "") : "";
       if (a !== prev) {
         if (!newlyAssigned.has(a)) newlyAssigned.set(a, []);
         newlyAssigned.get(a)!.push(it.title);
