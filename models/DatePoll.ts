@@ -7,6 +7,7 @@ const DatePollSchema = new Schema(
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
     title: { type: String, required: true, trim: true, maxlength: 120 },
     location: { type: String, default: "", maxlength: 120 },
+    locationUrl: { type: String, default: "", maxlength: 500 }, // 장소 링크 (지도·가게 페이지)
     note: { type: String, default: "", maxlength: 500 },
     durationMin: { type: Number, default: 120, min: 15, max: 720 }, // 시간 정한 후보의 길이
     // 후보 — 시각이 있으면 그 시각부터 durationMin, allDay면 그날 하루

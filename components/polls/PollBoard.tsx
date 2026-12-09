@@ -10,7 +10,7 @@ import { useAutoRefresh } from "@/components/useAutoRefresh";
 
 type Pick = "y" | "n" | "m" | "";
 type Poll = {
-  id: string; title: string; location: string; note: string; durationMin: number;
+  id: string; title: string; location: string; locationUrl: string; note: string; durationMin: number;
   candidates: { start: string; allDay: boolean; label: string }[];
   status: "open" | "decided" | "cancelled"; decidedIdx: number | null; taskId: string | null;
   deadline: string | null; createdBy: { id: string; name: string }; createdAt: string;
@@ -103,7 +103,7 @@ function PollCard({ p, act, confirm }: { p: Poll; act: (p: Poll, body: object, o
         <div>
           <h2 className="dp-title">{p.title}</h2>
           <p className="dp-meta">
-            {p.createdBy.name}{p.location && ` · 📍 ${p.location}`}{p.deadline && ` · ⏰ ${md(p.deadline)}까지`}
+            {p.createdBy.name}{(p.location || p.locationUrl) && <> · {p.locationUrl ? <a className="mt-place-link" href={p.locationUrl} target="_blank" rel="noopener noreferrer">📍 {p.location || "장소 보기"} ↗</a> : `📍 ${p.location}`}</>}{p.deadline && ` · ⏰ ${md(p.deadline)}까지`}
             {` · 응답 ${p.people.length - waiting.length}/${p.people.length}명`}
           </p>
           {p.note && <p className="dp-note">{p.note}</p>}
@@ -167,6 +167,7 @@ function PollCard({ p, act, confirm }: { p: Poll; act: (p: Poll, body: object, o
 function CreateModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [title, setTitle] = useState("");
   const [location, setLocation] = useState("");
+  const [locationUrl, setLocationUrl] = useState("");
   const [note, setNote] = useState("");
   const [allDay, setAllDay] = useState(false);
   const [time, setTime] = useState("19:00");
@@ -195,7 +196,7 @@ function CreateModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
     setBusy(true);
     const r = await fetch("/api/polls", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, location, note, durationMin: duration, candidates: cands.map((c) => ({ start: c.start, allDay: c.allDay })), deadline: deadline ? new Date(`${deadline}T23:59:00+09:00`).toISOString() : null }),
+      body: JSON.stringify({ title, location, locationUrl, note, durationMin: duration, candidates: cands.map((c) => ({ start: c.start, allDay: c.allDay })), deadline: deadline ? new Date(`${deadline}T23:59:00+09:00`).toISOString() : null }),
     });
     const d = await r.json().catch(() => ({} as any));
     setBusy(false);
@@ -212,6 +213,9 @@ function CreateModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
         <div className="form-grid-2">
           <div className="field"><label>장소 (선택)</label><input value={location} onChange={(e) => setLocation(e.target.value)} maxLength={120} placeholder="예: 홍대 ○○" /></div>
           <div className="field"><label>응답 마감 (선택)</label><DateField value={deadline} onChange={setDeadline} clearable /></div>
+        </div>
+        <div className="field"><label>장소 링크 (선택) <em className="tf-label-sub">네이버·카카오 지도, 가게 페이지</em></label>
+          <input type="url" inputMode="url" value={locationUrl} onChange={(e) => setLocationUrl(e.target.value)} maxLength={500} placeholder="https://naver.me/…" />
         </div>
         <div className="field">
           <label>후보 날짜 <em className="tf-label-sub">2개 이상 · 최대 10개</em></label>

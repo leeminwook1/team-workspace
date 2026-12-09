@@ -2037,7 +2037,7 @@ function TaskDetailModal({
         {task.description && (
           <>
             <div className="detail-section-label">상세 내용</div>
-            <div className="detail-desc">{task.description}</div>
+            <div className="detail-desc"><LinkifyText text={task.description} /></div>
           </>
         )}
 
@@ -2296,4 +2296,10 @@ function PipelineStepper({ taskId, initial, canStep, canEdit, onChanged, team, t
       {err && <p className="err-msg" style={{ marginTop: 6 }}>{err}</p>}
     </div>
   );
+}
+
+/** 설명 속 주소를 눌러서 열 수 있게 (장소 링크·접수 페이지 등) */
+function LinkifyText({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/[^\s]+)/g);
+  return <>{parts.map((p, i) => (/^https?:\/\//.test(p) ? <a key={i} href={p} target="_blank" rel="noopener noreferrer">{p}</a> : p))}</>;
 }

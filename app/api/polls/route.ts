@@ -3,6 +3,7 @@ import { DatePoll } from "@/models/DatePoll";
 import { User } from "@/models/User";
 import { requireActiveUser, json, limitWrites } from "@/lib/api";
 import { rsvpTargetIds } from "@/lib/rsvp";
+import { cleanPlaceUrl } from "@/lib/meetings";
 import { touchChanged } from "@/lib/changes";
 import {
   canCreatePoll, canManagePoll, computeBusy, picksOf, tally, answered, sendPollRequests, candLabel,
@@ -12,7 +13,7 @@ function serialize(p: any, user: any, names: Map<string, string>) {
   const targets = (p.targets ?? []).map(String);
   return {
     id: String(p._id),
-    title: p.title, location: p.location ?? "", note: p.note ?? "", durationMin: p.durationMin ?? 120,
+    title: p.title, location: p.location ?? "", locationUrl: p.locationUrl ?? "", note: p.note ?? "", durationMin: p.durationMin ?? 120,
     candidates: (p.candidates ?? []).map((c: any) => ({ start: new Date(c.start).toISOString(), allDay: !!c.allDay, label: candLabel(c) })),
     status: p.status, decidedIdx: p.decidedIdx ?? null, taskId: p.taskId ? String(p.taskId) : null,
     deadline: p.deadline ? new Date(p.deadline).toISOString() : null,
@@ -72,6 +73,7 @@ export async function POST(req: Request) {
   const p: any = await DatePoll.create({
     teamId: user.teamId, createdBy: user.id, title,
     location: typeof body?.location === "string" ? body.location.trim().slice(0, 120) : "",
+    locationUrl: cleanPlaceUrl(body?.locationUrl),
     note: typeof body?.note === "string" ? body.note.trim().slice(0, 500) : "",
     durationMin, candidates, targets, busy,
     deadline: deadline && !isNaN(deadline.getTime()) ? deadline : null,

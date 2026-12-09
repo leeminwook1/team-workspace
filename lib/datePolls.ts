@@ -98,7 +98,7 @@ function pollText(p: any, userId: string, creatorName: string) {
     : `📅 <b>${esc(p.title)}</b> — 되는 날을 알려 주세요 (${esc(creatorName)})`;
   const lines = [
     head,
-    p.location ? `📍 ${esc(p.location)}` : "",
+    p.locationUrl ? `📍 <a href="${esc(p.locationUrl)}">${esc(p.location || "장소 보기")}</a>` : p.location ? `📍 ${esc(p.location)}` : "",
     p.note ? esc(p.note) : "",
     "",
     ...(p.candidates ?? []).map((c: any, i: number) =>
@@ -108,7 +108,8 @@ function pollText(p: any, userId: string, creatorName: string) {
   return lines.join("\n");
 }
 function pollButtons(p: any, userId: string): TgButton[][] | undefined {
-  if (p.status !== "open") return undefined;
+  const placeBtn: TgButton[][] = p.locationUrl ? [[{ text: `📍 ${p.location ? `${p.location} ` : ""}장소 보기`.slice(0, 60), url: p.locationUrl }]] : [];
+  if (p.status !== "open") return p.status === "decided" && placeBtn.length ? placeBtn : undefined;
   const id = String(p._id);
   const picks = picksOf(p, userId);
   const rows: TgButton[][] = (p.candidates ?? []).map((c: any, i: number) => [
@@ -116,6 +117,7 @@ function pollButtons(p: any, userId: string): TgButton[][] | undefined {
     { text: picks[i] === "n" ? "❌ 불가" : "불가", data: `dp:${id}:${i}:n` },
   ]);
   const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
+  rows.push(...placeBtn);
   if (base) rows.push([{ text: "🔗 웹에서 보기", url: `${base}/polls` }]);
   return rows;
 }
@@ -173,7 +175,7 @@ export async function decidePoll(p: any, idx: number, actor: SessionUser) {
     .map((x) => ({ userId: x.t, status: x.v === "y" ? "yes" : x.v === "n" ? "no" : "maybe", reason: x.v === "n" ? "날짜 정하기에서 불가" : "", at: new Date() }));
   const allDayEnd = c.allDay ? start : end; // 종일 일정은 같은 날 (끝날 포함 규칙)
   const task: any = await Task.create({
-    title: p.title, description: p.note ?? "", teamIds: [p.teamId], createdBy: actor.id, assignees: [],
+    title: p.title, description: [p.note, p.locationUrl && `장소 링크: ${p.locationUrl}`].filter(Boolean).join("\n"), teamIds: [p.teamId], createdBy: actor.id, assignees: [],
     startDate: start, endDate: allDayEnd, allDay: !!c.allDay, location: p.location ?? "",
     rsvp: { on: true, kind: "meeting", targets: Array.from(new Set([...targets, ...(await rsvpTargetIds([String(p.teamId)]))])), deadline: defaultRsvpDeadline(start), responses },
   });
@@ -186,7 +188,7 @@ export async function decidePoll(p: any, idx: number, actor: SessionUser) {
   await sendRsvpRequest(task, pending);
   // 가능·불가를 고른 사람에게는 정해졌다고만
   const told = responses.map((r) => r.userId).filter((id) => id !== actor.id);
-  await notify(told, { type: "poll", title: `📅 ${p.title} — ${candLabel(c)}로 정해졌어요`, body: p.location ? `📍 ${p.location}` : "과 달력에 모임 일정이 생겼어요.", link: `/calendar?task=${task._id}` });
+  await notify(told, { type: "poll", title: `📅 ${p.title} — ${candLabel(c)}로 정해졌어요`, body: p.location || p.locationUrl ? `📍 ${p.location || "장소"}${p.locationUrl ? ` ${p.locationUrl}` : ""}` : "과 달력에 모임 일정이 생겼어요.", link: `/calendar?task=${task._id}` });
   await refreshPollMessages(p);
   await logActivity({ actorId: actor.id, actorName: actor.name, action: "create", targetTitle: `${p.title} (날짜 정하기 → ${candLabel(c)})` });
   await touchChanged("task");
