@@ -8,6 +8,7 @@ import { rsvpTargetIds, sendRsvpRequest, defaultRsvpDeadline } from "./rsvp";
 import { touchChanged } from "./changes";
 import { logActivity } from "./activity";
 import { isActive, isDeptLead, type SessionUser } from "./permissions";
+import { card } from "./tgCard";
 
 // 모임 날짜 정하기 — 후보 날짜 → 과원들이 가능·불가(텔레그램 버튼·웹) → 정하면 과 달력에 모임 + 참석 확인
 // 그 시간에 개인 일정·부재·담당 일정이 있는 사람은 '불가(일정 있음)'로 미리 표시한다 (직접 바꿀 수 있음)
@@ -93,20 +94,21 @@ function pollText(p: any, userId: string, creatorName: string) {
   const busy = new Set<number>((p.busy ?? []).find((b: any) => String(b.userId) === userId)?.idx ?? []);
   const t = tally(p);
   const mark = (v: Pick) => (v === "y" ? "✅" : v === "n" ? "❌" : v === "m" ? "🤔" : "⬜");
-  const head = p.status === "decided"
-    ? `📅 <b>${esc(p.title)}</b> — <b>${candLabel(p.candidates[p.decidedIdx])}</b>로 정해졌어요!`
-    : p.status === "cancelled" ? `📅 <b>${esc(p.title)}</b> — 취소됐어요.`
-    : `📅 <b>${esc(p.title)}</b> — 되는 날을 알려 주세요 (${esc(creatorName)})`;
-  const lines = [
+  // 카드 모양 — 머리(상태) + 모임 이름 + 장소·메모 인용 + 후보 날짜 (lib/tgCard.ts)
+  const head = p.status === "decided" ? `📅 모임 날짜 · <b>${candLabel(p.candidates[p.decidedIdx])}</b>로 정해졌어요!`
+    : p.status === "cancelled" ? "📅 모임 날짜 · 취소됐어요"
+    : `📅 모임 날짜 정하기 · ${esc(creatorName)}`;
+  return card({
     head,
-    p.locationUrl ? `📍 <a href="${esc(p.locationUrl)}">${esc(p.location || "장소 보기")}</a>` : p.location ? `📍 ${esc(p.location)}` : "",
-    p.note ? esc(p.note) : "",
-    "",
-    ...(p.candidates ?? []).map((c: any, i: number) =>
-      `${mark(picks[i])} ${candLabel(c)}${busy.has(i) ? " <i>(내 일정 있음)</i>" : ""} · 가능 ${t[i].y}명`),
-    p.status === "open" ? "\n날짜마다 ✅·❌를 눌러 주세요. 다시 누르면 바뀌어요." : "",
-  ].filter((x) => x !== "");
-  return lines.join("\n");
+    title: esc(p.title),
+    info: [
+      p.locationUrl ? `📍 <a href="${esc(p.locationUrl)}">${esc(p.location || "장소 보기")}</a>` : p.location ? `📍 ${esc(p.location)}` : null,
+      p.note ? esc(p.note) : null,
+    ],
+    lines: [(p.candidates ?? []).map((c: any, i: number) =>
+      `${mark(picks[i])} ${candLabel(c)}${busy.has(i) ? " <i>(내 일정 있음)</i>" : ""} · 가능 <b>${t[i].y}</b>명`).join("\n")],
+    foot: [p.status === "open" ? "날짜마다 ✅·❌를 눌러 주세요. 다시 누르면 바뀌어요." : null],
+  });
 }
 function pollButtons(p: any, userId: string): TgButton[][] | undefined {
   const placeBtn: TgButton[][] = p.locationUrl ? [[{ text: `📍 ${p.location ? `${p.location} ` : ""}장소 보기`.slice(0, 60), url: p.locationUrl }]] : [];

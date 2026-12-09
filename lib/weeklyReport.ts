@@ -51,8 +51,8 @@ function whenText(s: Shoot) {
 
 function section(title: string, from: Date, shoots: Shoot[]) {
   const to = new Date(from.getTime() + 6 * DAY);
-  const head = `<b>▣ ${title}</b>  ${md(from)}~${md(to)} · <b>${shoots.length}건</b>`;
-  if (shoots.length === 0) return `${head}\n  촬영 없음`;
+  const head = `<b>${title} · ${shoots.length}건</b>  <i>${md(from)}~${md(to)}</i>`;
+  if (shoots.length === 0) return `${head}\n<blockquote>촬영 없음</blockquote>`;
 
   const lines = shoots.slice(0, MAX_PER_WEEK).map((s, i) => {
     const hold = s.status === "hold" ? " (보류)" : "";
@@ -60,18 +60,19 @@ function section(title: string, from: Date, shoots: Shoot[]) {
       s.location ? `📍 ${esc(s.location)}` : "",
       s.people.length ? `👥 ${esc(s.people.join(", "))} (${s.people.length}명)` : "👥 담당 미정",
     ].filter(Boolean).join("  ");
-    return `${i + 1}. <b>${whenText(s)}</b>\n    ${esc(s.title)}${hold}\n    ${meta}`;
+    return `<b>${whenText(s)}</b>  ${esc(s.title)}${hold}\n${meta}`;
   });
-  if (shoots.length > MAX_PER_WEEK) lines.push(`    … 외 ${shoots.length - MAX_PER_WEEK}건 (웹 달력에서 확인)`);
+  if (shoots.length > MAX_PER_WEEK) lines.push(`… 외 ${shoots.length - MAX_PER_WEEK}건 (웹 달력에서 확인)`);
 
   // 사람별 촬영 횟수 — 많은 순
   const count = new Map<string, number>();
   for (const s of shoots) for (const p of s.people) count.set(p, (count.get(p) ?? 0) + 1);
   const total = Array.from(count.values()).reduce((a, b) => a + b, 0);
   const crew = count.size
-    ? `\n  👥 촬영 인원 ${count.size}명 (연 ${total}명) — ${Array.from(count.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ko")).map(([n, c]) => `${esc(n)} ${c}`).join(" · ")}`
+    ? `\n👥 ${count.size}명 (연 ${total}명) — ${Array.from(count.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ko")).map(([n, c]) => `${esc(n)} ${c}`).join(" · ")}`
     : "";
-  return `${head}${crew}\n\n${lines.join("\n\n")}`;
+  // 카드 모양 — 소제목 + 사람별 횟수 + 촬영 목록은 인용 블록(길면 접힘)
+  return `${head}${crew}\n<blockquote${lines.length > 6 ? " expandable" : ""}>${lines.join("\n\n")}</blockquote>`;
 }
 
 /** 텔레그램 HTML 본문 */
@@ -84,12 +85,13 @@ export async function buildWeeklyReport(teamId: string, now = new Date()) {
   const [last, cur] = await Promise.all([loadShoots(teamId, lastMon, thisMon), loadShoots(teamId, thisMon, nextMon)]);
 
   const text = [
-    `📋 <b>${esc(dept?.name ?? "")} 주간 촬영 보고</b> — ${md(now)} 기준`,
-    section("지난주 촬영", lastMon, last),
-    section("이번 주 촬영 예정", thisMon, cur),
-  ].join("\n\n━━━━━━━━━━━━\n\n");
+    `📋 주간 촬영 보고 · ${md(now)} 기준\n<b>${esc(dept?.name ?? "")}</b>`,
+    section("📸 지난주 촬영", lastMon, last),
+    section("🗓 이번 주 촬영 예정", thisMon, cur),
+  ].join("\n\n");
   // 안전장치 — 그래도 길면 잘라서 보냄 (텔레그램 4096자)
-  return text.length > 4000 ? `${text.slice(0, 3980)}\n…` : text;
+  // 자르다가 태그가 끊기면 텔레그램이 메시지를 거절하므로, 길 때는 태그를 걷어 낸 뒤 자른다
+  return text.length > 4000 ? `${text.replace(/<[^>]+>/g, "").slice(0, 3980)}\n…` : text;
 }
 
 /** 매주 월요일 크론 — 과장·부과장(주간 보고 수신 켠 사람)에게 발송. 보낸 인원 수 반환 */

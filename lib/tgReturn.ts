@@ -6,6 +6,7 @@ import { returnReservations } from "./returnOps";
 import { myTaskReservations } from "./tgPipeline";
 import { setDraft, clearDraft, type Draft } from "./tgDraft";
 import type { TgReply } from "./telegramCommands";
+import { card } from "./tgCard";
 
 // 텔레그램 반납 체크리스트 — 배터리 충전 / 메모리 백업·포맷 / 외관·작동 이상 없음 → [반납 완료]
 // 이상이 있으면 [⚠ 이상 있음] → 다음 메시지로 받은 내용과 함께 반납 + 장비 담당·과장 알림
@@ -43,7 +44,12 @@ function namesLine(list: { name: string }[]) {
 export function renderChecklist(target: string, bits: string, list: { name: string }[]): { text: string; buttons: TgButton[][] } {
   const b = cleanBits(bits);
   return {
-    text: `📦 <b>장비 반납 (${list.length}개)</b>\n${esc(namesLine(list))}\n\n해당하는 항목을 눌러 체크한 뒤 [반납 완료]를 눌러주세요.`,
+    text: card({
+      head: "📦 장비 반납",
+      title: `${list.length}개`,
+      info: list.slice(0, 12).map((x) => esc(x.name)).concat(list.length > 12 ? [`외 ${list.length - 12}개`] : []),
+      lines: ["확인한 항목을 눌러 체크한 뒤 <b>[📤 반납 완료]</b>를 눌러주세요."],
+    }),
     buttons: [
       ...ITEMS.map((it, i) => [{ text: `${b[i] === "1" ? "✅" : "⬜"} ${it.label}`, data: `rc:${target}:${flip(b, i)}` }]),
       [{ text: "📤 반납 완료", data: `rf:${target}:${b}` }, { text: "⚠ 이상 있음", data: `ri:${target}:${b}` }],
@@ -88,7 +94,13 @@ export async function handleReturnCallback(p: { user: SessionUser; chatId: strin
     await setDraft(p.user.id, { kind: "issue", target, bits, at: new Date() });
     await answerCallback(p.callbackId);
     await editTelegramMessage(p.chatId, p.messageId,
-      `⚠ <b>어떤 문제인지 이 대화방에 메시지로 보내주세요.</b>\n예) 배터리 1개 부풀음, 렌즈 앞캡 분실\n\n${esc(namesLine(list))}\n보내면 반납 처리되고 장비 담당·과장에게 알림이 가요.`,
+      card({
+        head: "⚠️ 장비 이상 신고",
+        title: "어떤 문제인지 이 대화에 보내주세요",
+        info: [esc(namesLine(list))],
+        lines: ["예) 배터리 1개 부풀음, 렌즈 앞캡 분실"],
+        foot: ["보내면 반납 처리되고 장비 담당·과장에게 알림이 가요"],
+      }),
       { html: true, buttons: [[{ text: "↩ 체크리스트로 돌아가기", data: `rx:${target}:${bits}` }]] });
     return;
   }
@@ -108,15 +120,17 @@ export async function handleIssueText(user: SessionUser, draft: Extract<Draft, {
 
 function resultText(out: { returnedNames: string[]; late: number; skipped: { name: string; reason: string }[] }, user: SessionUser, bits: string, note: string) {
   if (out.returnedNames.length === 0) {
-    return `ℹ 반납된 장비가 없어요.${out.skipped.length ? `\n${out.skipped.map((s) => `· ${esc(s.name)} — ${s.reason}`).join("\n")}` : ""}`;
+    return card({ title: "ℹ️ 반납된 장비가 없어요", info: out.skipped.map((x) => `${esc(x.name)} — ${x.reason}`) });
   }
   const checks = ITEMS.map((it, i) => `${bits[i] === "1" ? "✅" : "⬜"} ${it.label.replace(/^\S+ /, "")}`);
-  checks[2] = note ? "⚠ 이상 있음" : "✅ 이상 없음";
-  return [
-    `✅ <b>반납 완료 ${out.returnedNames.length}개</b> — ${esc(user.name ?? "")}${out.late ? ` (지연 ${out.late}건)` : ""}`,
-    esc(namesLine(out.returnedNames.map((name) => ({ name })))),
-    checks.join(" · "),
-    note ? `⚠ ${esc(note)}\n→ 장비 담당·과장에게 알렸어요.` : "",
-    out.skipped.length ? `건너뜀: ${out.skipped.map((s) => `${esc(s.name)}(${s.reason})`).join(", ")}` : "",
-  ].filter(Boolean).join("\n");
+  checks[2] = note ? "⚠️ 이상 있음" : "✅ 이상 없음";
+  return card({
+    head: `✅ 반납 완료${out.late ? ` · 지연 ${out.late}건` : ""}`,
+    title: `${out.returnedNames.length}개 — ${esc(user.name ?? "")}`,
+    info: [esc(namesLine(out.returnedNames.map((name) => ({ name })))), checks.join(" · ")],
+    lines: [
+      note ? `⚠️ ${esc(note)}\n→ 장비 담당·과장에게 알렸어요.` : null,
+      out.skipped.length ? `건너뜀: ${out.skipped.map((x) => `${esc(x.name)}(${x.reason})`).join(", ")}` : null,
+    ],
+  });
 }

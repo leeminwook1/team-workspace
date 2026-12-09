@@ -148,3 +148,48 @@ export async function downloadTelegramFile(fileId: string, maxBytes = 8 * 1024 *
 export async function setBotCommands(commands: { command: string; description: string }[]) {
   return tgCall("setMyCommands", { commands });
 }
+
+// 봇 명령 메뉴 — 텔레그램 규격상 영문 소문자만 등록 가능 (한글 명령은 그대로 동작)
+export const BOT_COMMANDS = [
+  { command: "today", description: "📅 오늘 일정" },
+  { command: "tomorrow", description: "🌅 내일 일정" },
+  { command: "week", description: "🗓 이번 주 일정" },
+  { command: "weekly", description: "📋 주간 촬영 보고 — 지난주·이번 주 촬영" },
+  { command: "mytasks", description: "📌 내 담당 업무" },
+  { command: "complete", description: "✅ 업무 완료 처리 — /내일정 번호" },
+  { command: "find", description: "🔍 일정 제목 검색" },
+  { command: "reservations", description: "📦 장비 예약 현황" },
+  { command: "mybookings", description: "🎒 내 장비 예약 (반납·취소)" },
+  { command: "free", description: "🟢 빈 장비 — 날짜 [시간], 세트 바로 예약" },
+  { command: "schedule", description: "➕ 일정 등록 — 제목 날짜 [시간]" },
+  { command: "private", description: "👤 개인 일정 등록 — 내 캘린더에만" },
+  { command: "book", description: "📷 장비 예약 — 장비명 날짜 [시간]" },
+  { command: "link", description: "🔗 계정 연동 — 코드 6자리" },
+  { command: "chatid", description: "🆔 이 대화방 챗 ID 확인" },
+  { command: "help", description: "❓ 사용법 안내" },
+];
+
+// 봇 프로필 — 이름·소개 글(빈 대화방에 보이는 "무엇을 할 수 있나요?")·한 줄 소개(프로필·공유 링크)
+// 프로필 사진은 Bot API로 못 바꾼다 — @BotFather /setuserpic
+export const BOT_PROFILE = {
+  name: "CHQ 알림",
+  shortDescription: "문화부 업무일정 CHQ — 일정·촬영·장비 알림과 빠른 등록",
+  description: [
+    "문화부 업무일정 CHQ 알림 봇이에요.",
+    "",
+    "📅 내 일정·마감·담당 배정 알림",
+    "📸 촬영 가능 여부·참석 확인을 버튼으로",
+    "📦 장비 예약·반납 체크",
+    "✍️ 문장으로 바로 일정 등록 (예: 내일 3시 회의)",
+    "",
+    "처음이면 웹 → 내 계정 → 텔레그램 연동에서 코드를 받아 /link 코드 를 보내세요.",
+  ].join("\n"),
+};
+export async function setBotProfile() {
+  const r = await Promise.all([
+    tgCall("setMyName", { name: BOT_PROFILE.name }),
+    tgCall("setMyShortDescription", { short_description: BOT_PROFILE.shortDescription }),
+    tgCall("setMyDescription", { description: BOT_PROFILE.description }),
+  ]);
+  return r.every(Boolean);
+}

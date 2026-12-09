@@ -7,6 +7,7 @@ import { notify } from "./notify";
 import { esc, sendTelegramWithId, editTelegramMessage, telegramEnabled, type TgButton } from "./telegram";
 import { isActive, type SessionUser } from "./permissions";
 import { weeklyBusyOf } from "./weeklyBusyDb";
+import { card } from "./tgCard";
 
 // 면담 — 과장은 부과장·과원을, 부과장은 과원을 만난다.
 // 후보 시간을 보내면(텔레그램 버튼·웹) 상대가 고르고, 확정되면 두 사람 '내 캘린더'에 일정이 함께 들어간다.
@@ -129,20 +130,24 @@ export async function suggestSlots(hostId: string, guestId: string, durationMin 
 
 // ── 텔레그램 ──
 function proposalText(m: any, hostName: string, guestName: string) {
-  const lines = [
-    `🗣 <b>${esc(hostName)} 님이 면담을 잡으려고 해요</b>`,
-    m.placeUrl ? `📍 <a href="${esc(m.placeUrl)}">${esc(m.place || "장소 보기")}</a>` : m.place ? `📍 ${esc(m.place)}` : "",
-    `⏱ ${m.durationMin}분`,
-    "",
-    m.status === "confirmed" && m.startAt
-      ? `✅ <b>${whenLabel(m.startAt, m.durationMin)}</b>로 정해졌어요. 내 캘린더에 넣어 뒀어요.${
-          m.confirmedBy === "host" ? (m.ackAt ? "\n👍 확인했어요." : "\n아래 「👍 확인했어요」를 눌러 주세요.") : ""}`
-      : m.status === "cancelled" ? "❌ 면담이 취소됐어요."
-      : m.wantsOther ? `🙋 다른 시간을 요청했어요${m.otherNote ? ` — ${esc(m.otherNote)}` : ""}. ${esc(hostName)} 님이 다시 정할 거예요.`
-      : "가능한 시간을 눌러 주세요 👇",
-  ].filter((x) => x !== "");
   void guestName;
-  return lines.join("\n");
+  // 카드 모양 — 머리(면담) + 누가 + 장소·시간 인용 + 상태 (lib/tgCard.ts)
+  return card({
+    head: "🗣 면담",
+    title: `${esc(hostName)} 님이 면담을 잡으려고 해요`,
+    info: [
+      m.placeUrl ? `📍 <a href="${esc(m.placeUrl)}">${esc(m.place || "장소 보기")}</a>` : m.place ? `📍 ${esc(m.place)}` : null,
+      `⏱ ${m.durationMin}분`,
+    ],
+    lines: [
+      m.status === "confirmed" && m.startAt
+        ? `✅ <b>${whenLabel(m.startAt, m.durationMin)}</b>로 정해졌어요. 내 캘린더에 넣어 뒀어요.${
+            m.confirmedBy === "host" ? (m.ackAt ? "\n👍 확인했어요." : "\n아래 「👍 확인했어요」를 눌러 주세요.") : ""}`
+        : m.status === "cancelled" ? "❌ 면담이 취소됐어요."
+        : m.wantsOther ? `🙋 다른 시간을 요청했어요${m.otherNote ? ` — ${esc(m.otherNote)}` : ""}. ${esc(hostName)} 님이 다시 정할 거예요.`
+        : "가능한 시간을 눌러 주세요 👇",
+    ],
+  });
 }
 function proposalButtons(m: any): TgButton[][] | undefined {
   // 장소 링크 — 지도·카페 페이지 바로 열기

@@ -10,6 +10,7 @@ import "@/models/Resource";
 import { json } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { sendTelegram, telegramEnabled, esc } from "@/lib/telegram";
+import { section } from "@/lib/tgCard";
 import { addInterval, RECUR_BATCH_CAP } from "@/lib/recurrence";
 import { Absence } from "@/models/Absence";
 import { ABSENCE_LABEL, type AbsenceType } from "@/lib/absenceTypes";
@@ -257,30 +258,27 @@ export async function GET(req: Request) {
       // 월요일 주간 섹션 — 오늘 이후 요일별 일정
       let weekSection = "";
       if (isMonday && weekTasks.length > 0) {
-        const lines = weekTasks.map((t) =>
-          `· ${dowOf(t.startDate)} ${t.allDay ? "" : fmtT(t.startDate) + " "}${esc(t.title)}`);
-        weekSection = `\n🗓 이번 주 일정 ${weekTasks.length}건\n${lines.join("\n")}`;
+        weekSection = section(`🗓 이번 주 일정 ${weekTasks.length}건`, weekTasks.map((t) =>
+          `${dowOf(t.startDate)} ${t.allDay ? "종일" : fmtT(t.startDate)}  ${esc(t.title)}`));
       }
 
       if (dayTasks.length === 0 && dayResv.length === 0 && dayAbs.length === 0 && !weekSection) continue; // 빈 브리핑은 보내지 않음
 
       const taskLines = dayTasks.map((t) => {
         const r = rsvpSummary(t.rsvp);
-        const rsvpPart = !r ? "" : r.allYes ? `\n   👥 전원 참석 (${r.total}명)` : `\n   👥 참석 ${r.yes} · 불참 ${r.no}${r.maybe ? ` · 미정 ${r.maybe}` : ""} · 미응답 ${r.none}`;
-        return `· ${t.allDay ? "종일" : fmtT(t.startDate)} ${esc(t.title)}${t.status === "done" ? " ✔" : ""}${rsvpPart}`;
+        const rsvpPart = !r ? "" : r.allYes ? `\n      👥 전원 참석 (${r.total}명)` : `\n      👥 참석 ${r.yes} · 불참 ${r.no}${r.maybe ? ` · 미정 ${r.maybe}` : ""} · 미응답 ${r.none}`;
+        return `${t.allDay ? "종일" : fmtT(t.startDate)}  ${esc(t.title)}${t.status === "done" ? " ✔" : ""}${rsvpPart}`;
       });
       const resvLines = dayResv.map((r) =>
-        `· ${esc(r.resourceId?.name ?? "?")} ${fmtT(r.startAt)}~${fmtT(r.endAt)}${r.reservedBy?.name ? ` (${esc(r.reservedBy.name)})` : ""}`);
-      const absLine = dayAbs.length > 0
-        ? `\n🏖 부재 ${dayAbs.length}명 — ${dayAbs.map((a) => `${esc(a.userId?.name ?? "?")}(${ABSENCE_LABEL[a.type as AbsenceType] ?? a.type})`).join(", ")}`
-        : "";
+        `${esc(r.resourceId?.name ?? "?")}  ${fmtT(r.startAt)}~${fmtT(r.endAt)}${r.reservedBy?.name ? ` · ${esc(r.reservedBy.name)}` : ""}`);
+      // 카드 모양 — 머리(브리핑·날짜) + 묶음별 인용 블록 (lib/tgCard.ts)
       const text = [
-        `☀️ <b>${esc(team.name)} ${isMonday ? "주간" : "오늘"} 브리핑</b> (${kst.getUTCMonth() + 1}/${kst.getUTCDate()} ${kstDow})`,
-        absLine,
-        dayTasks.length > 0 ? `\n📅 오늘 일정 ${dayTasks.length}건\n${taskLines.join("\n")}` : "",
-        dayResv.length > 0 ? `\n📦 장비 대여 ${dayResv.length}건\n${resvLines.join("\n")}` : "",
+        `☀️ ${isMonday ? "주간" : "오늘"} 브리핑 · ${kst.getUTCMonth() + 1}/${kst.getUTCDate()} (${kstDow})\n<b>${esc(team.name)}</b>`,
+        section(`🏖 부재 ${dayAbs.length}명`, dayAbs.map((a) => `${esc(a.userId?.name ?? "?")} · ${ABSENCE_LABEL[a.type as AbsenceType] ?? a.type}`)),
+        section(`📅 오늘 일정 ${dayTasks.length}건`, taskLines),
+        section(`📦 장비 대여 ${dayResv.length}건`, resvLines),
         weekSection,
-      ].filter(Boolean).join("\n");
+      ].filter(Boolean).join("\n\n");
       if (await sendTelegram(team.telegramChatId, text, { html: true })) briefed += 1;
     }
   }

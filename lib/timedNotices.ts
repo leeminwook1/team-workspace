@@ -2,7 +2,7 @@ import { Task } from "@/models/Task";
 import { User } from "@/models/User";
 import { Reservation } from "@/models/Reservation";
 import "@/models/Resource";
-import { sendTelegram, telegramEnabled, esc } from "./telegram";
+import { sendTelegram, telegramEnabled } from "./telegram";
 import { shootCategoryIds, sendShootBrief } from "./shootBrief";
 import { taskWindow } from "./taskReservations";
 import { renderPipeline, myTaskReservations } from "./tgPipeline";
@@ -91,13 +91,13 @@ export async function sendWrapPrompts(now = new Date()) {
     for (const u of users) {
       const su: SessionUser = { id: String(u._id), name: u.name, role: (u.role ?? "member") as Role, teamId: u.teamId ? String(u.teamId) : null, status: u.status };
       if (pipelineNeeded) {
-        const r = await renderPipeline(t, su, "📸 <b>촬영 끝났나요?</b> 진행 상황을 버튼으로 눌러주세요.");
+        const r = await renderPipeline(t, su, "👋 <b>촬영 끝났나요?</b> 진행 상황을 버튼으로 눌러주세요.");
         await sendTelegram(u.telegramChatId, r.text, { html: true, buttons: r.buttons });
       } else {
         const mine = await myTaskReservations(su, String(t._id));
         if (mine.length === 0) continue;
         const r = renderChecklist(`t${String(t._id)}`, "000", mine);
-        await sendTelegram(u.telegramChatId, `📸 <b>${esc(t.title)}</b> 촬영이 끝났어요. 장비를 반납해주세요.\n\n${r.text}`, { html: true, buttons: r.buttons });
+        await sendTelegram(u.telegramChatId, `📦 <b>촬영이 끝났어요 — 장비를 반납해주세요</b>\n\n${r.text}`, { html: true, buttons: r.buttons });
       }
     }
     count += 1;

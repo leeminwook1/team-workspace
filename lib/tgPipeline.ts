@@ -8,6 +8,7 @@ import { applyPipelineStep, canStepPipeline } from "./pipelineOps";
 import { canMarkReturned, type SessionUser } from "./permissions";
 import { pipeOf, pipeTeamFor, primaryTeam, stepsOf, activePipes } from "./pipelines";
 import { getDeptById } from "./dept";
+import { card } from "./tgCard";
 
 // 촬영 진행을 텔레그램 버튼으로 — 촬영 끝나면 [촬영 완료] → [백업 완료] → … → [보고 완료]
 // 메시지는 항상 DB의 현재 상태로 다시 그린다 (여러 명에게 간 메시지에서 누가 먼저 눌러도 나머지 버튼은 최신 상태로 갱신)
@@ -48,17 +49,20 @@ export async function renderPipeline(task: any, user: SessionUser, intro?: strin
   let lastLine = "";
   if (lastKey && pipe?.stepBy?.[lastKey]) {
     const by: any = await User.findById(pipe.stepBy[lastKey]).select("name").lean();
-    lastLine = `\n마지막 처리: ${STEP_LABEL[lastKey]} — ${esc(by?.name ?? "")}`;
+    lastLine = `마지막 처리: ${STEP_LABEL[lastKey]} — ${esc(by?.name ?? "")}`;
   }
   const next = pipe?.on ? nextStep({ on: true, steps, reportDue: null, selectDue: null }, keys) : null;
-  const head = intro ? `${intro}\n\n` : "";
-  const text = [
-    `${head}📸 <b>${esc(task.title)}</b>${deptName ? ` · ${esc(deptName)} 진행` : ""}`,
-    `🕘 ${when}${task.location ? ` · 📍 ${esc(task.location)}` : ""}`,
-    "",
-    flow + lastLine,
-    !pipe?.on ? "\n(촬영 진행 관리가 꺼진 일정이에요)" : !next ? (task.status === "done" ? "\n🎉 보고까지 끝! 일정이 완료됐어요." : "\n🎉 보고까지 끝! (다른 과 진행이 끝나면 일정이 완료돼요)") : "",
-  ].join("\n");
+  // 카드 모양 — intro(있으면 맨 위 한 줄) + 머리 + 제목 + 일시·장소 인용 + 진행 흐름 (lib/tgCard.ts)
+  const text = card({
+    head: [intro, `📸 촬영 진행${deptName ? ` · ${esc(deptName)}` : ""}`].filter(Boolean).join("\n\n"),
+    title: esc(task.title),
+    info: [`🕘 ${when}`, task.location ? `📍 ${esc(task.location)}` : null],
+    lines: [
+      flow,
+      !pipe?.on ? "(촬영 진행 관리가 꺼진 일정이에요)" : !next ? (task.status === "done" ? "🎉 보고까지 끝! 일정이 완료됐어요." : "🎉 보고까지 끝! (다른 과 진행이 끝나면 일정이 완료돼요)") : null,
+    ],
+    foot: [lastLine || null],
+  });
 
   const buttons: TgButton[][] = [];
   if (pipe?.on && next) buttons.push([{ text: `✅ ${STEP_LABEL[next]} 완료`, data: `pl:${id}:${next}:${team}` }]);

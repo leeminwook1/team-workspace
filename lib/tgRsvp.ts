@@ -3,6 +3,7 @@ import { answerCallback, editTelegramMessage, esc } from "./telegram";
 import { clearDraft, getDraft, type Draft } from "./tgDraft";
 import { kindOf, refreshRsvpMessages } from "./rsvp";
 import { touchChanged } from "./changes";
+import { card } from "./tgCard";
 import type { TgReply } from "./telegramCommands";
 import type { SessionUser } from "./permissions";
 
@@ -23,7 +24,7 @@ export async function handleRsvpReasonText(user: SessionUser, draft: Extract<Dra
   await task.save();
   await touchChanged("task");
   await refreshRsvpMessages(String(task._id));
-  return { text: `📝 <b>${esc(task.title)}</b> ${word} 사유를 남겼어요: ${esc(reason)}\n(바꾸려면 [❌ ${word}]를 다시 누르고 새로 보내주세요)`, html: true };
+  return { text: card({ head: `📝 ${word} 사유를 남겼어요`, title: esc(task.title), info: [esc(reason)], foot: [`바꾸려면 [❌ ${word}]를 다시 누르고 새로 보내주세요`] }), html: true };
 }
 
 /** [사유 없이 넘어가기] — 사유 입력 대기를 끝낸다 */

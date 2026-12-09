@@ -1,6 +1,7 @@
 import { User } from "@/models/User";
 import { Task } from "@/models/Task";
 import { notify } from "./notify";
+import { card } from "./tgCard";
 import { esc, editTelegramMessage, sendTelegramWithId, telegramEnabled, type TgButton } from "./telegram";
 
 // 모임 참석 확인 — 대상은 그 일정 과의 과원 전체(과장·부과장·과원). 응답: 참석·불참·미정.
@@ -66,27 +67,34 @@ function whenText(t: any) {
 export function rsvpMessageText(t: any, forUserId: string, opts?: { reminder?: boolean }) {
   const kind = kindOf(t);
   const A = ASK[kind], L = KIND_LABEL[kind];
-  const head = !t.rsvp?.on
-    ? `${A.emoji} <b>${kind === "shoot" ? "촬영 가능 여부" : "참석 확인"} — ${esc(t.title)}</b> (마감됨)`
-    : opts?.reminder
-      ? `${A.emoji} <b>${A.again} — ${esc(t.title)}</b>`
-      : `${A.emoji} <b>${A.ask} — ${esc(t.title)}</b>`;
-  const lines = [head, `🗓 ${whenText(t)}${t.location ? ` · 📍 ${esc(t.location)}` : ""}`];
-  if (t.rsvp?.deadline && t.rsvp?.on) lines.push(`⏰ ${whenText({ startDate: t.rsvp.deadline, allDay: true })}까지 알려주세요`);
+  const label = kind === "shoot" ? "촬영 가능 여부" : "참석 확인";
+  const head = !t.rsvp?.on ? `${A.emoji} ${label} · 마감됨` : opts?.reminder ? `${A.emoji} ${A.again}` : `${A.emoji} ${label}`;
 
   // 현황은 인원수만 — 이름 명단은 웹 일정(달력·상세)에서 확인
   const targets: string[] = (t.rsvp?.targets ?? []).map(String);
   const resp = new Map<string, any>((t.rsvp?.responses ?? []).filter((r: any) => targets.includes(String(r.userId))).map((r: any) => [String(r.userId), r]));
   const cnt = (s: RsvpStatus) => Array.from(resp.values()).filter((r: any) => r.status === s).length;
   const maybe = cnt("maybe");
-  lines.push("", kind === "meeting" && targets.length > 0 && cnt("yes") === targets.length
+  const status = kind === "meeting" && targets.length > 0 && cnt("yes") === targets.length
     ? `🎉 <b>전원 참석</b> (${targets.length}명)`
-    : `✅ ${L.yes} ${cnt("yes")} · ❌ ${L.no} ${cnt("no")}${maybe ? ` · 🤔 ${L.maybe} ${maybe}` : ""} · ⏳ 미응답 ${targets.length - resp.size}`);
-
+    : `✅ ${L.yes} ${cnt("yes")} · ❌ ${L.no} ${cnt("no")}${maybe ? ` · 🤔 ${L.maybe} ${maybe}` : ""} · ⏳ 미응답 ${targets.length - resp.size}`;
   const mine = resp.get(forUserId)?.status as RsvpStatus | undefined;
-  if (t.rsvp?.on) lines.push("", mine ? `➡️ 내 응답: <b>${RSVP_EMOJI[mine]} ${L[mine]}</b> (바꾸려면 다른 버튼)` : "➡️ 아래 버튼으로 응답해 주세요");
-  if (kind === "shoot" && (t.assignees ?? []).length) lines.push("", "📌 담당자가 정해졌어요");
-  return lines.join("\n");
+
+  return card({
+    head,
+    title: esc(t.title),
+    info: [
+      `🗓 ${whenText(t)}`,
+      t.location ? `📍 ${esc(t.location)}` : null,
+      t.rsvp?.deadline && t.rsvp?.on ? `⏰ ${whenText({ startDate: t.rsvp.deadline, allDay: true })}까지 알려주세요` : null,
+    ],
+    lines: [
+      status,
+      t.rsvp?.on ? (mine ? `➡️ 내 응답: <b>${RSVP_EMOJI[mine]} ${L[mine]}</b>` : `➡️ 아래 버튼으로 ${kind === "shoot" ? "가능 여부를" : "참석 여부를"} 알려주세요`) : null,
+      kind === "shoot" && (t.assignees ?? []).length ? "📌 담당자가 정해졌어요" : null,
+    ],
+    foot: [t.rsvp?.on && mine ? "바꾸려면 다른 버튼을 누르세요" : null],
+  });
 }
 
 function rsvpTgButtons(taskId: string, kind: RsvpKind = "meeting"): TgButton[][] {

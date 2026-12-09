@@ -2,6 +2,7 @@ import { connectDB } from "./mongodb";
 import { Notification } from "@/models/Notification";
 import { User } from "@/models/User";
 import { sendTelegram, telegramEnabled, esc, type TgButton } from "./telegram";
+import { card, splitLeadingEmoji, TYPE_ICON } from "./tgCard";
 
 // 알림 타입 → 텔레그램 수신 설정 키 (설정에서 끈 항목은 텔레그램 발송 생략)
 const PREF_KEY: Record<string, "assign" | "due" | "late" | "directive" | "equip" | "contest"> = {
@@ -41,7 +42,10 @@ export async function notify(
       const targets = prefKey ? linked.filter((u) => u.notifyPrefs?.[prefKey] !== false) : linked;
       if (targets.length > 0) {
         const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
-        const text = [`🔔 <b>${esc(n.title)}</b>`, n.body ? esc(n.body) : ""].filter(Boolean).join("\n");
+        // 카드 모양 — 머리 이모지 + 굵은 제목, 내용은 인용 블록 (lib/tgCard.ts)
+        const { emoji, rest } = splitLeadingEmoji(n.title);
+        const icon = emoji ?? TYPE_ICON[n.type ?? ""] ?? "🔔";
+        const text = card({ title: `${icon} ${esc(rest)}`, info: n.body ? esc(n.body).split("\n") : [] });
         const buttons: TgButton[][] = [...(opts?.tgButtons ?? [])];
         if (n.link && base) buttons.push([{ text: "🔗 웹에서 보기", url: `${base}${n.link}` }]);
         await Promise.allSettled(

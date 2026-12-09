@@ -19,6 +19,7 @@ import { notify } from "./notify";
 import { touchChanged } from "./changes";
 import { esc, answerCallback, editTelegramMessage, sendTelegram, type TgButton } from "./telegram";
 import { setDraft } from "./tgDraft";
+import { card } from "./tgCard";
 import { kindOf } from "./rsvp";
 import { findSimilarTasks } from "./similarTasks";
 import { buildWeeklyReport } from "./weeklyReport";
@@ -908,7 +909,7 @@ export async function handleTelegramCallback(p: {
       if (status === "no") {
         const word = kindOf(task) === "shoot" ? "불가" : "불참";
         await setDraft(user.id, { kind: "rsvpReason", taskId: String(task._id), at: new Date() });
-        await sendTelegram(p.chatId, `📝 <b>${esc(task.title)}</b> — ${word} 사유를 이 대화에 보내주세요.\n(예: 출장, 개인 일정 · 30분 안에 안 보내면 사유 없이 남아요)`, {
+        await sendTelegram(p.chatId, card({ head: `📝 ${word} 사유`, title: esc(task.title), lines: [`${word} 사유를 이 대화에 보내주세요.`], foot: ["예) 출장, 개인 일정 · 30분 안에 안 보내면 사유 없이 남아요"] }), {
           html: true, buttons: [[{ text: "사유 없이 넘어가기", data: `rr:${String(task._id)}` }]],
         });
       }
