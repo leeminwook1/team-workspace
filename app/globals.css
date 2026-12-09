@@ -1973,6 +1973,35 @@ a { color: inherit; text-decoration: none; }
   font-size: 12px; font-weight: 600;
 }
 .field .equip-bulk select.equip-owner { width: auto; max-width: 170px; }
+/* 모임 날짜 정하기 */
+.dp-card { padding: 16px; margin-bottom: 12px; }
+.dp-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.dp-title { font-size: 17px; font-weight: 800; margin: 0; }
+.dp-meta { font-size: 12.5px; color: var(--ink-faint); margin: 3px 0 0; }
+.dp-note { font-size: 13.5px; color: var(--ink-soft); margin: 6px 0 0; white-space: pre-wrap; }
+.dp-head-actions { display: flex; gap: 6px; align-items: flex-start; }
+.dp-list { display: grid; gap: 8px; margin-top: 12px; }
+.dp-cand { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; display: grid; gap: 6px; }
+.dp-cand.top { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 5%, transparent); }
+.dp-cand-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.dp-cand-head > b { font-size: 15px; }
+.dp-count { font-size: 12.5px; color: var(--ink-soft); }
+.dp-count b { color: var(--primary); }
+.dp-names { display: flex; flex-wrap: wrap; gap: 4px; }
+.dp-name { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.dp-name.y { background: var(--success-soft); color: var(--st-done); }
+.dp-name.m { background: var(--surface-2); color: var(--ink-soft); }
+.dp-name.n { background: var(--danger-soft); color: var(--danger); opacity: 0.8; }
+.dp-cand-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
+.dp-seg button { font-size: 12.5px; padding: 5px 10px; }
+.dp-tag { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.dp-tag.ok { background: var(--accent-soft); color: var(--primary); }
+.dp-tag.off { background: var(--surface-2); color: var(--ink-faint); }
+.dp-waiting { font-size: 12.5px; color: var(--ink-faint); margin: 10px 0 0; }
+.dp-past { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; margin-bottom: 8px; }
+.dp-past .btn { margin-left: auto; text-decoration: none; }
+.dp-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dp-allday { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
 /* 면담 */
 .mt-page .card { padding: 16px; margin-bottom: 12px; }
 .mt-h { font-size: 15px; font-weight: 800; margin: 0 0 10px; }

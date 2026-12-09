@@ -9,6 +9,7 @@ import { handleQuickText, handleQuickCallback } from "./tgQuick";
 import { handleBookSetCallback } from "./tgFree";
 import { handlePhoto, handleAssignmentCallback } from "./tgPhoto";
 import { handleMeetingCallback } from "./tgMeeting";
+import { handlePollCallback } from "./tgPoll";
 
 // 텔레그램 업데이트 분배 — 웹훅은 여기만 부른다.
 //  · / 명령 → telegramCommands
@@ -46,7 +47,7 @@ export async function routeMessage(msg: any) {
   await sendReply(chatId, await handleQuickText(user, text!));
 }
 
-const NEW_PREFIX = new Set(["pl", "rc", "rf", "ri", "rx", "ret", "qa", "bks", "asg", "mt"]);
+const NEW_PREFIX = new Set(["pl", "rc", "rf", "ri", "rx", "ret", "qa", "bks", "asg", "mt", "dp"]);
 
 export async function routeCallback(p: { fromId: string; chatId: string; messageId: number; messageText: string; data: string; callbackId: string }) {
   const prefix = p.data.split(":")[0];
@@ -61,6 +62,7 @@ export async function routeCallback(p: { fromId: string; chatId: string; message
     if (prefix === "bks") return await handleBookSetCallback({ ...ctx, messageText: p.messageText });
     if (prefix === "asg") return await handleAssignmentCallback(ctx);
     if (prefix === "mt") return await handleMeetingCallback(ctx);
+    if (prefix === "dp") return await handlePollCallback(ctx);
     return await handleReturnCallback(ctx); // rc rf ri rx ret
   } catch (e) {
     console.error("[telegram] 콜백 처리 오류:", (e as Error)?.message);

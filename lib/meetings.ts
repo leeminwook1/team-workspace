@@ -77,7 +77,7 @@ export function whenLabel(d: Date | string, durationMin?: number) {
 }
 
 /** 두 사람이 [s, e) 동안 바쁜가 — 개인 일정·부재·담당 일정·다른 면담 */
-async function busyRanges(userIds: string[], from: Date, to: Date) {
+export async function busyRanges(userIds: string[], from: Date, to: Date) {
   const [pes, abs, tasks, mts]: any[][] = await Promise.all([
     PersonalEvent.find({ userId: { $in: userIds }, startDate: { $lt: to }, endDate: { $gt: from } }).select("startDate endDate allDay").lean(),
     Absence.find({ userId: { $in: userIds }, startDate: { $lte: to }, endDate: { $gte: new Date(from.getTime() - DAY) } }).select("startDate endDate").lean(),

@@ -29,6 +29,7 @@ export const NAV_DEFS: NavDef[] = [
   { href: "/overview", label: "한눈 보기", icon: "grid", group: "main", desc: "과별 이번 주 현황 (부장단·관리자)" },
   { href: "/calendar", label: "달력", icon: "calendar", group: "schedule", desc: "과 일정 달력" },
   { href: "/personal", label: "내 캘린더", icon: "userLine", group: "schedule", desc: "나만 보는 개인 일정" },
+  { href: "/polls", label: "모임 날짜", icon: "users", group: "schedule", desc: "후보 날짜 중 다 되는 날 정하기" },
   { href: "/team", label: "과원 일정", icon: "users", group: "schedule", desc: "과원 일정 겹쳐보기·부재 (과장 이상)" },
   { href: "/events", label: "행사 관리", icon: "board", group: "schedule", desc: "행사 준비·포지션" },
   { href: "/resources", label: "자원 예약", icon: "resources", group: "schedule", desc: "장비 예약·반납" },

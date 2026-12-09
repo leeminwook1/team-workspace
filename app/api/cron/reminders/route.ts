@@ -20,6 +20,7 @@ import { sendAssignmentWeekReminders } from "@/lib/assignmentReminder";
 import { rsvpSummary, sendRsvpRequest } from "@/lib/rsvp";
 import { sendWeeklyReports } from "@/lib/weeklyReport";
 import { anyPipeQuery, activePipes } from "@/lib/pipelines";
+import { sendPollReminders } from "@/lib/datePolls";
 import { getDepts } from "@/lib/dept";
 import { DEFAULT_STEPS, STEP_LABEL } from "@/lib/pipeline";
 
@@ -426,7 +427,11 @@ export async function GET(req: Request) {
     entryNotified += to.length;
   }
 
+  // 모임 날짜 정하기 — 오늘이 응답 마감이면 아직 안 알려 준 사람에게 다시
+  const pollReminded = await sendPollReminders();
+
   return json({
+    pollReminded,
     contestEntryD3: d3.length, entryNotified,
     shootTasks: shoot.tasks.length, shootNotified: shoot.notified, rsvpReminded, weeklySent,
     eventDayEvents: eventDay.events, eventDayNotified: eventDay.notified,
