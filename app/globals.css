@@ -1973,6 +1973,23 @@ a { color: inherit; text-decoration: none; }
   font-size: 12px; font-weight: 600;
 }
 .field .equip-bulk select.equip-owner { width: auto; max-width: 170px; }
+/* 과제 — 출사 계획 */
+.sp-card { padding: 16px; margin-bottom: 14px; }
+.sp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.sp-head h2 { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 800; margin: 0; }
+.sp-head h2 span { color: var(--ink-faint); font-weight: 600; font-size: 13px; }
+.sp-empty { font-size: 13px; color: var(--ink-faint); margin: 0; }
+.sp-item { border-top: 1px solid var(--line); padding: 10px 0; display: grid; gap: 6px; }
+.sp-item:first-of-type { border-top: 0; }
+.sp-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14.5px; }
+.sp-place { font-size: 13px; color: var(--ink-soft); }
+.sp-rows { display: grid; gap: 3px; font-size: 13px; color: var(--ink); }
+.sp-rows em { font-style: normal; color: var(--ink-faint); display: inline-block; min-width: 84px; margin-right: 6px; }
+.sp-concept { white-space: pre-wrap; }
+.sp-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.sp-actions .btn { text-decoration: none; }
+.sp-equip { display: grid; gap: 6px; margin: 6px 0; }
+.sp-check { display: flex !important; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--ink-soft); margin: 8px 0 6px; }
 /* 모임 날짜 정하기 */
 .dp-card { padding: 16px; margin-bottom: 12px; }
 .dp-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }

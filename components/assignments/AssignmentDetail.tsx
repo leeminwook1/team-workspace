@@ -10,6 +10,7 @@ import { useConfirm } from "@/components/ConfirmProvider";
 import { useAutoRefresh } from "@/components/useAutoRefresh";
 import { photoUrl } from "@/lib/imageResize";
 import PhotoUploader, { type Photo } from "./PhotoUploader";
+import ShootPlans from "./ShootPlans";
 import { AssignmentFormModal, dueLabel } from "./AssignmentBoard";
 
 type Person = { id: string; name: string };
@@ -155,6 +156,9 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
       {canSubmit && !a.closed && invites.map((s) => (
         <InviteBanner key={s.id} assignmentId={a.id} s={s} hasOwn={!!mine} onDone={load} />
       ))}
+      {/* 출사 계획 — 올리면 과 달력 출사 일정 + 장비 예약 */}
+      {a.team && <ShootPlans assignmentId={a.id} teamId={a.team.id} closed={a.closed} meId={meId} />}
+
       {canSubmit && (
         <MySubmission assignmentId={a.id} mine={mine} closed={a.closed} onSaved={load} meId={meId} teammates={data.teammates ?? []} />
       )}
