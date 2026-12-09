@@ -132,7 +132,8 @@ function proposalText(m: any, hostName: string, guestName: string) {
     `⏱ ${m.durationMin}분`,
     "",
     m.status === "confirmed" && m.startAt
-      ? `✅ <b>${whenLabel(m.startAt, m.durationMin)}</b>로 정해졌어요. 내 캘린더에 넣어 뒀어요.`
+      ? `✅ <b>${whenLabel(m.startAt, m.durationMin)}</b>로 정해졌어요. 내 캘린더에 넣어 뒀어요.${
+          m.confirmedBy === "host" ? (m.ackAt ? "\n👍 확인했어요." : "\n아래 「👍 확인했어요」를 눌러 주세요.") : ""}`
       : m.status === "cancelled" ? "❌ 면담이 취소됐어요."
       : m.wantsOther ? `🙋 다른 시간을 요청했어요${m.otherNote ? ` — ${esc(m.otherNote)}` : ""}. ${esc(hostName)} 님이 다시 정할 거예요.`
       : "가능한 시간을 눌러 주세요 👇",
@@ -143,8 +144,14 @@ function proposalText(m: any, hostName: string, guestName: string) {
 function proposalButtons(m: any): TgButton[][] | undefined {
   // 장소 링크 — 지도·카페 페이지 바로 열기
   const placeBtn: TgButton[][] = m.placeUrl ? [[{ text: `📍 ${m.place ? `${m.place} ` : ""}장소 보기`.slice(0, 60), url: m.placeUrl }]] : [];
-  if (m.status !== "proposed" || m.wantsOther) return placeBtn.length && m.status === "confirmed" ? placeBtn : undefined;
   const id = String(m._id);
+  if (m.status === "confirmed") {
+    // 면담 잡은 사람이 시간을 바로 정한 경우 — 상대가 '확인했어요'를 누르면 알림이 간다
+    const ack: TgButton[][] = m.confirmedBy === "host" && !m.ackAt ? [[{ text: "👍 확인했어요", data: `mt:${id}:ok` }]] : [];
+    const rows = [...ack, ...placeBtn];
+    return rows.length ? rows : undefined;
+  }
+  if (m.status !== "proposed" || m.wantsOther) return undefined;
   const rows: TgButton[][] = (m.slots ?? []).map((s: Date, i: number) => [{ text: `✅ ${whenLabel(s)}`, data: `mt:${id}:${i}` }]);
   rows.push([{ text: "🙋 다른 시간 원해요", data: `mt:${id}:x` }]);
   rows.push(...placeBtn);
@@ -197,22 +204,54 @@ async function syncPersonalEvents(m: any) {
 
 /** 시각 확정 — 두 사람 내 캘린더에 넣고 알림 (m은 mongoose 문서) */
 export async function confirmMeeting(m: any, start: Date, actor: SessionUser) {
+  const byGuest = String(m.guestId) === actor.id;
   m.status = "confirmed";
   m.startAt = start;
   m.endAt = new Date(start.getTime() + (m.durationMin ?? 60) * 60_000);
   m.wantsOther = false;
   m.remindedDayAt = null;
   m.remindedHourAt = null;
+  // 상대가 직접 골랐으면 확인한 것, 면담 잡은 사람이 정했으면 상대의 '확인했어요'를 기다린다
+  m.confirmedBy = byGuest ? "guest" : "host";
+  m.confirmedAt = new Date();
+  m.ackAt = byGuest ? new Date() : null;
   await syncPersonalEvents(m);
   await m.save();
-  const others = [String(m.hostId), String(m.guestId)].filter((id) => id !== actor.id);
-  await notify(others, {
+  const title = `🗣 면담 시간이 정해졌어요 — ${whenLabel(m.startAt, m.durationMin)}`;
+  const body = `${placeLine(m) ? `${placeLine(m)}\n` : ""}내 캘린더에 넣어 뒀어요.`;
+  if (byGuest) {
+    // 상대가 골랐다 → 면담 잡은 사람에게 알림
+    await notify([String(m.hostId)], { type: "meeting", title: `✅ 면담 시간을 골랐어요 — ${whenLabel(m.startAt, m.durationMin)}`, body, link: "/meetings" });
+  } else {
+    // 면담 잡은 사람이 정했다 → 상대에게 앱 알림 + 텔레그램 '👍 확인했어요' 버튼
+    await notify([String(m.guestId)], { type: "meeting", title, body: `${body}\n면담 화면이나 텔레그램에서 '확인했어요'를 눌러 주세요.`, link: "/meetings" }, { skipTelegram: true });
+    if (!(m.tgMessages ?? []).length && telegramEnabled()) {
+      const [host, guest]: any[] = await Promise.all([
+        User.findById(m.hostId).select("name").lean(), User.findById(m.guestId).select("name telegramChatId").lean(),
+      ]);
+      if (guest?.telegramChatId) {
+        const mid = await sendTelegramWithId(guest.telegramChatId, proposalText(m, host?.name ?? "", guest.name), { html: true, buttons: proposalButtons(m) });
+        if (mid) await Meeting.updateOne({ _id: m._id }, { $push: { tgMessages: { chatId: guest.telegramChatId, messageId: mid } } });
+        return;
+      }
+    }
+  }
+  await refreshProposalMessages(m);
+}
+
+/** 상대가 '👍 확인했어요' — 면담 잡은 사람에게 알림 */
+export async function ackMeeting(m: any, actor: SessionUser) {
+  if (m.ackAt) return false;
+  m.ackAt = new Date();
+  await m.save();
+  await notify([String(m.hostId)], {
     type: "meeting",
-    title: `🗣 면담 시간이 정해졌어요 — ${whenLabel(m.startAt, m.durationMin)}`,
-    body: `${placeLine(m) ? `${placeLine(m)}\n` : ""}내 캘린더에 넣어 뒀어요.`,
+    title: `👍 ${actor.name ?? ""} 님이 면담 일정을 확인했어요`,
+    body: m.startAt ? `${whenLabel(m.startAt, m.durationMin)}${placeLine(m) ? ` · ${placeLine(m)}` : ""}` : "",
     link: "/meetings",
   });
   await refreshProposalMessages(m);
+  return true;
 }
 
 /** 취소 — 내 캘린더 일정도 지운다 */

@@ -16,6 +16,11 @@ const MeetingSchema = new Schema(
     startAt: { type: Date, default: null }, // 확정 시각
     endAt: { type: Date, default: null },
     wantsOther: { type: Boolean, default: false }, // 상대가 '다른 시간 원해요'를 누름
+    // 확인 — 상대가 웹 면담 화면에서 봤는지(seenAt), 누가 시간을 정했는지, 면담 잡은 사람이 정한 시간을 상대가 '확인했어요' 눌렀는지(ackAt)
+    seenAt: { type: Date, default: null },
+    confirmedBy: { type: String, enum: ["guest", "host", null], default: null },
+    confirmedAt: { type: Date, default: null },
+    ackAt: { type: Date, default: null },
     otherNote: { type: String, default: "", maxlength: 200 }, // 상대가 적은 가능한 시간
     note: { type: String, default: "", maxlength: 2000 }, // 면담 메모 — 면담한 사람·과장만
     doneAt: { type: Date, default: null },

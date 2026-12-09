@@ -4,7 +4,7 @@ import { User } from "@/models/User";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import {
-  canSeeMeeting, canManageMeeting, confirmMeeting, cancelMeeting, resyncMeeting, sendProposal, refreshProposalMessages, whenLabel, cleanPlaceUrl,
+  canSeeMeeting, canManageMeeting, confirmMeeting, cancelMeeting, resyncMeeting, sendProposal, refreshProposalMessages, whenLabel, cleanPlaceUrl, ackMeeting,
 } from "@/lib/meetings";
 
 // PATCH /api/meetings/:id — { action, ... }
@@ -22,6 +22,14 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (!m || !canSeeMeeting(user, m)) return json({ error: "면담을 찾을 수 없어요." }, 404);
   const isGuest = String(m.guestId) === user.id;
   const manage = canManageMeeting(user, m);
+
+  // 👍 확인했어요 — 면담 잡은 사람이 정한 시간을 상대가 확인
+  if (action === "ack") {
+    if (!isGuest) return json({ error: "면담받는 분만 확인할 수 있어요." }, 403);
+    if (m.status !== "confirmed") return json({ error: "취소됐거나 바뀐 면담이에요." }, 409);
+    await ackMeeting(m, user);
+    return json({ ok: true });
+  }
 
   if (action === "pick" || action === "other") {
     if (!isGuest) return json({ error: "면담받는 분만 고를 수 있어요." }, 403);
@@ -58,6 +66,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       .filter((d: Date) => !isNaN(d.getTime()) && d.getTime() > Date.now()).slice(0, 5).sort((a: Date, b: Date) => a.getTime() - b.getTime());
     if (slots.length === 0) return json({ error: "후보 시간을 하나 이상 골라 주세요." }, 400);
     m.slots = slots; m.status = "proposed"; m.wantsOther = false; m.otherNote = ""; m.startAt = null; m.endAt = null;
+    m.seenAt = null; m.confirmedBy = null; m.confirmedAt = null; m.ackAt = null; // 새 후보 — 확인 표시 처음부터
     if (typeof body.place === "string") m.place = body.place.trim().slice(0, 120);
     if (body.placeUrl !== undefined) m.placeUrl = cleanPlaceUrl(body.placeUrl);
     await resyncMeeting(m); // 이전에 확정된 일정이 있었으면 내 캘린더에서 뺀다

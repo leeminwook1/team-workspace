@@ -11,6 +11,7 @@ type Mtg = {
   id: string; host: Person; guest: Person; status: "proposed" | "confirmed" | "done" | "cancelled";
   slots: string[]; durationMin: number; place: string; placeUrl: string; startAt: string | null; endAt: string | null;
   wantsOther: boolean; otherNote: string; note: string | null; doneAt: string | null;
+  seenAt: string | null; confirmedBy: "guest" | "host" | null; confirmedAt: string | null; ackAt: string | null; // 확인
   canManage: boolean; isGuest: boolean; createdAt: string;
 };
 type Data = {
@@ -128,6 +129,11 @@ export default function MeetingBoard() {
               <span className="mt-when">{when(m.startAt!, m.durationMin)}</span>
               <span className="mt-who">{m.isGuest ? `${m.host.name} (면담)` : m.guest.name}</span>
               <span className="mt-place"><PlaceLink m={m} /></span>
+              {/* 면담받는 사람 — 정해 준 시간을 확인 */}
+              {m.isGuest && m.confirmedBy === "host" && !m.ackAt && (
+                <button className="btn btn-primary btn-xs" onClick={() => act(m, { action: "ack" }, "확인했어요. 알려 드렸어요.")}>👍 확인했어요</button>
+              )}
+              {!m.isGuest && <AckBadge m={m} />}
               {m.canManage && (
                 <span className="mt-actions">
                   <button className="btn btn-line btn-xs" onClick={() => setPlanFor({ guest: m.guest, meeting: m })}>시간 바꾸기</button>
@@ -153,7 +159,10 @@ export default function MeetingBoard() {
               </div>
               <div className="mt-person-state">
                 {open?.status === "confirmed" && <span className="mt-badge ok">📅 {when(open.startAt!, open.durationMin)}{open.place ? ` · ${open.place}` : ""}</span>}
-                {open?.status === "proposed" && !open.wantsOther && <span className="mt-badge wait">답 기다리는 중 · 후보 {open.slots.length}개</span>}
+                {open?.status === "confirmed" && <AckBadge m={open} />}
+                {open?.status === "proposed" && !open.wantsOther && (
+                  <span className={`mt-badge ${open.seenAt ? "seen" : "wait"}`}>{open.seenAt ? "👀 확인함 · 아직 안 고름" : "답 기다리는 중"} · 후보 {open.slots.length}개</span>
+                )}
                 {open?.status === "proposed" && open.wantsOther && <span className="mt-badge req">🙋 다른 시간 요청{open.otherNote ? ` — ${open.otherNote}` : ""}</span>}
                 {pastConfirmed && <button className="btn btn-primary btn-xs" onClick={() => setNoteFor({ m: pastConfirmed, done: true })}>면담 끝 · 메모</button>}
                 <button className="btn btn-line btn-xs" onClick={() => setPlanFor({ guest: g, meeting: open })}>{open ? "다시 잡기" : "면담 잡기"}</button>
@@ -369,4 +378,14 @@ function PlaceLink({ m }: { m: { place: string; placeUrl: string } }) {
   if (!m.place && !m.placeUrl) return null;
   if (!m.placeUrl) return <>📍 {m.place}</>;
   return <a className="mt-place-link" href={m.placeUrl} target="_blank" rel="noopener noreferrer">📍 {m.place || "장소 보기"} ↗</a>;
+}
+
+/** 면담 잡은 사람에게 보이는 확인 상태 — 상대가 시간을 골랐는지 / 정해 준 시간을 확인했는지 */
+function AckBadge({ m }: { m: { status: string; confirmedBy: "guest" | "host" | null; confirmedAt: string | null; ackAt: string | null; seenAt: string | null } }) {
+  if (m.status !== "confirmed") return null;
+  if (m.confirmedBy === "guest") return <span className="mt-badge ok">✅ 직접 고름</span>;
+  if (m.ackAt) return <span className="mt-badge ok">👍 확인함</span>;
+  // 정해 준 지 하루가 지나도 확인이 없으면 눈에 띄게
+  const late = m.confirmedAt && Date.now() - new Date(m.confirmedAt).getTime() > 86_400_000;
+  return <span className={`mt-badge ${late ? "req" : m.seenAt ? "seen" : "wait"}`}>{late ? "아직 확인 안 함" : m.seenAt ? "👀 봤음 · 확인 기다리는 중" : "확인 기다리는 중"}</span>;
 }

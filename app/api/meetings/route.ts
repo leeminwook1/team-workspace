@@ -23,6 +23,11 @@ function serialize(m: any, user: any) {
     otherNote: m.otherNote ?? "",
     note: canSeeNote(user, m) ? m.note ?? "" : null, // 면담받은 사람에게는 메모를 보내지 않는다
     doneAt: m.doneAt ? new Date(m.doneAt).toISOString() : null,
+    // 확인 — 웹에서 봤는지 / 누가 시간을 정했는지 / 정한 시간을 상대가 확인했는지
+    seenAt: m.seenAt ? new Date(m.seenAt).toISOString() : null,
+    confirmedBy: m.confirmedBy ?? null,
+    confirmedAt: m.confirmedAt ? new Date(m.confirmedAt).toISOString() : null,
+    ackAt: m.ackAt ? new Date(m.ackAt).toISOString() : null,
     canManage: canManageMeeting(user, m),
     isGuest: String(guest?._id ?? guest) === user.id,
     createdAt: m.createdAt,
@@ -41,6 +46,8 @@ export async function GET() {
   if (user.role === "leader" && user.teamId) or.push({ teamId: user.teamId }); // 과장은 우리 과 면담 전부
   if (user.role === "admin") or.push({});
   const since = new Date(Date.now() - 365 * 86_400_000);
+  // 면담받는 사람이 이 화면을 열면 '확인함' 표시 (면담 잡은 사람 화면에 👀)
+  await Meeting.updateMany({ guestId: user.id, status: { $in: ["proposed", "confirmed"] }, seenAt: null }, { $set: { seenAt: new Date() } });
   const list: any[] = await Meeting.find({ $or: or, $and: [{ $or: [{ status: { $in: ["proposed", "confirmed"] } }, { updatedAt: { $gte: since } }] }] })
     .populate("hostId", "name role").populate("guestId", "name role")
     .sort({ startAt: -1, createdAt: -1 }).limit(500).lean();
@@ -89,7 +96,7 @@ export async function POST(req: Request) {
   // 아직 진행 중인 면담이 있으면 그 면담에 새 후보를 보낸다 (중복으로 쌓이지 않게)
   let m: any = await Meeting.findOne({ hostId: user.id, guestId: guest._id, status: "proposed" });
   if (m) {
-    m.slots = slots; m.durationMin = durationMin; m.place = place; m.placeUrl = placeUrl; m.wantsOther = false; m.otherNote = "";
+    m.slots = slots; m.durationMin = durationMin; m.place = place; m.placeUrl = placeUrl; m.wantsOther = false; m.otherNote = ""; m.seenAt = null;
     await m.save();
   } else {
     m = await Meeting.create({ teamId: user.teamId, hostId: user.id, guestId: guest._id, slots, durationMin, place, placeUrl });
