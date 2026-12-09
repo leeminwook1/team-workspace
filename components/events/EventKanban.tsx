@@ -830,7 +830,7 @@ function EventShareBar({ ev, allTeams, canJoin, pickTeam, onChanged }: {
     const d = await res.json().catch(() => ({}));
     setBusy("");
     if (!res.ok) { setMsg(d.error ?? "하지 못했어요."); return; }
-    setMsg(key === "join" ? "합류했어요." : key === "personal" ? "내 캘린더에 넣었어요." : d.joined ? "이미 있던 행사 일정에 우리 과를 붙였어요." : "과 달력에 올렸어요.");
+    setMsg(key === "join" ? "합류했어요." : key === "personal" ? "내 캘린더에 넣었어요." : d.linked ? "과 달력에 올렸어요 — 다른 과 일정과 연결됐어요." : "과 달력에 올렸어요.");
     onChanged();
   }
 

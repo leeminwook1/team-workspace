@@ -118,6 +118,10 @@ const TaskSchema = new Schema(
       id: { type: Schema.Types.ObjectId, default: null },
     },
 
+    // 연결된 같은 일정 — 여러 과가 같은 행사를 각자 등록(카테고리·담당자·포지션은 과마다)하고 이 값으로 묶는다.
+    // 과 달력엔 자기 일정만, 부장단·관리자 달력엔 묶음을 하나로 보여준다
+    linkGroup: { type: Schema.Types.ObjectId, default: null },
+
     deletedAt: { type: Date, default: null }, // 소프트 삭제 — 30일 내 복구 가능, 이후 크론이 완전 삭제
   },
   { timestamps: true }
@@ -125,7 +129,8 @@ const TaskSchema = new Schema(
 
 // 설계 4.7 인덱스
 TaskSchema.index({ teamIds: 1, startDate: 1 });
-TaskSchema.index({ "origin.kind": 1, endDate: 1 }); // 출품 마감 D-3 알림
+TaskSchema.index({ "origin.kind": 1, endDate: 1 });
+TaskSchema.index({ linkGroup: 1 }, { sparse: true }); // 출품 마감 D-3 알림
 TaskSchema.index({ assignees: 1, startDate: 1 });
 TaskSchema.index({ assignees: 1, endDate: 1 }); // 내 담당(홈·iCal·/완료) — endDate 정렬
 TaskSchema.index({ status: 1, endDate: 1 }); // 크론(마감·지연)·팀 현황 집계용

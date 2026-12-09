@@ -18,13 +18,14 @@ import { dateOccurrences } from "@/lib/repeatRule";
 import { foreignMessage } from "@/lib/resourceAccess";
 import { validPartners, splitEquipment, notifyBorrowRequests } from "@/lib/partners";
 import { syncTeamPipes } from "@/lib/pipelines";
-import { resolveDeptId, deptHas, PICK_DEPT_MSG, getDepts } from "@/lib/dept";
+import { resolveDeptId, deptHas, PICK_DEPT_MSG, getDepts, getDeptById } from "@/lib/dept";
 import type { StepKey } from "@/lib/pipeline";
 import { rsvpSummary, rsvpTargetIds, defaultRsvpDeadline, sendRsvpRequest, isMeetingCategory } from "@/lib/rsvp";
 import { serializePipeline, isShootCategory, defaultReportDue } from "@/lib/pipeline";
 import { Category } from "@/models/Category";
+import { linksFor, resolveLink, notifyLinked } from "@/lib/taskLinks";
 
-function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: string }[]>, meId?: string, nameById?: Map<string, string>, stepsByTeam?: Map<string, StepKey[]>) {
+function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: string }[]>, meId?: string, nameById?: Map<string, string>, stepsByTeam?: Map<string, StepKey[]>, links?: Map<string, any[]>) {
   const primary = t.teamIds?.[0] ? String(t.teamIds[0]._id ?? t.teamIds[0]) : "";
   return {
     resources: resourcesByTask?.get(String(t._id)) ?? [],
@@ -53,6 +54,8 @@ function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: str
     recurrenceId: t.recurrenceId ? String(t.recurrenceId) : null,
     pipeline: serializePipeline(t.pipeline, stepsByTeam?.get(primary)), // 주관 과 진행 (과별 진행은 상세에서)
     rsvp: rsvpSummary(t.rsvp, meId, nameById),
+    linkGroup: t.linkGroup ? String(t.linkGroup) : null, // 다른 과와 연결된 같은 일정
+    links: links?.get(String(t._id)) ?? [],
   };
 }
 
@@ -123,7 +126,8 @@ export async function GET(req: Request) {
   }
 
   const stepsByTeam = new Map((await getDepts()).map((d) => [d.id, d.pipelineSteps]));
-  return json({ tasks: tasks.map((t: any) => serialize(t, resourcesByTask, user.id, nameById, stepsByTeam)) });
+  const links = await linksFor(tasks as any[], user);
+  return json({ tasks: tasks.map((t: any) => serialize(t, resourcesByTask, user.id, nameById, stepsByTeam, links)) });
 }
 
 // POST /api/tasks — 일정 등록 (과 소속 전원은 자기 과에, 부장단·admin은 고른 과에)
@@ -155,7 +159,7 @@ export async function POST(req: Request) {
   await connectDB();
   // 담당자는 관여 팀의 활성 소속자만 — 임의 userId 주입·알림 스팸 차단 (join과 동일 정책)
   const validAssignees = await filterValidAssignees(d.assignees ?? [], d.teamIds, { board: true });
-  const { repeat, repeatUntil, repeatDates, resourceIds, resourceOwners, pipelineOn: _pipelineOn, rsvpOn: _rsvpOn, availOn: _availOn, partnerTeamIds: _partners, ...fields } = d;
+  const { repeat, repeatUntil, repeatDates, resourceIds, resourceOwners, pipelineOn: _pipelineOn, rsvpOn: _rsvpOn, availOn: _availOn, partnerTeamIds: _partners, linkTo, ...fields } = d;
   void _pipelineOn; void _rsvpOn; void _availOn; void _partners;
   // 장비별 담당자 — 이 일정의 담당자(또는 등록자)만 허용, 그 외 값은 무시(등록자로 대체)
   const ownerAllowed = new Set([...validAssignees, user.id]);
@@ -209,6 +213,15 @@ export async function POST(req: Request) {
   if (pipelineOn && !(await deptHas(deptId, "pipeline"))) pipelineOn = false; // 촬영 진행을 쓰지 않는 과
   const pipeline = pipelineOn ? { on: true, reportDue: defaultReportDue(end) } : undefined;
 
+  // 다른 과의 같은 일정과 연결 — 단건만 (제목이 비슷하고 시간이 겹쳐야)
+  let link: { group: any; target: any } | null = null;
+  if (linkTo) {
+    if (repeat && repeat !== "none") return json({ error: "반복 일정은 다른 과 일정과 연결할 수 없어요." }, 400);
+    const r = await resolveLink(linkTo, { title: d.title, start, end, teamId: deptId });
+    if ("error" in r) return json({ error: r.error }, 400);
+    link = r;
+  }
+
   // 단건
   if (!repeat || repeat === "none") {
     // 촬영 가능 여부 — 담당자 없이 올린 일정에서 켰을 때 과원 전체에게 가능·불가를 묻는다 (모임 참석 확인보다 우선)
@@ -216,7 +229,7 @@ export async function POST(req: Request) {
     const askOn = availOn || rsvpOn;
     const rsvpTargets = askOn ? await rsvpTargetIds(d.teamIds) : []; // 공동 일정이면 협력 과 과원에게도 묻는다
     const rsvp = askOn ? { on: true, kind: availOn ? "shoot" : "meeting", targets: rsvpTargets, deadline: defaultRsvpDeadline(start), responses: [] } : undefined;
-    const doc: any = { ...base, startDate: start, endDate: end, ...(pipeline ? { pipeline } : {}), ...(rsvp ? { rsvp } : {}) };
+    const doc: any = { ...base, startDate: start, endDate: end, ...(pipeline ? { pipeline } : {}), ...(rsvp ? { rsvp } : {}), ...(link ? { linkGroup: link.group } : {}) };
     await syncTeamPipes(doc); // 공동 일정 — 촬영 진행을 쓰는 협력 과에도 진행을 따로 만든다
     const task = await Task.create(doc);
     let raced: string[] = [];
@@ -228,6 +241,7 @@ export async function POST(req: Request) {
     await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetTitle: task.title });
     await notifyAssignees(String(task._id));
     if (rsvp) await sendRsvpRequest(task, rsvpTargets.filter((id) => id !== user.id));
+    if (link) await notifyLinked(link.target, task.title, (await getDeptById(deptId))?.name ?? "다른 과", user.id);
     // 동시 예약으로 일부 장비 연동이 밀렸으면 성공(201)이되 경고를 함께 반환
     const warning = raced.length > 0 ? `동시 예약으로 일부 장비 연동에 실패했어요: ${raced.join(", ")}` : undefined;
     return json({ id: String(task._id), ...(warning ? { warning } : {}) }, 201);

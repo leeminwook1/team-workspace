@@ -9,7 +9,7 @@ import { logActivity } from "@/lib/activity";
 import { touchChanged } from "@/lib/changes";
 
 // POST /api/events/:id/calendar { target: "team" | "personal", teamId? } — 행사를 달력에 올리기
-//  · team: 우리 과 달력에 일정으로 (이미 올라가 있으면 그 일정에 우리 과만 붙인다 — 과마다 따로 생기지 않게)
+//  · team: 우리 과 달력에 우리 과 일정으로 — 다른 과가 이미 올렸으면 그 일정과 연결 (부장단 달력엔 하나로)
 //  · personal: 내 캘린더에 개인 일정으로
 // 행사일이 없으면 올릴 수 없다. 집합 시간이 있으면 그 시각부터 2시간, 없으면 하루 종일.
 export async function POST(req: Request, { params }: { params: { id: string } }) {
@@ -46,19 +46,19 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!deptId) return json({ error: "어느 과 달력에 올릴지 골라주세요." }, 400);
   if (!canCreateTaskInAll(user, [deptId])) return json({ error: "그 과 달력에 올릴 권한이 없어요." }, 403);
 
-  const existing: any = await Task.findOne({ "origin.kind": "event", "origin.id": ev._id, deletedAt: null });
-  if (existing) {
-    if ((existing.teamIds ?? []).some((t: any) => String(t) === deptId)) return json({ error: "이미 우리 과 달력에 있어요." }, 409);
-    await Task.updateOne({ _id: existing._id }, { $addToSet: { teamIds: deptId } });
-    await touchChanged("task");
-    return json({ ok: true, target, taskId: String(existing._id), joined: true });
-  }
+  // 과마다 자기 일정을 만들고(카테고리·담당자·포지션은 과마다), 같은 행사의 다른 과 일정과 연결(linkGroup)한다
+  const linked: any[] = await Task.find({ "origin.kind": "event", "origin.id": ev._id }).select("teamIds linkGroup").lean();
+  if (linked.some((x) => (x.teamIds ?? []).some((tm: any) => String(tm) === deptId))) return json({ error: "이미 우리 과 달력에 있어요." }, 409);
+  let group: any = linked.find((x) => x.linkGroup)?.linkGroup ?? linked[0]?._id ?? null;
+  if (group) await Task.updateMany({ "origin.kind": "event", "origin.id": ev._id, linkGroup: null }, { $set: { linkGroup: group } });
   const t = await Task.create({
     title, description, teamIds: [deptId], assignees: [], createdBy: user.id,
     startDate: start, endDate: end, allDay: !timed, location: ev.location ?? "",
     origin: { kind: "event", id: ev._id },
+    linkGroup: group,
   });
+  if (!group) await Task.updateOne({ _id: t._id }, { $set: { linkGroup: t._id } }); // 첫 과 — 다음 과가 이어 붙는다
   await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetTitle: t.title, meta: { detail: "행사에서 달력에 올림" } });
   await touchChanged("task");
-  return json({ ok: true, target, taskId: String(t._id) }, 201);
+  return json({ ok: true, target, taskId: String(t._id), linked: !!group }, 201);
 }

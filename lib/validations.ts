@@ -52,6 +52,7 @@ export const taskCreateSchema = z.object({
   pipelineOn: z.boolean().optional(),
   rsvpOn: z.boolean().optional(), // 참석 확인 (모임) — 단건 일정만
   availOn: z.boolean().optional(), // 촬영 가능 여부 묻기 — 담당자 없이 올린 촬영, 단건 일정만
+  linkTo: objectId.optional(), // 다른 과의 같은 일정과 연결해서 등록 (중복 감지에서 고른 일정)
 });
 
 export const taskUpdateSchema = z.object({

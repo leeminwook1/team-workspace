@@ -1,4 +1,5 @@
 import { connectDB } from "@/lib/mongodb";
+import { linksFor } from "@/lib/taskLinks";
 import mongoose from "mongoose";
 import { Task } from "@/models/Task";
 import "@/models/Team";
@@ -51,6 +52,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   const linked: any[] = await Reservation.find({ relatedTaskId: t._id, status: { $in: ["booked", "pending"] } })
     .populate("resourceId", "name").populate("reservedBy", "name").select("resourceId reservedBy status").lean();
   const pipesView = await pipelinesView(t);
+  const links = (await linksFor([t], user)).get(String(t._id)) ?? [];
 
   return json({
     task: {
@@ -73,6 +75,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       status: t.status,
       priority: t.priority,
       location: t.location,
+      linkGroup: t.linkGroup ? String(t.linkGroup) : null,
+      links, // 다른 과의 같은 일정
       recurrenceId: t.recurrenceId ? String(t.recurrenceId) : null,
       program: (t.program ?? []).map((p: any) => ({ id: String(p._id), time: p.time ?? "", title: p.title, note: p.note ?? "", must: !!p.must })),
       pipeline: pipesView[0]?.state ?? serializePipeline(t.pipeline), // 주관 과 진행

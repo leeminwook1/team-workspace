@@ -42,9 +42,13 @@ type TaskItem = {
   resources?: { id: string; name: string; ownerId?: string; ownerName?: string }[]; // 연동된 대여 장비 (+장비별 담당자)
   program?: ProgramRow[]; // 식순·타임테이블 (촬영 등)
   pipeline?: PipelineState | null; // 촬영 진행 관리 (촬영→백업→셀렉→보정→보고)
+  linkGroup?: string | null; // 다른 과와 연결된 같은 일정 묶음
+  links?: TaskLink[]; // 연결된 다른 과 일정
+  merged?: TaskItem[]; // 부장단 화면 — 하나로 묶어 보여준 다른 과 일정
   rsvp?: { on: boolean; kind?: "meeting" | "shoot"; allYes: boolean; total: number; yes: number; no: number; maybe: number; none: number; isTarget: boolean; mine: "yes" | "no" | "maybe" | null; yesNames?: string[] } | null; // 모임 참석 확인 요약 (+ 참석자 이름)
 };
 
+type TaskLink = { id: string; title: string; teams: TeamRef[]; canOpen: boolean };
 type ResourceOpt = { id: string; name: string; category: { id: string; name: string; color?: string; order?: number } | null; status?: "available" | "maintenance" | "broken"; ownerTeam?: { id: string; name?: string } | null };
 // 등록 전 중복 감지 결과 — /api/tasks/similar
 type SimilarItem = { id: string; title: string; startDate: string; endDate: string; allDay: boolean; teams: TeamRef[]; mine?: boolean }; // mine: 이미 우리 과가 들어 있는 일정
@@ -181,7 +185,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
   useAutoRefresh(refetch, ["task"]); // 다른 사람이 등록·수정해도 새로고침 없이 반영
 
   // 필터 적용된 일정 — FullCalendar 이벤트와 모바일 월간 그리드가 공유
-  const filteredTasks = useMemo(
+  const filteredRaw = useMemo(
     () =>
       tasks
         .filter((t) => t.teams.some((tm) => visible.has(tm.id)))
@@ -191,6 +195,19 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
         .filter((t) => !mineOnly || t.assignees.some((a) => a.id === user?.id)),
     [tasks, visible, visibleCats, knownCats, visibleStatus, mineOnly, user?.id]
   );
+  // 부장단·관리자 — 과마다 따로 등록해 연결한 같은 일정은 하나로 (과 달력은 자기 일정만이라 그대로)
+  const filteredTasks = useMemo(() => {
+    if (!isOrgEditor) return filteredRaw;
+    const out: TaskItem[] = [];
+    const head = new Map<string, TaskItem>();
+    for (const t of filteredRaw) {
+      if (!t.linkGroup) { out.push(t); continue; }
+      const h = head.get(t.linkGroup);
+      if (!h) { const copy = { ...t, merged: [] as TaskItem[] }; head.set(t.linkGroup, copy); out.push(copy); }
+      else h.merged!.push(t);
+    }
+    return out;
+  }, [filteredRaw, isOrgEditor]);
 
   // 이 업무를 수정(드래그 이동)할 수 있는지 — 상세 모달과 동일 규칙 (실제 검증은 API에서)
   const canEditTask = useCallback(
@@ -228,6 +245,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
             editable: canEditTask(t), // 권한 있는 일정만 드래그 이동·리사이즈
             extendedProps: {
               taskId: t.id, urgent: t.priority === "urgent", done: t.status === "done", rsvp: t.rsvp ?? null,
+              linkN: (t.merged?.length ?? 0) > 0 ? t.merged!.length + 1 : (t.links?.length ?? 0) > 0 ? t.links!.length + 1 : 0, // 연결된 과 수
               // 칸 아래 이름 줄 — 모임은 참석자, 그 외는 담당자
               // 촬영 가능 여부는 담당자가 정해지면 담당자 이름, 그 전엔 가능한 사람
               names: t.rsvp && !(t.rsvp.kind === "shoot" && t.assignees.length) ? (t.rsvp.allYes ? ["전원 참석"] : (t.rsvp.yesNames ?? [])) : t.assignees.map((a) => a.name),
@@ -474,7 +492,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
           eventContent={(arg) => {
             // 월간 뷰: 팀색 칩(틴트 배경 + 왼쪽 컬러바) — 나머지 뷰는 기본 렌더링(true 반환)
             if (arg.view.type !== "dayGridMonth") return true;
-            const p = arg.event.extendedProps as { urgent?: boolean; done?: boolean; rsvp?: TaskItem["rsvp"]; names?: string[]; namesKind?: string };
+            const p = arg.event.extendedProps as { urgent?: boolean; done?: boolean; rsvp?: TaskItem["rsvp"]; names?: string[]; namesKind?: string; linkN?: number };
             const color = arg.event.borderColor;
             return (
               <span
@@ -485,6 +503,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
                 }}
               >
                 <span className="ev1c-t" style={{ color }}>{arg.event.title}</span>
+                {!!p.linkN && <b className="ev1c-link" title={`${p.linkN}개 과가 같은 일정`}>🔗{p.linkN}</b>}
                 {p.rsvp && <RsvpBadge r={p.rsvp} compact />}
                 {p.urgent && !p.done && <b className="ev1c-urgent">긴급</b>}
                 {/* 이름 줄 — 모임은 참석 응답한 사람, 그 외는 담당자 */}
@@ -504,7 +523,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
             setCreateOpen(true);
           }}
           eventClick={(arg) => {
-            const t = tasks.find((x) => x.id === arg.event.extendedProps.taskId);
+            const t = filteredTasks.find((x) => x.id === arg.event.extendedProps.taskId) ?? tasks.find((x) => x.id === arg.event.extendedProps.taskId);
             if (t) setDetail(t);
           }}
           eventDidMount={(info) => {
@@ -552,6 +571,12 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
           task={detail}
           onClose={() => setDetail(null)}
           onEdit={(t) => { setDetail(null); setEditing(t); }}
+          onOpenLinked={async (id) => {
+            const local = tasks.find((x) => x.id === id);
+            if (local) { setDetail(local); return; } // 연결 목록(links)은 서버가 함께 준다
+            const r = await fetch(`/api/tasks/${id}`).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+            if (r?.task) setDetail(r.task);
+          }}
           onChanged={() => {
             setDetail(null);
             refetch();
@@ -969,8 +994,7 @@ function TaskFormModal({
 
   // 중복 감지 — 같은 기간에 비슷한 제목의 일정(다른 팀 포함)이 있으면 등록 대신 참여를 제안
   const [similar, setSimilar] = useState<SimilarItem[]>([]);
-  const [joining, setJoining] = useState(""); // 참여 요청 중인 일정 id
-  const [joinErr, setJoinErr] = useState("");
+  const [linkTo, setLinkTo] = useState<SimilarItem | null>(null); // 다른 과의 같은 일정과 연결해서 등록
   useEffect(() => {
     if (isEdit) { return; } // 수정 모달에서는 검사하지 않음
     if (title.trim().length < 2 || !startDate || !endDate || endDate < startDate) { setSimilar([]); return; }
@@ -988,28 +1012,6 @@ function TaskFormModal({
     }, 400);
     return () => { alive = false; clearTimeout(t); };
   }, [isEdit, title, startDate, endDate, startTime, endTime, allDay, teamIds]);
-
-  // 중복 감지 시간창 — 등록하려는 일정의 시작·끝
-  const dupWindow = () => ({
-    from: allDay ? new Date(`${startDate}T00:00:00`) : new Date(`${startDate}T${startTime || "00:00"}:00`),
-    to: allDay ? new Date(`${endDate}T23:59:59`) : new Date(`${endDate}T${endTime || "23:59"}:00`),
-  });
-  // 기존 일정에 참여 — 새로 만들지 않고 선택한 팀·담당자만 추가
-  async function joinExisting(s: SimilarItem) {
-    setJoinErr("");
-    if (teamIds.length === 0) { setJoinErr("참여할 팀을 먼저 선택하세요."); return; }
-    setJoining(s.id);
-    const res = await fetch(`/api/tasks/${s.id}/join`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      // 다른 과 일정 합류는 내가 등록하려던 제목·시간을 함께 보내 서버가 '정말 같은 일정'인지 확인한다
-      body: JSON.stringify({ teamIds, assignees: Array.from(assignees), match: { title, from: dupWindow().from.toISOString(), to: dupWindow().to.toISOString() } }),
-    });
-    const data = await res.json().catch(() => ({}));
-    setJoining("");
-    if (!res.ok) { setJoinErr(data.error ?? "참여에 실패했습니다."); return; }
-    onSaved();
-  }
 
   // 이 기간에 이미 예약 중인 장비 — resourceId → 예약자 이름 (수정 중엔 이 일정의 연동 예약 제외)
   const [equipBusy, setEquipBusy] = useState<Map<string, string>>(new Map());
@@ -1216,6 +1218,8 @@ function TaskFormModal({
             repeatDates: repeat === "dates" ? repeatDates.filter((x) => x > startDate) : undefined,
             pipelineOn: repeat === "none" ? pipelineOn : false, rsvpOn: repeat === "none" ? rsvpOn : false,
             availOn: repeat === "none" && availOn && (pipelineOn || isShootCategory(categories.find((c) => c.id === categoryId)?.name)) && assignees.size === 0,
+            // 다른 과의 같은 일정과 연결 — 지금도 비슷한 일정 목록에 있을 때만 (제목·시간을 바꿨으면 자동으로 풀린다)
+            linkTo: repeat === "none" && linkTo && similar.some((x) => x.id === linkTo.id) ? linkTo.id : undefined,
           }),
         }),
       });
@@ -1253,16 +1257,15 @@ function TaskFormModal({
                       </div>
                       {s.mine ? (
                         <span className="dup-mine">우리 과 일정</span>
+                      ) : linkTo?.id === s.id ? (
+                        <button type="button" className="btn btn-primary btn-xs" onClick={() => setLinkTo(null)}>✓ 연결됨</button>
                       ) : (
-                        <button type="button" className="btn btn-primary btn-xs" disabled={!!joining} onClick={() => joinExisting(s)}>
-                          {joining === s.id ? "합류 중…" : "우리 과도 합류"}
-                        </button>
+                        <button type="button" className="btn btn-line btn-xs" onClick={() => setLinkTo(s)}>같은 일정으로 연결</button>
                       )}
                     </div>
                   );
                 })}
-                {joinErr && <p className="err-msg" style={{ margin: "6px 0 0" }}>{joinErr}</p>}
-                <p className="dup-hint">같은 일정이면 <b>우리 과도 합류</b>를 누르세요 — 새로 만들지 않고 그 일정에 우리 과(와 고른 담당자)가 함께 들어가 두 과 달력에 모두 보여요. 다른 일정이면 그대로 아래 등록 버튼을 누르면 돼요.</p>
+                <p className="dup-hint">같은 일정이면 <b>같은 일정으로 연결</b>을 누르고 등록하세요 — 우리 과 일정은 카테고리·담당자를 우리 과대로 따로 만들고, 부장단 달력에는 하나로 묶여 보여요. 다른 일정이면 그대로 등록하면 돼요.</p>
               </div>
             )}
           </div>
@@ -1803,9 +1806,9 @@ function TaskFormModal({
 
 /* ── 업무 상세 모달 ── */
 function TaskDetailModal({
-  task, teams, onClose, onChanged, onEdit,
+  task, teams, onClose, onChanged, onEdit, onOpenLinked,
 }: {
-  task: TaskItem; teams: TeamInfo[]; onClose: () => void; onChanged: () => void; onEdit: (t: TaskItem) => void;
+  task: TaskItem; teams: TeamInfo[]; onClose: () => void; onChanged: () => void; onEdit: (t: TaskItem) => void; onOpenLinked?: (id: string) => void;
 }) {
   // 이 일정 과가 촬영 진행 기능을 쓰는가 (과 정보가 없으면 켠 것으로)
   const taskTeam = teams.find((tm) => task.teams.some((x) => x.id === tm.id));
@@ -1975,6 +1978,28 @@ function TaskDetailModal({
 
         {/* 제목 + 배지 */}
         <h2 className="detail-title">{task.title}</h2>
+        {/* 연결된 같은 일정 — 과마다 따로 등록한 것 (부장단은 묶음 안의 과 일정을 하나씩 열어 본다) */}
+        {(() => {
+          const rows: TaskLink[] = task.merged?.length
+            ? task.merged.map((m) => ({ id: m.id, title: m.title, teams: m.teams, canOpen: true }))
+            : task.links ?? [];
+          if (rows.length === 0) return null;
+          return (
+            <div className="detail-links">
+              <span className="detail-links-head">🔗 같은 일정 — {[...task.teams, ...rows.flatMap((r) => r.teams)].map((t) => t.name).filter((v, i, a) => a.indexOf(v) === i).join(" · ")}</span>
+              <div className="detail-links-list">
+                <span className="detail-link on"><span className="dot" style={{ background: task.teams[0]?.color }} />{task.teams.map((t) => t.name).join("·")} <em>지금 보는 일정</em></span>
+                {rows.map((r) => r.canOpen && onOpenLinked ? (
+                  <button type="button" key={r.id} className="detail-link" onClick={() => onOpenLinked(r.id)}>
+                    <span className="dot" style={{ background: r.teams[0]?.color }} />{r.teams.map((t) => t.name).join("·")} 일정 보기 ›
+                  </button>
+                ) : (
+                  <span key={r.id} className="detail-link"><span className="dot" style={{ background: r.teams[0]?.color }} />{r.teams.map((t) => t.name).join("·")}</span>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
         <div className="detail-badges">
           <span className="badge" style={{ background: `color-mix(in srgb, ${stColor} 14%, transparent)`, color: stColor }}>
             <span className="badge-dot" style={{ background: stColor }} />
