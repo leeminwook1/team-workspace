@@ -5,6 +5,7 @@ import { findLinkedUser, NOT_LINKED } from "./tgUser";
 import { getDraft } from "./tgDraft";
 import { handlePipelineCallback } from "./tgPipeline";
 import { handleReturnCallback, handleIssueText } from "./tgReturn";
+import { handleRsvpReasonText, handleRsvpReasonSkip } from "./tgRsvp";
 import { handleQuickText, handleQuickCallback } from "./tgQuick";
 import { handleBookSetCallback } from "./tgFree";
 import { handlePhoto, handleAssignmentCallback } from "./tgPhoto";
@@ -45,10 +46,11 @@ export async function routeMessage(msg: any) {
   if (hasPhoto) { await sendReply(chatId, await handlePhoto(user, msg)); return; }
   const draft = await getDraft(user.id);
   if (draft?.kind === "issue") { await sendReply(chatId, await handleIssueText(user, draft, text!)); return; }
+  if (draft?.kind === "rsvpReason") { await sendReply(chatId, await handleRsvpReasonText(user, draft, text!)); return; }
   await sendReply(chatId, await handleQuickText(user, text!));
 }
 
-const NEW_PREFIX = new Set(["pl", "rc", "rf", "ri", "rx", "ret", "qa", "bks", "asg", "mt", "dp", "wb"]);
+const NEW_PREFIX = new Set(["pl", "rc", "rf", "ri", "rx", "ret", "qa", "bks", "asg", "mt", "dp", "wb", "rr"]);
 
 export async function routeCallback(p: { fromId: string; chatId: string; messageId: number; messageText: string; data: string; callbackId: string }) {
   const prefix = p.data.split(":")[0];
@@ -65,6 +67,7 @@ export async function routeCallback(p: { fromId: string; chatId: string; message
     if (prefix === "mt") return await handleMeetingCallback(ctx);
     if (prefix === "dp") return await handlePollCallback(ctx);
     if (prefix === "wb") return await handleWeeklyCallback(ctx);
+    if (prefix === "rr") return await handleRsvpReasonSkip(ctx);
     return await handleReturnCallback(ctx); // rc rf ri rx ret
   } catch (e) {
     console.error("[telegram] 콜백 처리 오류:", (e as Error)?.message);

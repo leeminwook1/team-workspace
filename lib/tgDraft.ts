@@ -5,12 +5,14 @@ import type { WeeklyBusy } from "./weeklyBusy";
 //  text  : "그냥 쓰기" 문장 — [개인 일정]/[촬영]/[일정] 버튼을 기다리는 중
 //  photo : 과제 제출할 사진 묶음 — [과제 선택] 버튼을 기다리는 중 (앨범은 여러 업데이트로 나눠 옴)
 //  issue : 반납 체크리스트에서 "이상 있음" — 어떤 문제인지 다음 메시지로 받는 중
+//  rsvpReason : 참석 확인·촬영 가능 여부에서 [불참]/[불가]를 누른 뒤 — 사유를 다음 메시지로 받는 중
 export const DRAFT_TTL = 30 * 60_000;
 
 export type Draft =
   | { kind: "text"; text: string; at: Date }
   | { kind: "photo"; group: string; files: { id: string; uid: string }[]; caption: string; at: Date }
   | { kind: "issue"; target: string; bits: string; at: Date }
+  | { kind: "rsvpReason"; taskId: string; at: Date }
   | { kind: "weekly"; pattern: WeeklyBusy; at: Date };
 
 export async function getDraft(userId: string): Promise<Draft | null> {

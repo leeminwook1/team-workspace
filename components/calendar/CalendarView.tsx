@@ -88,6 +88,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [visible, setVisible] = useState<Set<string>>(new Set(teams.map((t) => t.id)));
   const [visibleCats, setVisibleCats] = useState<Set<string>>(new Set(categories.map((c) => c.id)));
+  const knownCats = useMemo(() => new Set(categories.map((c) => c.id)), [categories]); // 필터 칩으로 켜고 끌 수 있는 분류
   const [mineOnly, setMineOnly] = useState(false); // 내가 담당자인 일정만
   const [visibleStatus, setVisibleStatus] = useState<Set<string>>(new Set(["todo", "in_progress", "done", "hold"]));
   const [filtersOpen, setFiltersOpen] = useState(false); // 필터 패널 접기/펼치기
@@ -184,10 +185,11 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
     () =>
       tasks
         .filter((t) => t.teams.some((tm) => visible.has(tm.id)))
-        .filter((t) => !t.category || visibleCats.has(t.category.id))
+        // 분류 필터 — 내 분류 목록에 없는 분류(협력 과 전용 분류로 만든 공동 일정 등)는 거르지 않는다
+        .filter((t) => !t.category || !knownCats.has(t.category.id) || visibleCats.has(t.category.id))
         .filter((t) => visibleStatus.has(t.status))
         .filter((t) => !mineOnly || t.assignees.some((a) => a.id === user?.id)),
-    [tasks, visible, visibleCats, visibleStatus, mineOnly, user?.id]
+    [tasks, visible, visibleCats, knownCats, visibleStatus, mineOnly, user?.id]
   );
 
   // 이 업무를 수정(드래그 이동)할 수 있는지 — 상세 모달과 동일 규칙 (실제 검증은 API에서)
@@ -827,10 +829,14 @@ function TaskFormModal({
   const deptName = (id: string) => depts.find((d) => d.id === id)?.name ?? teams.find((t) => t.id === id)?.name ?? "";
   const pipelineAllowed = curTeam ? curTeam.pipeline !== false : true;
   // 고른 과에서 쓸 수 있는 분류 = 전체 공통 + 그 과 전용
-  const formCats = useMemo(
-    () => categories.filter((c) => !c.teamId || teamIds.length === 0 || teamIds.includes(c.teamId)),
-    [categories, teamIds]
-  );
+  // 공동 일정을 협력 과에서 수정할 때 — 주관 과 전용 분류는 내 목록에 없으니 그 분류를 그대로 보여주고 지킨다
+  const formCats = useMemo(() => {
+    const list = categories.filter((c) => !c.teamId || teamIds.length === 0 || teamIds.includes(c.teamId));
+    const cur = task?.category;
+    return cur && !list.some((c) => c.id === cur.id) && !categories.some((c) => c.id === cur.id)
+      ? [...list, { id: cur.id, name: cur.name, color: cur.color, teamId: null } as CategoryInfo]
+      : list;
+  }, [categories, teamIds, task?.category]);
   const [allDay, setAllDay] = useState(task ? task.allDay : true);
   const [startDate, setStartDate] = useState(task ? toDate(task.startDate) : defaultDate);
   const [endDate, setEndDate] = useState(task ? toDate(task.endDate) : defaultDate);

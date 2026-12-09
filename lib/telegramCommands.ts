@@ -17,7 +17,9 @@ import { logActivity, reservationLabel } from "./activity";
 import { rateLimit } from "./rateLimit";
 import { notify } from "./notify";
 import { touchChanged } from "./changes";
-import { esc, answerCallback, editTelegramMessage, type TgButton } from "./telegram";
+import { esc, answerCallback, editTelegramMessage, sendTelegram, type TgButton } from "./telegram";
+import { setDraft } from "./tgDraft";
+import { kindOf } from "./rsvp";
 import { findSimilarTasks } from "./similarTasks";
 import { buildWeeklyReport } from "./weeklyReport";
 import { defaultReportDue } from "./pipeline";
@@ -902,6 +904,14 @@ export async function handleTelegramCallback(p: {
       await touchChanged("task");
       await answerCallback(p.callbackId); // 토스트(팝업) 없이 로딩 표시만 끝낸다
       await refreshRsvpMessages(String(task._id), { chatId: p.chatId, messageId: p.messageId, userId: user.id });
+      // 불참(촬영은 불가)이면 사유를 이어서 묻는다 — 다음에 보내는 메시지가 사유로 저장된다 (건너뛰기 가능)
+      if (status === "no") {
+        const word = kindOf(task) === "shoot" ? "불가" : "불참";
+        await setDraft(user.id, { kind: "rsvpReason", taskId: String(task._id), at: new Date() });
+        await sendTelegram(p.chatId, `📝 <b>${esc(task.title)}</b> — ${word} 사유를 이 대화에 보내주세요.\n(예: 출장, 개인 일정 · 30분 안에 안 보내면 사유 없이 남아요)`, {
+          html: true, buttons: [[{ text: "사유 없이 넘어가기", data: `rr:${String(task._id)}` }]],
+        });
+      }
       return;
     }
 
