@@ -1667,6 +1667,22 @@ a { color: inherit; text-decoration: none; }
 .pc-legend { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
 .pc-legend-item { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); }
 .pc-legend-hint { font-size: 12px; color: var(--ink-faint); }
+/* 고정 일정 (매주 반복) — 캘린더 위 한 줄 요약 + 편집 모달 */
+.wb-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; font-size: 12.5px; }
+.wb-strip-k { font-weight: 700; color: var(--ink-soft); }
+.wb-strip-empty { color: var(--ink-faint); font-size: 12px; }
+.wb-chip { background: var(--surface-2); color: var(--ink-soft); border-radius: 999px; padding: 3px 9px; font-weight: 600; }
+.wb-strip-edit { background: none; border: 0; color: var(--primary); font-weight: 700; font-size: 12.5px; cursor: pointer; padding: 3px 4px; }
+.wb-item { opacity: 0.8; box-shadow: none; background: var(--surface-2); }
+.wb-row { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.wb-row-top { display: flex; gap: 8px; align-items: center; }
+.wb-row-top input { flex: 1; min-width: 0; }
+.wb-del { background: none; border: 0; color: var(--ink-faint); font-size: 15px; cursor: pointer; padding: 6px; }
+.wb-days { display: flex; gap: 5px; flex-wrap: wrap; margin: 8px 0 2px; align-items: center; }
+.wb-day { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); font-weight: 700; font-size: 13px; cursor: pointer; }
+.wb-day.sun { color: #e5484d; }
+.wb-day.sat { color: #3b82f6; }
+.wb-day.on { background: var(--primary); border-color: var(--primary); color: #fff; }
 .pc-empty-hint { display: block; margin-top: 4px; font-size: 11.5px; color: var(--ink-faint); opacity: 0.85; }
 
 /* 업무(일정) 등록 폼 — 카테고리 칩·날짜/길이 빠른 버튼·추가 옵션 접기·하단 요약 */
@@ -3668,3 +3684,8 @@ a { color: inherit; text-decoration: none; }
 .rsvp-assigned { margin-left: 6px; font-size: 11px; font-weight: 800; color: var(--st-done); }
 .rsvp-name.assigned { border-color: var(--st-done); }
 .rp-kind { font-style: normal; font-size: 12px; font-weight: 700; color: var(--primary); }
+
+/* 과제 — 출사 계획 먼저 (제출 잠금 안내) */
+.asg-steps { margin: 4px 0 10px; padding-left: 0; list-style: none; display: grid; gap: 6px; font-size: 13.5px; color: var(--ink-faint); }
+.asg-steps li { padding: 8px 12px; border-radius: 10px; background: var(--surface-2); }
+.asg-steps li.now { color: var(--ink); background: var(--accent-soft); }

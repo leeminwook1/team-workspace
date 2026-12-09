@@ -3,6 +3,7 @@ import { PersonalEvent } from "@/models/PersonalEvent";
 import { User } from "@/models/User";
 import { requireActiveUser, json } from "@/lib/api";
 import { canViewPersonalCalendar } from "@/lib/permissions";
+import { weeklyBusyOf } from "@/lib/weeklyBusyDb";
 
 // GET /api/personal-events/busy?from=&to=&users=id1,id2 — 담당자 배정 시 개인일정 충돌 확인
 // 업무 시간대(from~to)에 개인일정이 겹치는 후보를 알려줘 "가능/불가능"을 표시하기 위한 용도.
@@ -39,6 +40,14 @@ export async function GET(req: Request) {
   for (const e of events) {
     const k = String(e.userId);
     (busy[k] ??= []).push({ title: e.title, startDate: e.startDate, endDate: e.endDate, allDay: e.allDay });
+  }
+  // 고정 일정(매주 반복) — 긴 기간이면 앞쪽 2주만 펼쳐 본다
+  const f = new Date(from), t = new Date(Math.min(+new Date(to), +new Date(from) + 14 * 86_400_000));
+  if (!isNaN(+f) && !isNaN(+t)) {
+    const weekly = await weeklyBusyOf(viewableIds.map(String), f, t);
+    for (const [k, list] of Array.from(weekly.entries())) {
+      for (const w of list) (busy[k] ??= []).push({ title: `🔁 ${w.label || "고정 일정"}`, startDate: w.start.toISOString(), endDate: w.end.toISOString(), allDay: false });
+    }
   }
   return json({ busy });
 }

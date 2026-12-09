@@ -42,7 +42,18 @@ const UserSchema = new Schema(
       equip: { type: Boolean, default: true }, // 장비 예약·반납
       weekly: { type: Boolean, default: true }, // 주간 촬영 보고 (월 09시, 과장·부과장)
       contest: { type: Boolean, default: true }, // 새 사진 공모전 (매일 아침, 공모전 기능을 켠 과)
+      plan: { type: Boolean, default: true }, // 다음 주 개인 일정 확인 (일요일 저녁)
     },
+    // 고정 일정 — 매주 반복되는 바쁜 시간 (예: 평일 9~18 회사). 면담 추천·모임 날짜·담당자 배정 때 피한다 (lib/weeklyBusy.ts)
+    weeklyBusy: [{
+      _id: false,
+      label: { type: String, default: "", maxlength: 40 },
+      days: [{ type: Number, min: 0, max: 6 }], // 0=일 … 6=토
+      start: { type: String, required: true }, // "09:00"
+      end: { type: String, required: true }, // "18:00" (start보다 작으면 다음 날까지 — 야간)
+    }],
+    // 주간 개인 일정 확인 알림 보낸 주 (일요일 저녁, 중복 방지) — "2026-12-13"
+    weeklyCheckSent: { type: String, default: "" },
     // 텔레그램 연동 코드 — 설정에서 발급, 봇에게 /연동 <코드> 전송으로 챗 ID 자동 연결 (10분 유효)
     tgLinkCode: { type: String, default: "" },
     tgLinkCodeExp: { type: Date, default: null },

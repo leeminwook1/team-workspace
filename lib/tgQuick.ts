@@ -6,6 +6,7 @@ import { getDraft, setDraft, clearDraft } from "./tgDraft";
 import type { SessionUser } from "./permissions";
 import { featuresFor, deptByName, getDepts } from "./dept";
 import { ownOrSharedFilter } from "./scope";
+import { handleWeeklyText } from "./tgWeekly";
 
 // "그냥 쓰기" 등록 — 1:1 대화방에 / 없이 "내일 오후 3시~5시 촬영 연습" 처럼 보내면
 // 웹 한 줄 입력과 같은 해석기(lib/quickEntry)로 읽고 [개인 일정] [📸 촬영] [일정] 중 고르게 한다.
@@ -58,6 +59,7 @@ async function splitDept(text: string): Promise<{ text: string; dept: { id: stri
 
 /** 1:1 대화방의 / 없는 문장 */
 export async function handleQuickText(user: SessionUser, rawText: string): Promise<TgReply> {
+  if (/^(매주|고정)\s/.test(rawText.trim())) return handleWeeklyText(user, rawText); // 매주 반복 → 고정 일정
   const { text, dept } = await splitDept(rawText);
   const p = parseKst(text);
   // 날짜도 시간도 없는 말(인사 등)은 등록 제안을 하지 않는다

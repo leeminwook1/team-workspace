@@ -25,7 +25,7 @@ type Sub = {
   members?: Person[]; invited?: Person[]; // 같이 하기 — 함께 낸 사람(제출자 포함)·수락 대기
 };
 type Mate = Person & { done: boolean };
-type Data = { assignment: Assignment; submissions: Sub[]; pending: Person[]; teammates?: Mate[]; canManage: boolean; canSubmit: boolean };
+type Data = { assignment: Assignment; submissions: Sub[]; pending: Person[]; teammates?: Mate[]; canManage: boolean; canSubmit: boolean; hasPlan?: boolean };
 
 async function toggleBest(assignmentId: string, pathname: string, best: boolean) {
   const res = await fetch(`/api/assignments/${assignmentId}/best`, {
@@ -157,10 +157,10 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
         <InviteBanner key={s.id} assignmentId={a.id} s={s} hasOwn={!!mine} onDone={load} />
       ))}
       {/* 출사 계획 — 올리면 과 달력 출사 일정 + 장비 예약 */}
-      {a.team && <ShootPlans assignmentId={a.id} teamId={a.team.id} closed={a.closed} meId={meId} />}
+      {a.team && <ShootPlans assignmentId={a.id} teamId={a.team.id} closed={a.closed} meId={meId} onChanged={load} />}
 
       {canSubmit && (
-        <MySubmission assignmentId={a.id} mine={mine} closed={a.closed} onSaved={load} meId={meId} teammates={data.teammates ?? []} />
+        <MySubmission assignmentId={a.id} mine={mine} closed={a.closed} onSaved={load} meId={meId} teammates={data.teammates ?? []} needPlan={data.hasPlan === false} />
       )}
 
       {/* 제출 현황 */}
@@ -235,8 +235,9 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
 }
 
 /* ── 내 제출 (작성·수정·취소) ── */
-function MySubmission({ assignmentId, mine, closed, onSaved, meId, teammates }: {
+function MySubmission({ assignmentId, mine, closed, onSaved, meId, teammates, needPlan }: {
   assignmentId: string; mine: Sub | null; closed: boolean; onSaved: () => void; meId: string; teammates: Mate[];
+  needPlan?: boolean; // 출사 계획이 없으면 첫 제출을 막는다 (계획 → 출사 → 사진)
 }) {
   const confirm = useConfirm();
   // 같이 하기 — 제출한 사람만 초대·변경. 수락한 사람은 사진·노트만 함께 고친다
@@ -300,6 +301,19 @@ function MySubmission({ assignmentId, mine, closed, onSaved, meId, teammates }: 
 
   if (closed && !mine) {
     return <div className="card asg-mine"><p className="muted-note" style={{ padding: 0 }}>마감된 과제예요. 제출하지 않았어요.</p></div>;
+  }
+  if (!mine && needPlan) {
+    return (
+      <section className="card asg-mine asg-locked">
+        <div className="asg-mine-head"><h2>내 과제 제출</h2></div>
+        <ol className="asg-steps">
+          <li className="now"><b>① 출사 계획 올리기</b> — 위 &lsquo;출사 계획&rsquo;에서 날짜·장소·장비를 올려 주세요</li>
+          <li><b>② 출사 다녀오기</b></li>
+          <li><b>③ 사진 제출</b> — 계획을 올리면 여기서 제출할 수 있어요</li>
+        </ol>
+        <p className="muted-note" style={{ padding: 0 }}>같이 가는 사람으로 태그된 계획이 있으면 바로 제출할 수 있어요.</p>
+      </section>
+    );
   }
 
   return (

@@ -58,7 +58,8 @@ export async function computeBusy(targets: string[], candidates: { start: Date; 
   const out: { userId: string; idx: number[] }[] = [];
   for (const uid of targets) {
     const busy = await busyRanges([uid], from, to);
-    const idx = ranges.map(([s, e], i) => (busy.some(([a, b]) => a < +e && b > +s) ? i : -1)).filter((i) => i >= 0);
+    // 하루 종일 후보는 고정 일정(평일 근무 등)으로 막지 않는다 — 그날 저녁엔 될 수도 있으니
+    const idx = ranges.map(([s, e], i) => (busy.some(([a, b, w]) => !(w && candidates[i].allDay) && a < +e && b > +s) ? i : -1)).filter((i) => i >= 0);
     if (idx.length) out.push({ userId: uid, idx });
   }
   return out;

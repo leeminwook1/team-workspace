@@ -6,7 +6,7 @@ import { requireActiveUser, json, badId } from "@/lib/api";
 import { canManageAssignments, canViewAssignment, canSubmitAssignment } from "@/lib/permissions";
 import { sanitizePhotos, removedPhotos, deletePhotos } from "@/lib/assignmentPhotos";
 import { touchChanged } from "@/lib/changes";
-import { expectedSubmitters, submitterIds } from "@/lib/assignmentTeam";
+import { expectedSubmitters, submitterIds, hasShootPlan } from "@/lib/assignmentTeam";
 import { logActivity } from "@/lib/activity";
 
 // GET /api/assignments/:id — 과제 + 팀원 전체 제출물 (점검용) + 미제출자
@@ -62,6 +62,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     teammates: members.map((m: any) => ({ id: String(m._id), name: m.name, done: submittedIds.has(String(m._id)) })),
     canManage: canManageAssignments(user, teamId),
     canSubmit: canSubmitAssignment(user, teamId),
+    // 출사 계획 먼저 — 내가 올렸거나 태그된 계획이 있어야 첫 제출 가능
+    hasPlan: await hasShootPlan(a._id, user.id),
   });
 }
 

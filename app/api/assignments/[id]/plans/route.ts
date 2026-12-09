@@ -18,7 +18,7 @@ const whenText = (s: Date, e: Date) => {
   return `${k.getUTCMonth() + 1}/${k.getUTCDate()}(${"일월화수목금토"[k.getUTCDay()]}) ${hm(k)}–${hm(ke)}`;
 };
 
-export async function serializePlans(assignmentId: any, user: any, teamId: string) {
+async function serializePlans(assignmentId: any, user: any, teamId: string) {
   const plans: any[] = await ShootPlan.find({ assignmentId }).populate("members", "name").populate("createdBy", "name").sort({ startAt: 1 }).lean();
   const taskIds = plans.map((p) => p.taskId).filter(Boolean);
   const resv: any[] = taskIds.length

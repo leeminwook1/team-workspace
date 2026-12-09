@@ -46,6 +46,7 @@ export default async function SettingsPage() {
         equip: me.notifyPrefs?.equip !== false,
         weekly: me.notifyPrefs?.weekly !== false,
         contest: me.notifyPrefs?.contest !== false,
+        plan: me.notifyPrefs?.plan !== false,
       }}
       isLeader={me.role === "leader" || me.role === "vice_leader"}
       hasContests={features.contests}

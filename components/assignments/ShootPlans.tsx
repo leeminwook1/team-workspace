@@ -25,7 +25,7 @@ function whenText(s: string, e: string) {
 }
 
 /** 과제 → 출사 계획 (올리면 과 달력에 출사 일정 + 장비 예약, 과장에게 알림) */
-export default function ShootPlans({ assignmentId, teamId, closed, meId }: { assignmentId: string; teamId: string; closed: boolean; meId: string }) {
+export default function ShootPlans({ assignmentId, teamId, closed, meId, onChanged }: { assignmentId: string; teamId: string; closed: boolean; meId: string; onChanged?: () => void }) {
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [canPlan, setCanPlan] = useState(false);
   const [editing, setEditing] = useState<Plan | "new" | null>(null);
@@ -43,7 +43,7 @@ export default function ShootPlans({ assignmentId, teamId, closed, meId }: { ass
     if (!(await confirm({ title: "출사 계획 지우기", message: "출사 계획을 지울까요? 과 달력의 출사 일정과 장비 예약도 함께 취소돼요.", confirmText: "지우기", danger: true }))) return;
     const r = await fetch(`/api/assignments/${assignmentId}/plans/${p.id}`, { method: "DELETE" });
     if (!r.ok) { setErr((await r.json().catch(() => ({}))).error ?? "지우지 못했어요."); return; }
-    load();
+    load(); onChanged?.();
   }
 
   if (!plans) return null;
@@ -54,7 +54,7 @@ export default function ShootPlans({ assignmentId, teamId, closed, meId }: { ass
         <h2><Icon name="camera" size={16} /> 출사 계획 {plans.length > 0 && <span>{plans.length}</span>}</h2>
         {canPlan && !closed && <button className="btn btn-primary btn-sm" onClick={() => setEditing("new")}>+ 출사 계획 올리기</button>}
       </div>
-      {plans.length === 0 && <p className="sp-empty">과제하러 출사 가는 날을 올려 두면 과 달력에 일정이 생기고 장비도 함께 예약돼요.</p>}
+      {plans.length === 0 && <p className="sp-empty">과제 사진을 내기 전에 출사 계획부터 올려 주세요. 올리면 과 달력에 출사 일정이 생기고 장비도 함께 예약돼요.</p>}
       {err && <p className="err-msg">{err}</p>}
       {plans.map((p) => (
         <div className="sp-item" key={p.id}>
@@ -84,7 +84,7 @@ export default function ShootPlans({ assignmentId, teamId, closed, meId }: { ass
       ))}
       {editing && (
         <PlanModal assignmentId={assignmentId} teamId={teamId} meId={meId} plan={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
+          onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); onChanged?.(); }} />
       )}
     </section>
   );

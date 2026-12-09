@@ -14,6 +14,7 @@ import { useAutoRefresh } from "@/components/useAutoRefresh";
 import { parseQuickEntry, type QuickParsed } from "@/lib/quickEntry";
 import { RepeatEvery, RepeatDates, encodeRepeat, type RepeatMode } from "@/components/RepeatExtra";
 import { repeatLabel } from "@/lib/repeatRule";
+import { daysLabel, type WeeklyBusy } from "@/lib/weeklyBusy";
 
 type PEvent = {
   id: string; title: string; memo: string; location: string;
@@ -73,6 +74,8 @@ export default function PersonalCalendar({ meId, meName, viewables }: { meId: st
   const [viewing, setViewing] = useState<PEvent | null>(null); // 읽기 전용 상세
   const [isMobile, setIsMobile] = useState(false);
   const [mSel, setMSel] = useState(() => ymd(new Date())); // 모바일: 선택한 날짜
+  const [weekly, setWeekly] = useState<WeeklyBusy[]>([]); // 고정 일정 (매주 반복)
+  const [weeklyOpen, setWeeklyOpen] = useState(false);
 
   const readOnly = target !== "";
   const api = () => calRef.current?.getApi();
@@ -151,6 +154,14 @@ export default function PersonalCalendar({ meId, meName, viewables }: { meId: st
       setAssigned([]);
     }
   }, [meId]);
+
+  // 고정 일정 — 캘린더 주인이 바뀔 때마다
+  useEffect(() => {
+    let off = false;
+    fetch(`/api/me/weekly-busy?userId=${target || meId}`).then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!off) setWeekly(d?.weeklyBusy ?? []); }).catch(() => {});
+    return () => { off = true; };
+  }, [target, meId]);
 
   const refetch = useCallback(() => {
     if (range) fetchEvents(range.from, range.to, target);
@@ -252,6 +263,18 @@ export default function PersonalCalendar({ meId, meName, viewables }: { meId: st
           <span className="pc-legend-hint"><span className="dot" style={{ background: EVENT_COLOR }} /> 행사(🎯 포지션 · ✅ 할 일) — 클릭하면 상세로 이동</span>
         )}
       </div>
+      {/* 고정 일정 — 면담 시간 추천·모임 날짜·담당자 배정 때 이 시간은 피한다 */}
+      {(weekly.length > 0 || !readOnly) && (
+        <div className="wb-strip">
+          <span className="wb-strip-k">🔁 고정 일정</span>
+          {weekly.length === 0 ? (
+            <span className="wb-strip-empty">회사·수업·알바처럼 매주 같은 시간을 적어 두면 면담·모임 날짜 추천에서 피해요</span>
+          ) : weekly.map((w, i) => (
+            <span key={i} className="wb-chip">{daysLabel(w.days)} {w.start}–{w.end}{w.label ? ` ${w.label}` : ""}</span>
+          ))}
+          {!readOnly && <button type="button" className="wb-strip-edit" onClick={() => setWeeklyOpen(true)}>{weekly.length ? "고치기" : "+ 적기"}</button>}
+        </div>
+      )}
       {!readOnly && (
         <QuickAdd
           fallbackDay={isMobile ? mSel : ymd(new Date())}
@@ -271,6 +294,7 @@ export default function PersonalCalendar({ meId, meName, viewables }: { meId: st
           monthDate={curStart}
           events={events}
           tasks={showTasks ? assigned : []}
+          weekly={weekly}
           selected={mSel}
           onSelect={setMSel}
           onEventClick={(e) => (readOnly || e.meetingId ? setViewing(e) : setEditing(e))}
@@ -329,6 +353,9 @@ export default function PersonalCalendar({ meId, meName, viewables }: { meId: st
         />
       </div>
 
+      {weeklyOpen && (
+        <WeeklyBusyModal initial={weekly} onClose={() => setWeeklyOpen(false)} onSaved={(w) => { setWeekly(w); setWeeklyOpen(false); }} />
+      )}
       {createOpen && (
         <PersonalEventModal defaultDate={createDate} defaultEndDate={createEnd} prefill={createPrefill} onClose={() => setCreateOpen(false)} onSaved={() => { setCreateOpen(false); refetch(); }} />
       )}
@@ -488,8 +515,8 @@ function QuickAdd({ fallbackDay, onAdded, onDetail }: {
 }
 
 /* ── 모바일 월간 — 도트 달력 + 선택일 목록 (팀 달력 모바일 뷰와 같은 mc-* 스타일) ── */
-function PersonalMobileMonth({ monthDate, events, tasks, selected, onSelect, onEventClick, onTaskClick, onAddAt }: {
-  monthDate: Date; events: PEvent[]; tasks: ATask[]; selected: string;
+function PersonalMobileMonth({ monthDate, events, tasks, weekly, selected, onSelect, onEventClick, onTaskClick, onAddAt }: {
+  monthDate: Date; events: PEvent[]; tasks: ATask[]; weekly: WeeklyBusy[]; selected: string;
   onSelect: (day: string) => void; onEventClick: (e: PEvent) => void; onTaskClick: (t: ATask) => void;
   onAddAt?: (day: string) => void; // 읽기 전용이면 미전달
 }) {
@@ -524,6 +551,7 @@ function PersonalMobileMonth({ monthDate, events, tasks, selected, onSelect, onE
     return `${hhmm(x.startDate)}–${hhmm(x.endDate)}`;
   };
   const selDate = new Date(`${selected}T00:00`);
+  const dayWeekly = weekly.filter((w) => w.days.includes(selDate.getDay())).sort((a, b) => a.start.localeCompare(b.start));
   const selLabel = `${selDate.getMonth() + 1}월 ${selDate.getDate()}일 ${WEEKDAYS_KO[selDate.getDay()]}요일`;
 
   return (
@@ -562,7 +590,7 @@ function PersonalMobileMonth({ monthDate, events, tasks, selected, onSelect, onE
             <button type="button" className="mc-add-day" onClick={() => onAddAt(selected)}>+ 이 날 일정 추가</button>
           )}
         </div>
-        {dayEvents.length === 0 && dayTasks.length === 0 && (
+        {dayEvents.length === 0 && dayTasks.length === 0 && dayWeekly.length === 0 && (
           <div className="mc-empty">
             이 날짜엔 일정이 없어요.
             {onAddAt && <span className="pc-empty-hint">날짜를 한 번 더 누르면 바로 추가돼요</span>}
@@ -576,6 +604,15 @@ function PersonalMobileMonth({ monthDate, events, tasks, selected, onSelect, onE
               <span className="mc-item-sub">{whenText(e)}{e.location && ` · ${e.location}`}</span>
             </span>
           </button>
+        ))}
+        {dayWeekly.map((w, i) => (
+          <div key={`w${i}`} className="mc-item wb-item">
+            <span className="mc-bar" style={{ background: "#b0b8c1" }} />
+            <span className="mc-item-body">
+              <span className="mc-item-title">🔁 {w.label || "고정 일정"}</span>
+              <span className="mc-item-sub">고정 일정 · {w.start}–{w.end}</span>
+            </span>
+          </div>
         ))}
         {dayTasks.map((t) => (
           <button key={t.id} className={`mc-item mc-item-btn${t.status === "done" ? " done" : ""}`} onClick={() => onTaskClick(t)}>
@@ -838,6 +875,69 @@ function PersonalEventModal({ event, defaultDate, defaultEndDate, prefill, onClo
             <button className="btn btn-primary pe-save" disabled={busy}>{busy ? "저장 중…" : isEdit ? "저장" : "등록"}</button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+/* ── 고정 일정 편집 — 매주 반복되는 바쁜 시간 (요일 + 시간 + 이름) ── */
+function WeeklyBusyModal({ initial, onClose, onSaved }: { initial: WeeklyBusy[]; onClose: () => void; onSaved: (w: WeeklyBusy[]) => void }) {
+  const [rows, setRows] = useState<WeeklyBusy[]>(() => (initial.length ? initial.map((w) => ({ ...w, days: [...w.days] })) : [{ label: "", days: [1, 2, 3, 4, 5], start: "09:00", end: "18:00" }]));
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const set = (i: number, patch: Partial<WeeklyBusy>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const toggleDay = (i: number, d: number) => set(i, { days: rows[i].days.includes(d) ? rows[i].days.filter((x) => x !== d) : [...rows[i].days, d].sort() });
+
+  async function save() {
+    setErr("");
+    if (rows.some((r) => r.days.length === 0)) { setErr("요일을 하나 이상 골라주세요."); return; }
+    if (rows.some((r) => !r.start || !r.end || r.start === r.end)) { setErr("시작·끝 시각을 확인해 주세요."); return; }
+    setBusy(true);
+    try {
+      const res = await fetch("/api/me/weekly-busy", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ weeklyBusy: rows }) });
+      const data = await res.json().catch(() => ({} as any));
+      if (!res.ok) { setErr(data.error ?? "저장하지 못했어요."); return; }
+      onSaved(data.weeklyBusy ?? []);
+    } catch {
+      setErr("네트워크 오류로 저장하지 못했어요.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal pe-modal" onClick={(e) => e.stopPropagation()}>
+        <ModalClose onClose={onClose} />
+        <h2>🔁 고정 일정</h2>
+        <p className="pe-hint" style={{ marginTop: 0 }}>매주 같은 시간에 바쁜 일(회사·수업·알바)을 적어 두면 면담 시간 추천·모임 날짜·담당자 배정 때 피해요. 달력에 하나하나 넣지 않아도 돼요.</p>
+        {rows.map((r, i) => (
+          <div key={i} className="wb-row">
+            <div className="wb-row-top">
+              <input value={r.label} onChange={(e) => set(i, { label: e.target.value })} placeholder="이름 (예: 회사, 알바)" maxLength={40} />
+              <button type="button" className="wb-del" aria-label="이 줄 지우기" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>✕</button>
+            </div>
+            <div className="wb-days">
+              {WEEKDAYS_KO.map((w, d) => (
+                <button key={d} type="button" className={`wb-day${r.days.includes(d) ? " on" : ""}${d === 0 ? " sun" : d === 6 ? " sat" : ""}`} onClick={() => toggleDay(i, d)}>{w}</button>
+              ))}
+              <button type="button" className="chip chip-btn" onClick={() => set(i, { days: [1, 2, 3, 4, 5] })}>평일</button>
+              <button type="button" className="chip chip-btn" onClick={() => set(i, { days: [0, 6] })}>주말</button>
+            </div>
+            <div className="form-grid-2 pe-dates">
+              <div className="field"><label>시작</label><TimeField id={`wb-s${i}`} value={r.start} onChange={(v) => set(i, { start: v })} /></div>
+              <div className="field"><label>끝{r.end && r.start && r.end < r.start ? " (다음 날)" : ""}</label><TimeField id={`wb-e${i}`} value={r.end} onChange={(v) => set(i, { end: v })} /></div>
+            </div>
+          </div>
+        ))}
+        {rows.length < 10 && (
+          <button type="button" className="pe-more" onClick={() => setRows((rs) => [...rs, { label: "", days: [], start: "19:00", end: "22:00" }])}>+ 한 줄 더</button>
+        )}
+        {err && <p className="err-msg">{err}</p>}
+        <div className="modal-actions pe-actions">
+          <button type="button" className="btn btn-line" onClick={onClose}>취소</button>
+          <button type="button" className="btn btn-primary pe-save" disabled={busy} onClick={save}>{busy ? "저장 중…" : "저장"}</button>
+        </div>
       </div>
     </div>
   );

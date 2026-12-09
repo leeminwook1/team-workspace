@@ -6,6 +6,7 @@ import { Task } from "@/models/Task";
 import { notify } from "./notify";
 import { esc, sendTelegramWithId, editTelegramMessage, telegramEnabled, type TgButton } from "./telegram";
 import { isActive, type SessionUser } from "./permissions";
+import { weeklyBusyOf } from "./weeklyBusyDb";
 
 // 면담 — 과장은 부과장·과원을, 부과장은 과원을 만난다.
 // 후보 시간을 보내면(텔레그램 버튼·웹) 상대가 고르고, 확정되면 두 사람 '내 캘린더'에 일정이 함께 들어간다.
@@ -76,15 +77,16 @@ export function whenLabel(d: Date | string, durationMin?: number) {
   return durationMin ? `${base}–${hm(new Date(k.getTime() + durationMin * 60_000))}` : base;
 }
 
-/** 두 사람이 [s, e) 동안 바쁜가 — 개인 일정·부재·담당 일정·다른 면담 */
+/** 두 사람이 [s, e) 동안 바쁜가 — 개인 일정·부재·담당 일정·다른 면담·고정 일정 (세 번째 값 1 = 고정 일정) */
 export async function busyRanges(userIds: string[], from: Date, to: Date) {
-  const [pes, abs, tasks, mts]: any[][] = await Promise.all([
+  const [pes, abs, tasks, mts, weekly] = await Promise.all([
     PersonalEvent.find({ userId: { $in: userIds }, startDate: { $lt: to }, endDate: { $gt: from } }).select("startDate endDate allDay").lean(),
     Absence.find({ userId: { $in: userIds }, startDate: { $lte: to }, endDate: { $gte: new Date(from.getTime() - DAY) } }).select("startDate endDate").lean(),
     Task.find({ assignees: { $in: userIds }, startDate: { $lt: to }, endDate: { $gt: from }, status: { $ne: "done" } }).select("startDate endDate allDay").lean(),
-    Meeting.find({ status: "confirmed", $or: [{ hostId: { $in: userIds } }, { guestId: { $in: userIds } }], startAt: { $lt: to }, endAt: { $gt: from } }).select("startAt endAt").lean(),
+    Meeting.find({ status: "confirmed", $or: [{ hostId: { $in: userIds } }, { guestId: { $in: userIds } }], startAt: { $lt: to }, endAt: { $gt: from } }).select("startAt endAt").lean() as Promise<any[]>,
+    weeklyBusyOf(userIds, from, to),
   ]);
-  const r: [number, number][] = [];
+  const r: [number, number, 1?][] = [];
   const dayRange = (s: Date, e: Date) => {
     // 종일 일정·부재 — KST 그날 0시 ~ 마지막 날 24시
     const ks = kst(new Date(s)), ke = kst(new Date(e));
@@ -96,6 +98,7 @@ export async function busyRanges(userIds: string[], from: Date, to: Date) {
   for (const a of abs) r.push(dayRange(a.startDate, a.endDate));
   for (const t of tasks) r.push(t.allDay ? dayRange(t.startDate, t.endDate) : [+new Date(t.startDate), +new Date(t.endDate)]);
   for (const m of mts) r.push([+new Date(m.startAt), +new Date(m.endAt)]);
+  for (const list of Array.from(weekly.values())) for (const w of list) r.push([+w.start, +w.end, 1]);
   return r;
 }
 

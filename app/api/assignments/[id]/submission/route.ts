@@ -5,7 +5,7 @@ import { requireActiveUser, json, badId } from "@/lib/api";
 import { canSubmitAssignment, canManageAssignments } from "@/lib/permissions";
 import { sanitizePhotos, removedPhotos, deletePhotos } from "@/lib/assignmentPhotos";
 import { filterValidAssignees } from "@/lib/assignees";
-import { mySubmissionQuery, submitterIds, MAX_PARTNERS } from "@/lib/assignmentTeam";
+import { mySubmissionQuery, submitterIds, MAX_PARTNERS, hasShootPlan, NEED_PLAN } from "@/lib/assignmentTeam";
 import { notify } from "@/lib/notify";
 import { touchChanged } from "@/lib/changes";
 
@@ -25,6 +25,8 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   if (a.closed) return json({ error: "마감된 과제라 제출·수정할 수 없어요." }, 409);
 
   const existing: any = await Submission.findOne(mySubmissionQuery(a._id, user.id));
+  // 첫 제출은 출사 계획이 있어야 — 계획 → 출사 → 사진 제출 순서
+  if (!existing && !(await hasShootPlan(a._id, user.id))) return json({ error: NEED_PLAN }, 409);
   const isOwner = !existing || String(existing.userId) === user.id;
   const before = (existing?.photos ?? []).map((p: any) => ({ pathname: p.pathname, caption: p.caption }));
   const photos = sanitizePhotos(body?.photos ?? [], user.id, before);
