@@ -7,7 +7,6 @@ export async function availableNav(user: SessionUser): Promise<NavDef[]> {
   const features = await featuresFor(user);
   const lead = canViewAllTeams(user) || user.role === "leader" || user.role === "vice_leader";
   const ok: Record<string, boolean> = {
-    "/overview": canViewAllTeams(user),
     "/pipeline": features.pipeline,
     "/shoots": features.pipeline, // 촬영 진행을 쓰는 과(사진과)만
     "/assignments": features.assignments,
@@ -32,7 +31,6 @@ export async function deptNavChoices(teamId: string): Promise<NavDef[]> {
   const d = await getDeptById(teamId);
   const f = d?.features;
   const ok: Record<string, boolean> = {
-    "/overview": false, // 부장단·관리자 전용 — 과 설정 대상 아님
     "/pipeline": !!f?.pipeline,
     "/shoots": !!f?.pipeline,
     "/assignments": !!f?.assignments,

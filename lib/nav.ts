@@ -26,7 +26,6 @@ export type NavDef = {
 
 export const NAV_DEFS: NavDef[] = [
   { href: "/home", label: "홈", icon: "home", group: "main", desc: "오늘 일정·알림 요약", fixed: true },
-  { href: "/overview", label: "한눈 보기", icon: "grid", group: "main", desc: "과별 이번 주 현황 (부장단·관리자)" },
   { href: "/calendar", label: "달력", icon: "calendar", group: "schedule", desc: "과 일정 달력" },
   { href: "/personal", label: "내 캘린더", icon: "userLine", group: "schedule", desc: "나만 보는 개인 일정" },
   { href: "/polls", label: "모임 날짜", icon: "users", group: "schedule", desc: "후보 날짜 중 다 되는 날 정하기" },
