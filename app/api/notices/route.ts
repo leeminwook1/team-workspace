@@ -3,7 +3,7 @@ import { Notice } from "@/models/Notice";
 import { User } from "@/models/User";
 import { requireActiveUser, json, limitWrites } from "@/lib/api";
 import { canCreateNotice, canPostNoticeTo, canViewAllTeams } from "@/lib/permissions";
-import { ownOrSharedFilter } from "@/lib/scope";
+import { noticeFilter } from "@/lib/scope";
 import { getDeptById } from "@/lib/dept";
 import "@/models/Team";
 import { noticeCreateSchema } from "@/lib/validations";
@@ -35,7 +35,7 @@ export async function GET() {
 
   await connectDB();
   const [list, me] = await Promise.all([
-    Notice.find(ownOrSharedFilter(user, "teamId")).populate("createdBy", "name").populate("teamId", "name color").sort({ pinned: -1, createdAt: -1 }).limit(100).lean(),
+    Notice.find(noticeFilter(user)).populate("createdBy", "name").populate("teamId", "name color").sort({ pinned: -1, createdAt: -1 }).limit(100).lean(),
     User.findById(user.id).select("lastNoticeReadAt").lean() as any,
   ]);
   const lastReadAt = me?.lastNoticeReadAt ?? null;

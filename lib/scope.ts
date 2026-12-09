@@ -18,3 +18,12 @@ export function ownOrSharedFilter(user: SessionUser, field: string, pick?: strin
   if (scope === "all") return pick ? { [field]: { $in: [pick, null] } } : {};
   return { [field]: { $in: [...scope, null] } };
 }
+
+/**
+ * 공지 조회 범위 — 누구나 우리 과 공지 + 전체 공지 (+ 내가 올린 공지).
+ * 부장단도 다른 과 공지는 보지 않는다 (부장단 소속 공지·전체 공지만). 시스템 관리자만 전부.
+ */
+export function noticeFilter(user: SessionUser): Record<string, any> {
+  if (user.role === "admin") return {};
+  return { $or: [{ teamId: { $in: [...(user.teamId ? [user.teamId] : []), null] } }, { createdBy: user.id }] };
+}

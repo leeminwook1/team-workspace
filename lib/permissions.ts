@@ -163,19 +163,19 @@ export function canSubmitAssignment(u: SessionUser, teamId: string) {
 }
 
 // ── 개인 캘린더 ──
-// 본인 + 과장·부과장(자기 과원 것) + admin + (부장단은 과장·부과장 것만) 열람. 수정은 본인만.
+// 본인 + 과장·부과장(자기 과원 것) + admin + (부장단은 과장 것만) 열람. 수정은 본인만.
 export function canViewPersonalCalendar(viewer: SessionUser, target: { id: string; teamId: string | null; role?: Role }) {
   if (!isActive(viewer)) return false;
   if (String(viewer.id) === String(target.id)) return true;
   if (viewer.role === "admin") return true;
-  // 부장단 → 과장·부과장 개인 캘린더만
-  if (BOARD_ROLES.includes(viewer.role) && isDeptLead(target.role)) return true;
+  // 부장단 → 과장 개인 캘린더만 (부과장·과원은 과장이 본다)
+  if (BOARD_ROLES.includes(viewer.role) && target.role === "leader") return true;
   return isDeptLead(viewer.role) && viewer.teamId != null && target.teamId != null
     && String(viewer.teamId) === String(target.teamId);
 }
 
 // ── 공지사항 ──
-// 조회: 자기 과 공지 + 전체 공지 (부장단·admin은 전부). 작성: 과장·부과장(자기 과) · 부장단·admin(아무 과 또는 전체).
+// 조회: 자기 과 공지 + 전체 공지 + 내가 올린 공지 (admin만 전부 — 부장단도 다른 과 공지는 안 봄). 작성: 과장·부과장(자기 과) · 부장단·admin(아무 과 또는 전체).
 // 수정·삭제: 작성자 본인 또는 admin.
 export function canCreateNotice(u: SessionUser) {
   return isActive(u) && (ALL_TEAM_EDITORS.includes(u.role) || isDeptLead(u.role));
@@ -187,9 +187,10 @@ export function canPostNoticeTo(u: SessionUser, teamId: string | null) {
   return isDeptLead(u.role) && teamId != null && inTeam(u, teamId);
 }
 /** 이 공지를 볼 수 있는가 */
-export function canSeeNotice(u: SessionUser, teamId: string | null) {
+export function canSeeNotice(u: SessionUser, teamId: string | null, createdById?: string | null) {
   if (!isActive(u)) return false;
-  if (teamId == null || canViewAllTeams(u)) return true;
+  if (teamId == null || u.role === "admin") return true;
+  if (createdById != null && String(createdById) === String(u.id)) return true;
   return inTeam(u, teamId);
 }
 export function canEditNotice(u: SessionUser, createdById: string) {

@@ -17,7 +17,7 @@ export default async function PersonalPage() {
 
   await connectDB();
 
-  // 열람 가능한 다른 사람 목록 — 과장·부과장: 같은 과원 / admin: 전체 / 부장단: 과장·부과장들만
+  // 열람 가능한 다른 사람 목록 — 과장·부과장: 같은 과원 / admin: 전체 / 부장단: 과장들만
   let viewables: { id: string; name: string; teamName: string }[] = [];
   if (isDeptLead(user.role) && user.teamId) {
     const members: any[] = await User.find({ teamId: user.teamId, status: "active", _id: { $ne: user.id } })
@@ -28,7 +28,7 @@ export default async function PersonalPage() {
       .populate("teamId", "name").select("name teamId").sort({ name: 1 }).lean();
     viewables = members.map((m) => ({ id: String(m._id), name: m.name, teamName: m.teamId?.name ?? "" }));
   } else if (["manager", "deputy", "secretary"].includes(user.role)) {
-    const leaders: any[] = await User.find({ role: { $in: DEPT_LEADS }, status: "active", _id: { $ne: user.id } })
+    const leaders: any[] = await User.find({ role: "leader", status: "active", _id: { $ne: user.id } })
       .populate("teamId", "name").select("name teamId").sort({ name: 1 }).lean();
     viewables = leaders.map((m) => ({ id: String(m._id), name: m.name, teamName: m.teamId?.name ?? "" }));
   }

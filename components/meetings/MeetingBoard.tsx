@@ -83,7 +83,7 @@ export default function MeetingBoard() {
       const la = a.last ? metAt(a.last)! : "", lb = b.last ? metAt(b.last)! : "";
       return la.localeCompare(lb);
     });
-  }, [data, mine]);
+  }, [data, mine, teamF]); // teamF — 과 필터를 바꾸면 다시 거른다
 
   if (loadErr && !data) return <LoadError onRetry={load} />;
   if (!data) return <p className="muted-note">불러오는 중…</p>;

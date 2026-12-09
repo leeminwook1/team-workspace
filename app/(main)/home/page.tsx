@@ -7,7 +7,7 @@ import { Task } from "@/models/Task";
 import { Event } from "@/models/Event";
 import { Directive } from "@/models/Directive";
 import { pendingDirectiveQuery } from "@/lib/directives";
-import { teamFilter, ownOrSharedFilter } from "@/lib/scope";
+import { teamFilter, ownOrSharedFilter, noticeFilter } from "@/lib/scope";
 import { Notice } from "@/models/Notice";
 import { Reservation } from "@/models/Reservation";
 import { User } from "@/models/User";
@@ -84,7 +84,7 @@ export default async function HomePage() {
     Task.find({ assignees: user.id, status: { $in: ["todo", "in_progress"] } })
       .populate("teamIds", "name color").populate("categoryId", "name color").sort({ endDate: 1 }).limit(6).lean(),
     // 10) 최근 공지 — 고정 우선 (위젯용, 읽음 처리는 공지 페이지에서만)
-    Notice.find(ownOrSharedFilter(user, "teamId")).populate("createdBy", "name").sort({ pinned: -1, createdAt: -1 }).limit(4).lean(),
+    Notice.find(noticeFilter(user)).populate("createdBy", "name").sort({ pinned: -1, createdAt: -1 }).limit(4).lean(),
   ])) as [any[], any[], any[], any[], number, any[], any[], any, any[], any[]];
 
   const upcoming = eventsRaw

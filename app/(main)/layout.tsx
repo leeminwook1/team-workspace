@@ -21,7 +21,7 @@ import { availableNav, hiddenNavOf } from "@/lib/navAccess";
 import { NAV_GROUP_LABEL } from "@/lib/nav";
 import { Icon } from "@/components/icons";
 import { getDeptById, APP_NAME } from "@/lib/dept";
-import { ownOrSharedFilter } from "@/lib/scope";
+import { noticeFilter } from "@/lib/scope";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +42,7 @@ async function unreadNoticeCount(user: SessionUser): Promise<number> {
     await connectDB();
     const me: any = await User.findById(user.id).select("lastNoticeReadAt").lean();
     const since = me?.lastNoticeReadAt ?? new Date(0);
-    return await Notice.countDocuments({ createdAt: { $gt: since }, ...ownOrSharedFilter(user, "teamId") });
+    return await Notice.countDocuments({ createdAt: { $gt: since }, ...noticeFilter(user) });
   } catch {
     return 0;
   }
