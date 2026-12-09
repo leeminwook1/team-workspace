@@ -186,7 +186,7 @@ function EditModal({
 }) {
   const confirm = useConfirm();
   const [role, setRole] = useState(user.role);
-  const [teamId, setTeamId] = useState(user.team?.id ?? (depts.length === 1 ? depts[0].id : ""));
+  const [teamId, setTeamId] = useState(user.team && user.team.name !== "부장단" ? user.team.id : depts.length === 1 ? depts[0].id : "");
   const isDeptRole = ["leader", "vice_leader", "member"].includes(role);
   const [active, setActive] = useState(user.status === "active");
   const [err, setErr] = useState("");
@@ -257,14 +257,14 @@ function EditModal({
             <label>소속 과</label>
             <select value={teamId} onChange={(e) => setTeamId(e.target.value)}>
               <option value="">과 선택</option>
-              {depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              {depts.filter((d) => d.name !== "부장단").map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           </div>
         )}
 
         {BOARD.includes(role) && (
           <p style={{ fontSize: 12.5, color: "var(--ink-faint)", margin: "0 0 8px" }}>
-            부장단은 모든 과의 일정을 조회·등록하고 전체 공지를 올릴 수 있어요.
+            소속은 <b>부장단</b>으로 들어가요. 부장단은 모든 과의 일정을 조회·등록하고 전체 공지를 올릴 수 있어요.
           </p>
         )}
 

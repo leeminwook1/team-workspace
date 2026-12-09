@@ -4,7 +4,7 @@ import { User } from "@/models/User";
 import { registerSchema } from "@/lib/validations";
 import { json } from "@/lib/api";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
-import { getDeptById } from "@/lib/dept";
+import { getDeptById, orgTeamFor, BOARD_TEAM_NAME } from "@/lib/dept";
 import { verifyInitData } from "@/lib/tgWebApp";
 
 // POST /api/tg/register { initData, name, email, password, teamId, role } — 텔레그램 미니 앱에서 바로 가입 신청
@@ -28,7 +28,8 @@ export async function POST(req: Request) {
 
   // 부장단(부장·총교관·서무)은 소속 과 없이, 그 외에는 활성 과
   const board = ["manager", "deputy", "secretary"].includes(role);
-  const validTeamId = board ? null : (await getDeptById(teamId))?.id ?? null;
+  const picked = await getDeptById(teamId);
+  const validTeamId = board ? await orgTeamFor(role) : picked && picked.name !== BOARD_TEAM_NAME ? picked.id : null;
   if (!board && !validTeamId) return json({ error: "소속 과를 골라주세요." }, 400);
 
   const passwordHash = await bcrypt.hash(password, 10);

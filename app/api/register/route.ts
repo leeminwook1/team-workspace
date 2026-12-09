@@ -4,7 +4,7 @@ import { User } from "@/models/User";
 import { registerSchema } from "@/lib/validations";
 import { json } from "@/lib/api";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
-import { getDeptById, getDepts } from "@/lib/dept";
+import { getDeptById, getDepts, orgTeamFor, BOARD_TEAM_NAME } from "@/lib/dept";
 
 // 설계 5.3 — 자유가입 + 관리자 승인제: 가입 즉시 status "pending"
 // 신청자가 희망 팀·역할을 함께 제출하면 승인 화면에 미리 선택되어 표시된다.
@@ -29,8 +29,9 @@ export async function POST(req: Request) {
   // 희망 과 — 활성 과만. 과가 하나뿐이면 그 과로 (희망 과·직급은 승인 화면에 미리 선택됨)
   // 부장단(부장·총교관·서무) 신청은 소속 과 없이
   const board = ["manager", "deputy", "secretary"].includes(role);
-  const depts = await getDepts();
-  const validTeamId = board ? null : (await getDeptById(teamId))?.id ?? (depts.length === 1 ? depts[0].id : null);
+  const depts = (await getDepts()).filter((d) => d.name !== BOARD_TEAM_NAME);
+  const picked = await getDeptById(teamId);
+  const validTeamId = board ? await orgTeamFor(role) : (picked && picked.name !== BOARD_TEAM_NAME ? picked.id : null) ?? (depts.length === 1 ? depts[0].id : null);
   if (!board && !validTeamId) return json({ error: "소속 과를 골라주세요." }, 400);
 
   const passwordHash = await bcrypt.hash(password, 10);

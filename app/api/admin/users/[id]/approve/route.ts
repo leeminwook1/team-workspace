@@ -6,7 +6,7 @@ import { approveSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
 import { notify } from "@/lib/notify";
 import { ROLE_LABEL } from "@/lib/permissions";
-import { getDeptById, getDepts } from "@/lib/dept";
+import { getDeptById, getDepts, orgTeamFor } from "@/lib/dept";
 
 // POST /api/admin/users/:id/approve — 승인 + 팀·역할 배정 (설계 5.3)
 export async function POST(req: Request, { params }: { params: { id: string } }) {
@@ -34,7 +34,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
   // 소속 과 — 승인 화면에서 고른 과 → 신청한 과 → (과가 하나뿐이면) 그 과. 활성 과만
   const depts = await getDepts();
-  const teamId = isOrgRole ? null
+  const teamId = isOrgRole ? await orgTeamFor(role) // 부장단 직급은 부장단 소속
     : (await getDeptById(parsed.data.teamId))?.id ?? (await getDeptById(target.teamId ? String(target.teamId) : null))?.id ?? (depts.length === 1 ? depts[0].id : null);
   if (!isOrgRole && !teamId) return json({ error: "소속 과를 골라주세요." }, 400);
   // 과장은 자기 과 신청자만, 자기 과로만 승인

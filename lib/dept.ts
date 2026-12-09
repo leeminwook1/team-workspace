@@ -63,6 +63,16 @@ export async function getDeptById(id: string | null | undefined): Promise<Dept |
   return (await getDepts()).find((d) => d.id === String(id)) ?? null;
 }
 
+/** 부장단 팀 — 부장·총교관·서무의 소속 (권한은 직급으로 정해지고, 소속은 표시·묶음용). 팀이 없거나 꺼져 있으면 null */
+export const BOARD_TEAM_NAME = "부장단";
+export async function boardTeamId(): Promise<string | null> {
+  return (await getDepts()).find((d) => d.name === BOARD_TEAM_NAME)?.id ?? null;
+}
+/** 직급에 맞는 조직 소속 — 부장단 직급은 부장단 팀, 관리자는 없음 */
+export async function orgTeamFor(role: string): Promise<string | null> {
+  return ["manager", "deputy", "secretary"].includes(role) ? boardTeamId() : null;
+}
+
 /** 조직 역할(부장단·관리자) — 소속 과 없이 전체를 본다 */
 function isOrgUser(user: Pick<SessionUser, "role">) {
   return ["admin", "manager", "deputy", "secretary"].includes(user.role);

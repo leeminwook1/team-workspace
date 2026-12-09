@@ -4,7 +4,7 @@ import { requireActiveUser, json, badId } from "@/lib/api";
 import { canApproveInto, canApproveUsers, canManageTeams } from "@/lib/permissions";
 import { userUpdateSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
-import { getDeptById } from "@/lib/dept";
+import { getDeptById, orgTeamFor } from "@/lib/dept";
 
 // PATCH /api/admin/users/:id — 활성 사용자의 팀·역할·전사역할·활성상태 변경 (설계 7장: 권한변경=Admin)
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -33,7 +33,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const isOrgRole = ["admin", "manager", "deputy", "secretary"].includes(role);
     if (isOrgRole) {
       target.role = role;
-      target.teamId = null;
+      target.teamId = await orgTeamFor(role); // 부장단 직급은 부장단 소속, 관리자는 없음
     } else {
       // 과장·부과장·과원 — 소속 과 필요 (바꾸지 않으면 기존 과 유지)
       const tid = (await getDeptById(d.teamId ?? (target.teamId ? String(target.teamId) : null)))?.id;

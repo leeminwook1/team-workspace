@@ -18,6 +18,7 @@ type TeamRow = {
 };
 
 // 과별 기능 — lib/dept.ts FEATURE_LABEL과 같은 순서
+const SHOOT_KEYS: (keyof Features)[] = ["pipeline", "assignments", "eventPositions", "stats"]; // 촬영 과(사진·영상) 전용
 const FEATURES: { key: keyof Features; label: string; desc: string }[] = [
   { key: "pipeline", label: "촬영 진행", desc: "촬영 → 백업 → 셀렉 → 보정 → 보고 단계 관리" },
   { key: "assignments", label: "과제·베스트 컷", desc: "레퍼런스 촬영 과제 출제·제출·베스트 컷" },
@@ -130,6 +131,10 @@ function EditModal({ team, all, onClose, onSaved }: { team: TeamRow | null; all:
   const [tgChatId, setTgChatId] = useState(team?.telegramChatId ?? "");
   const [fields, setFields] = useState<FieldKey[]>(team?.contestFields ?? ["photo"]);
   const [hiddenNav, setHiddenNav] = useState<string[]>(team?.hiddenNav ?? []);
+  // 촬영 기능(촬영 진행·과제·행사 포지션·촬영 통계)은 사진과·영상과만 — 다른 과는 이미 켜 둔 게 있을 때만 보인다.
+  // 다른 과에 맞는 기능이 생기면 그때 그 과에 보이게 추가한다
+  const shootDept = /^(사진|영상)/.test(name.trim()) || SHOOT_KEYS.some((k) => team?.features?.[k]);
+  const visibleFeatures = FEATURES.filter((f) => shootDept || !SHOOT_KEYS.includes(f.key));
   // 과 메뉴 — 이 과에서 쓰는 메뉴 (꺼진 기능의 메뉴·부장단 전용·항상 표시 메뉴는 빼고)
   const FEATURE_MENU: Record<string, boolean> = {
     "/overview": false, "/pipeline": features.pipeline, "/shoots": features.pipeline,
@@ -185,9 +190,9 @@ function EditModal({ team, all, onClose, onSaved }: { team: TeamRow | null; all:
           </div>
           <div className="field">
             <label>쓰는 기능</label>
-            <p className="rsv-form-hint" style={{ margin: "0 0 8px" }}>일정·장비 예약·행사·TODO·공지는 모든 과가 기본으로 써요.</p>
+            <p className="rsv-form-hint" style={{ margin: "0 0 8px" }}>일정·장비 예약·행사·TODO·회의록·업무 보고·공지는 모든 과가 기본으로 써요.{!shootDept && " 촬영 관련 기능은 사진과·영상과에만 있어요."}</p>
             <div className="dept-feat-list">
-              {FEATURES.map((f) => (
+              {visibleFeatures.map((f) => (
                 <div className="switch-row dept-feat-row" key={f.key}>
                   <span>
                     <b>{f.label}</b>
