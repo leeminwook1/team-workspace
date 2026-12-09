@@ -1,11 +1,11 @@
-import { encode } from "next-auth/jwt";
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
 import { json } from "@/lib/api";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
 import { verifyInitData } from "@/lib/tgWebApp";
+import { attachSession } from "@/lib/tgSession";
+import { makeHandoff } from "@/lib/tgHandoff";
 
-const SESSION_SEC = 2 * 60 * 60; // lib/auth.ts session.maxAge 와 같게
 
 // POST /api/tg/webapp { initData } — 텔레그램 미니 앱 자동 로그인
 // 텔레그램이 서명한 initData를 확인하고, 그 텔레그램 계정과 연동된(설정 → 텔레그램 연동) 활성 사용자로 로그인 쿠키를 만든다.
@@ -23,16 +23,9 @@ export async function POST(req: Request) {
   if (!u) return json({ linked: false, error: "아직 텔레그램이 CHQ 계정과 연동되지 않았어요." }, 404);
   if (u.status !== "active") return json({ linked: true, error: "승인 대기 중이거나 사용이 중지된 계정이에요." }, 403);
 
-  const now = Date.now();
-  const token = await encode({
-    token: { sub: String(u._id), name: u.name, email: u.email, role: u.role ?? "member", teamId: u.teamId ? String(u.teamId) : null, status: u.status, refreshedAt: now },
-    secret: process.env.NEXTAUTH_SECRET!,
-    maxAge: SESSION_SEC,
-  });
-  // next-auth와 같은 쿠키 이름 — https에서는 __Secure- 접두사
-  const secure = (process.env.NEXTAUTH_URL ?? "").startsWith("https://");
-  const name = `${secure ? "__Secure-" : ""}next-auth.session-token`;
-  const res = json({ ok: true, name: u.name });
-  res.cookies.set(name, token, { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: SESSION_SEC });
+  // 쿠키 — iframe(텔레그램 PC·웹)에서도 쓰이게. 그래도 막히는 환경을 위해 브라우저로 넘길 1회용 링크도 함께 준다
+  const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
+  const res = json({ ok: true, name: u.name, handoff: `${base}/api/tg/handoff?t=${makeHandoff(String(u._id))}` });
+  await attachSession(res, u, { embedded: true });
   return res;
 }

@@ -12,7 +12,7 @@ declare global {
   interface Window { Telegram?: { WebApp?: any } }
 }
 
-type State = { kind: "loading" } | { kind: "notLinked" } | { kind: "error"; msg: string };
+type State = { kind: "loading" } | { kind: "notLinked" } | { kind: "external"; name: string } | { kind: "error"; msg: string };
 
 export default function TelegramEntry() {
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -24,15 +24,29 @@ export default function TelegramEntry() {
     wa.ready();
     wa.expand(); // 화면 가득
     try { wa.setHeaderColor?.("#3182f6"); } catch {}
-    const res = await fetch("/api/tg/webapp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: wa.initData }) });
+    const res = await fetch("/api/tg/webapp", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ initData: wa.initData }) });
     const d = await res.json().catch(() => ({}));
-    if (res.ok) { window.location.replace("/home"); return; }
+    if (res.ok) {
+      // 쿠키가 실제로 먹었는지 확인 — 텔레그램 PC·웹은 미니 앱을 iframe으로 띄워 쿠키가 막히기도 한다
+      const s = await fetch("/api/auth/session", { credentials: "include", cache: "no-store" }).then((r) => r.json()).catch(() => null);
+      if (s?.user) { window.location.replace("/home"); return; }
+      setState({ kind: "external", name: d.name ?? "" });
+      return;
+    }
     if (d.linked === false) { setState({ kind: "notLinked" }); return; }
     setState({ kind: "error", msg: d.error ?? "열지 못했어요. 잠시 후 다시 시도해 주세요." });
   }, []);
 
   useEffect(() => { if (ready) start(); }, [ready, start]);
 
+  // 브라우저 새 창으로 로그인된 채 열기 — 누를 때마다 새 1회용 링크(2분)를 받는다
+  const openInBrowser = async () => {
+    const wa = window.Telegram?.WebApp;
+    const res = await fetch("/api/tg/webapp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData: wa?.initData ?? "" }) });
+    const d = await res.json().catch(() => ({}));
+    if (!d.handoff) { setState({ kind: "error", msg: d.error ?? "링크를 만들지 못했어요." }); return; }
+    if (wa?.openLink) wa.openLink(d.handoff); else window.open(d.handoff, "_blank");
+  };
   const openWeb = () => {
     const url = `${window.location.origin}/login`;
     const wa = window.Telegram?.WebApp;
@@ -60,6 +74,17 @@ export default function TelegramEntry() {
                 <br />이 봇에게 <b>/link 코드</b>를 보내 주세요. 그다음부터는 ☰ 버튼으로 바로 열려요.
               </p>
               <button className="btn btn-primary" onClick={openWeb}>웹에서 로그인하기</button>
+            </>
+          )}
+          {state.kind === "external" && (
+            <>
+              <img src="/chq-icon.svg" alt="" width={56} height={56} style={{ margin: "0 auto 12px", display: "block" }} />
+              <h1>{state.name ? `${state.name} 님, ` : ""}브라우저에서 열어 주세요</h1>
+              <p className="sub">
+                이 텔레그램(PC·웹)에서는 앱 안에서 로그인을 유지할 수 없어요.
+                <br />아래 버튼을 누르면 <b>로그인된 채로</b> 브라우저에서 열려요. 휴대폰 텔레그램에서는 바로 열려요.
+              </p>
+              <button className="btn btn-primary" onClick={openInBrowser}>브라우저에서 열기</button>
             </>
           )}
           {state.kind === "error" && (
