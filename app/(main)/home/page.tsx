@@ -22,6 +22,7 @@ import HomeWidgets, { type WTask } from "@/components/home/HomeWidgets";
 import RsvpPending from "@/components/rsvp/RsvpPending";
 import AutoRefresh from "@/components/AutoRefresh";
 import { DEFAULT_LAYOUT, type WidgetSlot } from "@/lib/widgets";
+import { certaintyScope } from "@/lib/certainty";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +48,7 @@ export default async function HomePage() {
   const noScope = scope !== "all" && scope.length === 0;
   const scoped = (q: any) => {
     if (scope !== "all") q.teamIds = { $in: scope.length ? scope : [] };
-    return q;
+    return Object.assign(q, certaintyScope(user)); // 제안 일정은 부장단·과장만
   };
 
   // 이번 달(KST) 경계 — 미니 달력 + 진행 현황용

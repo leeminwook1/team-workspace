@@ -10,6 +10,7 @@ import { renderChecklist } from "./tgReturn";
 import type { SessionUser, Role } from "./permissions";
 import { eveValid, wrapValid } from "./noticeMarks";
 import { activePipes } from "./pipelines";
+import { CONFIRMED } from "./certainty";
 
 // 시간 맞춤 알림 — 30분마다 (GitHub Actions → /api/cron/frequent). 늦게·여러 번 불려도 안전하게
 // "보낼 때가 됐고 + 아직 안 보낸(표시 없음)" 것만 보내고, 보낸 표시(task.notice)를 남긴다.
@@ -31,7 +32,7 @@ export async function sendEveningBriefs(now = new Date()) {
   const tStart = kstMidnight(now, 1);
   const early = new Date(tStart.getTime() + 10 * 3600_000); // 내일 10:00 전 시작
   const cats = await shootCategoryIds();
-  const tasks: any[] = await Task.find({
+  const tasks: any[] = await Task.find({ ...CONFIRMED, 
     allDay: false, // 종일 일정은 UTC 자정(=09시 KST) 저장이라 "이른 촬영"으로 오인하지 않게 제외
     startDate: { $gte: tStart, $lt: early },
     status: { $ne: "done" },
@@ -57,7 +58,7 @@ export async function sendWrapPrompts(now = new Date()) {
   if (!telegramEnabled()) return 0;
   const cats = await shootCategoryIds();
   // 넓게 가져와서 실제 종료 시각(종일은 그날 자정까지)으로 거른다
-  const tasks: any[] = await Task.find({
+  const tasks: any[] = await Task.find({ ...CONFIRMED, 
     endDate: { $gte: new Date(now.getTime() - 3 * DAY), $lt: now },
     status: { $ne: "done" },
     $or: [{ categoryId: { $in: cats } }, { "pipeline.on": true }, { "teamPipes.on": true }],

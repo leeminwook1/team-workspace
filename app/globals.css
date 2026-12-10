@@ -3986,3 +3986,14 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .dir-review span { flex: 1; min-width: 160px; color: var(--ink-soft); }
 .dir-review-wait, .dir-review-note { font-size: 12.5px; color: var(--ink-soft); margin: 4px 0; }
 .dir-review-note { color: var(--danger); }
+
+/* 일정 확정도 — 미정·제안은 점선·흐리게 (lib/certainty.ts) */
+.fc .ev-tentative { opacity: 0.7; border-style: dashed !important; border-width: 1.5px !important; background-image: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, currentColor 8%, transparent) 6px 12px); }
+.mc-evbar.tentative { opacity: 0.7; border-left-style: dashed; }
+.mc-item.tentative { opacity: 0.75; outline: 1.5px dashed var(--line-strong); outline-offset: -1.5px; }
+.cert-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.cert-hint { font-size: 12px; color: var(--ink-faint); }
+.cert-banner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--surface-2); border: 1.5px dashed var(--line-strong); border-radius: 10px; padding: 8px 10px; margin: 6px 0 10px; font-size: 12.5px; color: var(--ink-soft); }
+.cert-banner > span:nth-child(2) { flex: 1; min-width: 160px; }
+.cert-badge { font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--surface); }
+.cert-badge.proposed { color: #7c5cff; }

@@ -44,6 +44,7 @@ type TaskItem = {
   program?: ProgramRow[]; // 식순·타임테이블 (촬영 등)
   pipeline?: PipelineState | null; // 촬영 진행 관리 (촬영→백업→셀렉→보정→보고)
   work?: { name: string; doneAt: string | null }[]; // 분류 작업 단계 (예: 시안→검토→확정)
+  certainty?: "confirmed" | "tentative" | "proposed"; // 확정도 — 미정·제안은 점선·흐리게, 알림 없음
   linkGroup?: string | null; // 다른 과와 연결된 같은 일정 묶음
   links?: TaskLink[]; // 연결된 다른 과 일정
   merged?: TaskItem[]; // 부장단 화면 — 하나로 묶어 보여준 다른 과 일정
@@ -243,7 +244,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
             backgroundColor: color + "26",
             borderColor: color, // 월간 도트·리스트 뷰의 점 색상
             textColor: color,
-            classNames: t.status === "done" ? ["ev-done"] : [],
+            classNames: [...(t.status === "done" ? ["ev-done"] : []), ...(t.certainty && t.certainty !== "confirmed" ? ["ev-tentative"] : [])],
             editable: canEditTask(t), // 권한 있는 일정만 드래그 이동·리사이즈
             extendedProps: {
               taskId: t.id, urgent: t.priority === "urgent", done: t.status === "done", rsvp: t.rsvp ?? null,
@@ -770,7 +771,7 @@ function MobileMonthCal({ monthDate, tasks, selected, onSelect, onTaskClick, onA
               <span className={`mc-num${c.wd === 0 ? " sun" : c.wd === 6 ? " sat" : ""}`}>{c.num}</span>
               {/* 제목 막대 최대 2개 + 나머지 개수 — 날짜를 안 눌러도 무슨 일정인지 보이게 */}
               {list.slice(0, 2).map((t) => (
-                <span key={t.id} className={`mc-evbar${t.status === "done" ? " done" : ""}`} style={{ background: taskColor(t) + "24", color: taskColor(t), borderLeftColor: taskColor(t) }}>
+                <span key={t.id} className={`mc-evbar${t.status === "done" ? " done" : ""}${t.certainty && t.certainty !== "confirmed" ? " tentative" : ""}`} style={{ background: taskColor(t) + "24", color: taskColor(t), borderLeftColor: taskColor(t) }}>
                   {t.title}
                 </span>
               ))}
@@ -792,7 +793,7 @@ function MobileMonthCal({ monthDate, tasks, selected, onSelect, onTaskClick, onA
         {dayTasks.map((t) => {
           const [stLabel] = STATUS_LABEL[t.status] ?? STATUS_LABEL.todo;
           return (
-            <button key={t.id} className={`mc-item mc-item-btn${t.status === "done" ? " done" : ""}`} onClick={() => onTaskClick(t)}>
+            <button key={t.id} className={`mc-item mc-item-btn${t.status === "done" ? " done" : ""}${t.certainty && t.certainty !== "confirmed" ? " tentative" : ""}`} onClick={() => onTaskClick(t)}>
               <span className="mc-bar" style={{ background: taskColor(t) }} />
               <span className="mc-item-body">
                 <span className="mc-item-title">
@@ -848,7 +849,7 @@ function MobileWeekList({ weekStart, tasks, onTaskClick, onAddAt }: {
             {list.map((t) => {
               const [stLabel] = STATUS_LABEL[t.status] ?? STATUS_LABEL.todo;
               return (
-                <button key={t.id} className={`mc-item mc-item-btn${t.status === "done" ? " done" : ""}`} onClick={() => onTaskClick(t)}>
+                <button key={t.id} className={`mc-item mc-item-btn${t.status === "done" ? " done" : ""}${t.certainty && t.certainty !== "confirmed" ? " tentative" : ""}`} onClick={() => onTaskClick(t)}>
                   <span className="mc-bar" style={{ background: taskColor(t) }} />
                   <span className="mc-item-body">
                     <span className="mc-item-title">
@@ -952,6 +953,10 @@ function TaskFormModal({
     setPipelineOn(pipelineAllowed && shootCat);
   }, [categoryId, categories, task, pipelineTouched, pipelineAllowed]);
   const [location, setLocation] = useState(task?.location ?? "");
+  // 확정도 — 미정·제안은 알림을 보내지 않고 달력에 점선. 제안은 부장단·과장만 고르고 볼 수 있다
+  const [certainty, setCertainty] = useState<"confirmed" | "tentative" | "proposed">(task?.certainty ?? "confirmed");
+  const { data: session } = useSession();
+  const canPropose = ["admin", "manager", "deputy", "secretary", "leader"].includes((session?.user as any)?.role ?? "");
   const [repeat, setRepeat] = useState<RepeatMode>("none"); // 반복 — 생성 시에만
   const [repeatUntil, setRepeatUntil] = useState("");
   const [everyN, setEveryN] = useState(3); // N일·N주마다
@@ -1278,6 +1283,7 @@ function TaskFormModal({
             repeat: encodeRepeat(repeat, everyN, everyUnit),
             repeatUntil: repeat !== "none" && repeat !== "dates" && repeatUntil ? repeatUntil : undefined,
             repeatDates: repeat === "dates" ? repeatDates.filter((x) => x > startDate) : undefined,
+            certainty,
             pipelineOn: repeat === "none" ? pipelineOn : false, rsvpOn: repeat === "none" ? rsvpOn : false,
             availOn: repeat === "none" && availOn && (pipelineOn || shootCat) && assignees.size === 0,
             // 다른 과의 같은 일정과 연결 — 지금도 비슷한 일정 목록에 있을 때만 (제목·시간을 바꿨으면 자동으로 풀린다)
@@ -1301,6 +1307,13 @@ function TaskFormModal({
         <ModalClose onClose={onClose} />
         <h2>{isEdit ? "업무 수정" : "업무 추가"}</h2>
         <form onSubmit={onSubmit}>
+          {/* 확정도 — 미정·제안은 점선, 알림 없음. 확정으로 바꾸면 그때 알림 */}
+          <div className="cert-pick" role="radiogroup" aria-label="확정도">
+            {([["confirmed", "📌 확정"], ["tentative", "❔ 미정"], ...(canPropose ? [["proposed", "💭 제안"]] : [])] as [typeof certainty, string][]).map(([k, l]) => (
+              <button key={k} type="button" role="radio" aria-checked={certainty === k} className={`chip chip-btn${certainty === k ? " sel" : ""}`} onClick={() => setCertainty(k)}>{l}</button>
+            ))}
+            {certainty !== "confirmed" && <span className="cert-hint">{certainty === "proposed" ? "부장단·과장만 보여요. " : ""}점선으로 보이고 알림이 가지 않아요 — 확정하면 그때 알려요.</span>}
+          </div>
           <div className="field">
             <label>제목</label>
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 홍보영상 본 촬영" required />
@@ -2041,6 +2054,16 @@ function TaskDetailModal({
 
         {/* 제목 + 배지 */}
         <h2 className="detail-title">{task.title}</h2>
+        {task.certainty && task.certainty !== "confirmed" && (
+          <div className="cert-banner">
+            <span className={`cert-badge ${task.certainty}`}>{task.certainty === "proposed" ? "💭 제안" : "❔ 미정"}</span>
+            <span>{task.certainty === "proposed" ? "부장단·과장만 보는 제안 일정이에요." : "아직 정해지지 않은 일정이에요."} 확정하기 전에는 알림이 가지 않아요.</span>
+            {canEdit && <button type="button" className="btn btn-primary btn-xs" onClick={async () => {
+              const r = await fetch(`/api/tasks/${task.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ certainty: "confirmed" }) });
+              if (r.ok) onChanged();
+            }}>📌 확정하기</button>}
+          </div>
+        )}
         {/* 연결된 같은 일정 — 과마다 따로 등록한 것 (부장단은 묶음 안의 과 일정을 하나씩 열어 본다) */}
         {(() => {
           const rows: TaskLink[] = task.merged?.length

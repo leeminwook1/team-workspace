@@ -4,6 +4,7 @@ import { Minutes } from "@/models/Minutes";
 import { User } from "@/models/User";
 import { sendTelegram, telegramEnabled, esc, type TgButton } from "./telegram";
 import { card } from "./tgCard";
+import { CONFIRMED } from "./certainty";
 
 // 회의가 끝나고 30분 뒤 — 일정을 올린 사람에게 "회의록 쓰실래요?" (30분마다 크론, 한 번만)
 // 대상: 분류 이름에 "회의"가 들어간 시간 지정 일정, 아직 그 일정으로 쓴 회의록이 없을 때
@@ -11,7 +12,7 @@ export async function sendMinutesPrompts(now = new Date()) {
   if (!telegramEnabled()) return 0;
   const cats: any[] = await Category.find({ name: /회의/ }).select("_id").lean();
   if (cats.length === 0) return 0;
-  const tasks: any[] = await Task.find({
+  const tasks: any[] = await Task.find({ ...CONFIRMED, 
     categoryId: { $in: cats.map((c) => c._id) },
     allDay: false,
     endDate: { $gte: new Date(now.getTime() - 3 * 3600_000), $lt: new Date(now.getTime() - 30 * 60_000) },

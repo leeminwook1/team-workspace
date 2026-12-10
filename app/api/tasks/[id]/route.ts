@@ -20,8 +20,9 @@ import { notify } from "@/lib/notify";
 import { filterValidAssignees } from "@/lib/assignees";
 import { Reservation } from "@/models/Reservation";
 import { taskWindow, findConflicts, conflictMessage, syncTaskReservations, cancelTaskReservations, returnTaskReservations, findUnavailableResources, unavailableMessage } from "@/lib/taskReservations";
-import { rsvpSummary } from "@/lib/rsvp";
+import { rsvpSummary, sendRsvpRequest, openFor } from "@/lib/rsvp";
 import { serializePipeline } from "@/lib/pipeline";
+import { cleanCertainty, isConfirmed, seesProposed } from "@/lib/certainty";
 
 // 변경 알림 본문용 KST 포맷
 const fmtDateTime = (dt: Date | string) =>
@@ -45,6 +46,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     .populate("createdBy", "name")
     .lean();
   if (!t) return json({ error: "업무를 찾을 수 없습니다." }, 404);
+  if (t.certainty === "proposed" && !seesProposed(user)) return json({ error: "업무를 찾을 수 없습니다." }, 404); // 제안 일정은 부장단·과장만
 
   const scope = visibleTeamIds(user);
   if (scope !== "all") {
@@ -83,6 +85,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       recurrenceId: t.recurrenceId ? String(t.recurrenceId) : null,
       program: (t.program ?? []).map((p: any) => ({ id: String(p._id), time: p.time ?? "", title: p.title, note: p.note ?? "", must: !!p.must })),
       work: (t.work ?? []).map((w: any) => ({ name: w.name, doneAt: w.doneAt ?? null })), // 작업 단계
+      certainty: t.certainty ?? "confirmed", // 확정도
       pipeline: pipesView[0]?.state ?? serializePipeline(t.pipeline), // 주관 과 진행
       pipelines: pipesView, // 과별 진행 (공동 일정이면 협력 과 것도)
       rsvp: rsvpSummary(t.rsvp, user.id),
@@ -140,6 +143,10 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     await syncTeamPipes(task); // 협력 과 촬영 진행 — 새로 붙은 과는 만들고 빠진 과는 지운다
   }
 
+  // 확정도 — 미정·제안에서 확정으로 바뀌면 미뤄 둔 알림을 보낸다 (아래)
+  const wasQuiet = !isConfirmed(task);
+  if (d.certainty !== undefined) task.certainty = cleanCertainty(d.certainty, user);
+  const nowConfirmed = wasQuiet && isConfirmed(task);
   if (d.title !== undefined) task.title = d.title;
   if (d.description !== undefined) task.description = d.description;
   if (d.teamIds !== undefined) task.teamIds = d.teamIds;
@@ -157,7 +164,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.assignees !== undefined || d.partnerTeamIds !== undefined) {
     // 협력 과를 뺐으면 그 과 담당자도 빠진다
     const validAssignees = await filterValidAssignees(d.assignees ?? assigneeIds, effectiveTeams, { board: true });
-    addedAssignees = validAssignees.filter((a) => !assigneeIds.includes(a) && a !== user.id);
+    addedAssignees = !isConfirmed(task) ? [] : validAssignees.filter((a) => !assigneeIds.includes(a) && a !== user.id);
     task.assignees = validAssignees;
   }
   if (d.startDate !== undefined) task.startDate = new Date(d.startDate);
@@ -238,12 +245,22 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       link: `/calendar?task=${String(task._id)}`,
     });
   }
+  // 미정·제안 → 확정 — 미뤄 둔 알림: 담당자에게 확정 알림, 참석 확인·촬영 가능 여부는 아직 답 안 한 사람에게
+  if (nowConfirmed) {
+    const people = (task.assignees ?? []).map(String).filter((a: string) => a !== user.id && !addedAssignees.includes(a));
+    if (people.length) await notify(people, { type: "task_assigned", title: "📌 일정이 확정됐어요 — 담당자예요", body: task.title, link: `/calendar?task=${String(task._id)}` });
+    if (task.rsvp?.on) {
+      const answered = new Set((task.rsvp.responses ?? []).map((r: any) => String(r.userId)));
+      const pending = (task.rsvp.targets ?? []).map(String).filter((id: string) => !answered.has(id) && openFor(task.rsvp, id));
+      await sendRsvpRequest(task, pending);
+    }
+  }
   // 일정(시각)이 실제로 바뀌면 기존 담당자에게 변경 알림 — 방금 추가된 담당자(task_assigned로 이미 통지)·수정자 제외
   const rescheduled =
     (d.startDate !== undefined && new Date(oldStart).getTime() !== task.startDate.getTime()) ||
     (d.endDate !== undefined && new Date(oldEnd).getTime() !== task.endDate.getTime()) ||
     (d.allDay !== undefined && oldAllDay !== task.allDay);
-  if (rescheduled) {
+  if (rescheduled && isConfirmed(task)) {
     const changeTargets = (task.assignees ?? [])
       .map(String)
       .filter((a: string) => a !== user.id && !addedAssignees.includes(a));

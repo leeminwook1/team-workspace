@@ -24,6 +24,7 @@ import { anyPipeQuery, activePipes } from "@/lib/pipelines";
 import { sendPollReminders } from "@/lib/datePolls";
 import { getDepts } from "@/lib/dept";
 import { DEFAULT_STEPS, STEP_LABEL } from "@/lib/pipeline";
+import { CONFIRMED } from "@/lib/certainty";
 
 // 여러 팀의 팀장·부팀장을 한 번의 쿼리로 조회 → teamId별 사용자 id 목록 (N+1 방지)
 async function leadersByTeam(teamIds: string[]): Promise<Map<string, string[]>> {
@@ -70,7 +71,7 @@ export async function GET(req: Request) {
 
   // 1) 오늘 마감(종료)인 미완료 업무 → 담당자에게 (텔레그램에는 [완료] 버튼)
   //    오늘 촬영 알림을 이미 받은 일정은 제외 (하루짜리 촬영이 두 번 오지 않게)
-  const tasks: any[] = await Task.find({ status: { $ne: "done" }, endDate: { $gte: start, $lt: end } })
+  const tasks: any[] = await Task.find({ ...CONFIRMED,  status: { $ne: "done" }, endDate: { $gte: start, $lt: end } })
     .select("title assignees")
     .lean();
   let taskNotified = 0;
@@ -130,7 +131,7 @@ export async function GET(req: Request) {
 
   // 4) 지연 업무 — 마감(종료)이 지났는데 완료가 아닌 업무 (보류 제외, 최근 14일 내 마감분만)
   const lateFloor = new Date(start.getTime() - 14 * 86_400_000);
-  const lateTasks: any[] = await Task.find({
+  const lateTasks: any[] = await Task.find({ ...CONFIRMED, 
     status: { $in: ["todo", "in_progress"] },
     endDate: { $gte: lateFloor, $lt: start },
   })
@@ -243,12 +244,12 @@ export async function GET(req: Request) {
     for (const team of teams) {
       // 팀별 읽기 쿼리는 서로 독립 — 병렬로 묶어 라운드트립 단축 (전송만 순차: 텔레그램 rate limit 보호)
       const [dayTasks, dayResv, weekTasks, dayAbs]: any[][] = await Promise.all([
-        Task.find({ teamIds: team._id, startDate: { $lt: end }, endDate: { $gt: start } })
+        Task.find({ ...CONFIRMED,  teamIds: team._id, startDate: { $lt: end }, endDate: { $gt: start } })
           .sort({ allDay: -1, startDate: 1 }).limit(12).select("title allDay startDate status rsvp").lean(),
         Reservation.find({ teamId: team._id, status: "booked", startAt: { $lt: end }, endAt: { $gt: start } })
           .populate("resourceId", "name").populate("reservedBy", "name").sort({ startAt: 1 }).limit(12).lean(),
         isMonday
-          ? Task.find({ teamIds: team._id, startDate: { $lt: weekEnd }, endDate: { $gt: end } })
+          ? Task.find({ ...CONFIRMED,  teamIds: team._id, startDate: { $lt: weekEnd }, endDate: { $gt: end } })
               .sort({ startDate: 1 }).limit(20).select("title allDay startDate").lean()
           : Promise.resolve([] as any[]),
         Absence.find({ teamId: team._id, startDate: { $lt: end }, endDate: { $gte: start } })
@@ -287,7 +288,7 @@ export async function GET(req: Request) {
   const weeklySent = new Date(Date.now() + 9 * 3600_000).getUTCDay() === 1 ? await sendWeeklyReports() : 0;
 
   // 6-1) 모임 참석 확인 — 오늘이 응답 마감인데 아직 답하지 않은 사람에게 재알림 (하루 1번)
-  const rsvpDue: any[] = await Task.find({
+  const rsvpDue: any[] = await Task.find({ ...CONFIRMED, 
     "rsvp.on": true, "rsvp.deadline": { $gte: start, $lt: end },
     $or: [{ "rsvp.remindedAt": null }, { "rsvp.remindedAt": { $lt: start } }],
   }).select("title startDate allDay location rsvp").lean();
@@ -415,7 +416,7 @@ export async function GET(req: Request) {
   }
 
   // 공모전 출품 마감 3일 전 — 담당자(없으면 만든 사람). 당일은 위 "오늘 마감" 알림이 간다
-  const d3 = await Task.find({
+  const d3 = await Task.find({ ...CONFIRMED, 
     "origin.kind": "contest", status: { $ne: "done" },
     endDate: { $gte: new Date(start.getTime() + 3 * 86_400_000), $lt: new Date(end.getTime() + 3 * 86_400_000) },
   }).select("title assignees createdBy").lean();

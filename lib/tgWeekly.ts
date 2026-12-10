@@ -6,6 +6,7 @@ import { getDraft, setDraft, clearDraft } from "./tgDraft";
 import { cleanWeeklyBusy, daysLabel, expandWeekly, type WeeklyBusy } from "./weeklyBusy";
 import type { TgReply } from "./telegramCommands";
 import type { SessionUser } from "./permissions";
+import { CONFIRMED } from "./certainty";
 
 // 1) 일요일 저녁 "다음 주 일정 확인" — 다음 주(월~일) 내 개인 일정·담당 일정·고정 일정을 모아 보내고,
 //    빠진 일정은 한 줄로 답장하면 "그냥 쓰기"(lib/tgQuick)로 바로 등록된다.
@@ -45,7 +46,7 @@ export async function sendWeeklyChecks(now = new Date()) {
 async function weekText(userId: string, weekly: WeeklyBusy[], from: Date, to: Date) {
   const [pes, tasks]: any[][] = await Promise.all([
     PersonalEvent.find({ userId, startDate: { $lt: to }, endDate: { $gte: new Date(from.getTime() - DAY) } }).select("title startDate endDate allDay").sort({ startDate: 1 }).lean(),
-    Task.find({ assignees: userId, startDate: { $lt: to }, endDate: { $gte: new Date(from.getTime() - DAY) }, status: { $ne: "done" } }).select("title startDate endDate allDay").sort({ startDate: 1 }).lean(),
+    Task.find({ ...CONFIRMED,  assignees: userId, startDate: { $lt: to }, endDate: { $gte: new Date(from.getTime() - DAY) }, status: { $ne: "done" } }).select("title startDate endDate allDay").sort({ startDate: 1 }).lean(),
   ]);
   const days: string[][] = Array.from({ length: 7 }, () => []);
   const hm = (d: Date) => { const x = new Date(+d + KST); return `${pad(x.getUTCHours())}:${pad(x.getUTCMinutes())}`; };

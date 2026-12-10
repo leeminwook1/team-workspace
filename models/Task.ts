@@ -111,6 +111,9 @@ const TaskSchema = new Schema(
     },
     teamPipes: { type: [TeamPipeSchema], default: [] },
 
+    // 확정도 — confirmed(확정) / tentative(미정, 점선·알림 없음) / proposed(제안, 부장단·과장만 보임) (lib/certainty.ts)
+    certainty: { type: String, enum: ["confirmed", "tentative", "proposed"], default: "confirmed" },
+
     // 작업 단계 — 분류에 정한 단계를 일정마다 체크 (촬영 진행과 별개, 모든 과)
     work: {
       type: [{ _id: false, name: { type: String, required: true, maxlength: 20 }, doneAt: { type: Date, default: null }, doneBy: { type: Schema.Types.ObjectId, ref: "User", default: null } }],

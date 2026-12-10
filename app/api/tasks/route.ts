@@ -25,6 +25,7 @@ import { serializePipeline, isShootCategory, defaultReportDue } from "@/lib/pipe
 import { initWork } from "@/lib/workSteps";
 import { Category } from "@/models/Category";
 import { linksFor, resolveLink, notifyLinked } from "@/lib/taskLinks";
+import { cleanCertainty, certaintyScope } from "@/lib/certainty";
 
 function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: string }[]>, meId?: string, nameById?: Map<string, string>, stepsByTeam?: Map<string, StepKey[]>, links?: Map<string, any[]>) {
   const primary = t.teamIds?.[0] ? String(t.teamIds[0]._id ?? t.teamIds[0]) : "";
@@ -40,6 +41,7 @@ function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: str
       ? { id: String(t.categoryId._id ?? t.categoryId), name: t.categoryId.name ?? "", color: t.categoryId.color ?? "#8b95a1", isShoot: isShootCategory(t.categoryId.name, t.categoryId.isShoot) }
       : null,
     work: (t.work ?? []).map((w: any) => ({ name: w.name, doneAt: w.doneAt ?? null })), // 작업 단계
+    certainty: t.certainty ?? "confirmed", // 확정도
     assignees: (t.assignees ?? []).map((a: any) => ({
       id: String(a._id ?? a),
       name: a.name ?? "",
@@ -92,6 +94,7 @@ export async function GET(req: Request) {
     q.teamIds = team && scope.includes(team) ? team : { $in: scope };
   }
 
+  Object.assign(q, certaintyScope(user)); // 제안 일정은 부장단·과장만
   const tasks = await Task.find(q)
     .populate("teamIds", "name color")
     .populate("categoryId", "name color isShoot")
@@ -169,8 +172,11 @@ export async function POST(req: Request) {
   for (const [rid, uid] of Object.entries(resourceOwners ?? {})) {
     if ((resourceIds ?? []).includes(rid) && ownerAllowed.has(uid)) owners[rid] = uid;
   }
+  const certainty = cleanCertainty(d.certainty, user); // 확정도 — 미정·제안은 알림을 보내지 않는다
+  const quiet = certainty !== "confirmed";
   const base = {
     ...fields,
+    certainty,
     assignees: validAssignees,
     categoryId: d.categoryId || null,
     createdBy: user.id,
@@ -195,7 +201,7 @@ export async function POST(req: Request) {
   }
 
   // 담당자로 지정된 사람에게 알림 (등록자 본인 제외)
-  const notifyAssignees = (taskId: string) =>
+  const notifyAssignees = async (taskId: string) => quiet ? undefined :
     notify(validAssignees.filter((a) => a !== user.id), {
       type: "task_assigned",
       title: "새 업무에 담당자로 지정됐어요",
@@ -252,8 +258,9 @@ export async function POST(req: Request) {
     }
     await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetTitle: task.title });
     await notifyAssignees(String(task._id));
-    if (rsvp) await sendRsvpRequest(task, rsvpTargets); // 등록한 사람도 같은 메시지를 받는다 (텔레그램에서 바로 응답·현황 확인)
-    if (split) await notifyPartnerAsk(task, String(deptId), user.id);
+    // 미정·제안 일정은 참석 확인·가능 여부를 아직 보내지 않는다 — 확정하면 그때 보낸다
+    if (rsvp && !quiet) await sendRsvpRequest(task, rsvpTargets); // 등록한 사람도 같은 메시지를 받는다 (텔레그램에서 바로 응답·현황 확인)
+    if (split && !quiet) await notifyPartnerAsk(task, String(deptId), user.id);
     if (link) await notifyLinked(link.target, task.title, (await getDeptById(deptId))?.name ?? "다른 과", user.id);
     // 동시 예약으로 일부 장비 연동이 밀렸으면 성공(201)이되 경고를 함께 반환
     const warning = raced.length > 0 ? `동시 예약으로 일부 장비 연동에 실패했어요: ${raced.join(", ")}` : undefined;

@@ -6,6 +6,7 @@ import "@/models/Resource";
 import "@/models/User";
 import { notify } from "./notify";
 import { eveValid } from "./noticeMarks";
+import { CONFIRMED } from "./certainty";
 
 // 촬영 안내 — 촬영(촬영 카테고리 또는 촬영 진행 관리가 켜진 일정)의 담당자에게
 // 시간·장소·함께 가는 사람·연동 장비(내가 챙길 장비 포함)를 한 번에 보낸다.
@@ -60,7 +61,7 @@ export async function sendShootBrief(t: any, titlePrefix: string) {
  *  전날 저녁에 이미 안내한 일정도 포함해서 돌려줘 오늘 마감 알림이 따로 가지 않게) */
 export async function sendShootBriefs(start: Date, end: Date) {
   const shootCats = await shootCategoryIds();
-  const tasks: any[] = await Task.find({
+  const tasks: any[] = await Task.find({ ...CONFIRMED, 
     startDate: { $gte: start, $lt: end },
     status: { $ne: "done" },
     $or: [{ categoryId: { $in: shootCats } }, { "pipeline.on": true }],

@@ -5,6 +5,7 @@ import { Category } from "@/models/Category";
 import { User } from "@/models/User";
 import { esc, sendTelegram, telegramEnabled } from "./telegram";
 import { getDepts, getDeptById } from "./dept";
+import { CONFIRMED } from "./certainty";
 
 // 주간 촬영 보고 — 지난주 촬영 + 이번 주 촬영 예정 (날짜·시간·장소·촬영 인원)
 // "촬영" = 촬영 카테고리 일정 또는 촬영 진행 관리가 켜진 일정 (통계와 같은 기준). 주는 월~일(KST), 시작일 기준.
@@ -31,7 +32,7 @@ type Shoot = { title: string; startDate: Date; endDate: Date; allDay: boolean; l
 
 async function loadShoots(teamId: string, from: Date, to: Date): Promise<Shoot[]> {
   const shootCats = (await Category.find(SHOOT_CAT_QUERY).select("_id").lean()).map((c: any) => c._id);
-  const list: any[] = await Task.find({
+  const list: any[] = await Task.find({ ...CONFIRMED, 
     teamIds: teamId,
     startDate: { $gte: from, $lt: to },
     $or: [{ categoryId: { $in: shootCats } }, { "pipeline.on": true }],

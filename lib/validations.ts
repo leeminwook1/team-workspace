@@ -28,6 +28,7 @@ export const registerSchema = z.object({
 });
 
 export const taskCreateSchema = z.object({
+  certainty: z.enum(["confirmed", "tentative", "proposed"]).optional(), // 확정도 (lib/certainty.ts)
   title: z.string().min(1, "제목을 입력하세요").max(120),
   description: z.string().max(2000).optional().default(""),
   teamIds: z.array(objectId).optional().default([]), // 부장단·관리자가 고른 과 (과원은 서버가 자기 과로)
@@ -56,6 +57,7 @@ export const taskCreateSchema = z.object({
 });
 
 export const taskUpdateSchema = z.object({
+  certainty: z.enum(["confirmed", "tentative", "proposed"]).optional(), // 확정도 (lib/certainty.ts)
   title: z.string().min(1).max(120).optional(),
   description: z.string().max(2000).optional(),
   teamIds: z.array(objectId).min(1).optional(),

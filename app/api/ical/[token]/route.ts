@@ -5,6 +5,7 @@ import { PersonalEvent } from "@/models/PersonalEvent";
 import { Absence } from "@/models/Absence";
 import "@/models/Team";
 import { ABSENCE_LABEL, type AbsenceType } from "@/lib/absenceTypes";
+import { CONFIRMED } from "@/lib/certainty";
 
 export const dynamic = "force-dynamic";
 
@@ -75,7 +76,7 @@ export async function GET(_req: Request, { params }: { params: { token: string }
   const to = new Date(Date.now() + 365 * 86_400_000); // 1년 뒤까지
 
   const [tasks, personals, absences]: [any[], any[], any[]] = await Promise.all([
-    Task.find({ assignees: me._id, startDate: { $lt: to }, endDate: { $gt: from } })
+    Task.find({ ...CONFIRMED,  assignees: me._id, startDate: { $lt: to }, endDate: { $gt: from } })
       .populate("teamIds", "name").select("title startDate endDate allDay location status teamIds updatedAt").lean(),
     PersonalEvent.find({ userId: me._id, startDate: { $lt: to }, endDate: { $gt: from } })
       .select("title startDate endDate allDay location memo updatedAt").lean(),

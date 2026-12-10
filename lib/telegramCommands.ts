@@ -26,6 +26,7 @@ import { buildWeeklyReport } from "./weeklyReport";
 import { defaultReportDue } from "./pipeline";
 import { resolveDeptId, deptByName, getDeptById, deptHas, getDepts } from "@/lib/dept";
 import { ownOrSharedFilter } from "@/lib/scope";
+import { certaintyScope } from "./certainty";
 
 // 명령 응답 — 문자열(플레인) 또는 서식·버튼 포함 객체. warn = 등록 안 됨(중복 경고 등)
 export type TgReply = string | { text: string; html?: boolean; buttons?: TgButton[][]; warn?: boolean };
@@ -704,7 +705,7 @@ async function listDay(user: SessionUser, offset: number): Promise<TgReply> {
     if (scope.length === 0) return "소속 팀이 없어 조회할 일정이 없어요.";
     q.teamIds = { $in: scope };
   }
-  const tasks: any[] = await Task.find(q).populate("teamIds", "name").sort({ allDay: -1, startDate: 1 }).limit(15).lean();
+  const tasks: any[] = await Task.find({ ...certaintyScope(user), ...q }).populate("teamIds", "name").sort({ allDay: -1, startDate: 1 }).limit(15).lean();
   const label = offset === 0 ? "오늘" : "내일";
   if (tasks.length === 0) return `${label}은 등록된 일정이 없어요. 🎉`;
 
@@ -732,7 +733,7 @@ async function listWeek(user: SessionUser): Promise<TgReply> {
     if (scope.length === 0) return "소속 팀이 없어 조회할 일정이 없어요.";
     q.teamIds = { $in: scope };
   }
-  const tasks: any[] = await Task.find(q).populate("teamIds", "name").sort({ allDay: -1, startDate: 1 }).limit(40).lean();
+  const tasks: any[] = await Task.find({ ...certaintyScope(user), ...q }).populate("teamIds", "name").sort({ allDay: -1, startDate: 1 }).limit(40).lean();
   if (tasks.length === 0) return "이번 주 등록된 일정이 없어요. 🎉";
 
   const fmtD = (d: Date) => `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
@@ -760,7 +761,7 @@ async function listWeek(user: SessionUser): Promise<TgReply> {
 
 // ── /내일정 — 내가 담당인 미완료 업무 (마감 임박순, 지연 표시) ──
 async function listMyTasks(user: SessionUser): Promise<TgReply> {
-  const tasks: any[] = await Task.find({ assignees: user.id, status: { $in: ["todo", "in_progress"] } })
+  const tasks: any[] = await Task.find({ ...certaintyScope(user), assignees: user.id, status: { $in: ["todo", "in_progress"] } })
     .populate("teamIds", "name")
     .sort({ endDate: 1 })
     .limit(15)
@@ -788,7 +789,7 @@ async function completeMyTask(user: SessionUser, args: string): Promise<TgReply>
   const key = args.trim();
   if (!key) return "사용법: /완료 3 (번호는 /내일정에서 확인) 또는 /완료 제목 일부";
   // /내일정과 같은 정렬·범위로 다시 조회해 번호를 맞춘다
-  const tasks: any[] = await Task.find({ assignees: user.id, status: { $in: ["todo", "in_progress"] } })
+  const tasks: any[] = await Task.find({ ...certaintyScope(user), assignees: user.id, status: { $in: ["todo", "in_progress"] } })
     .sort({ endDate: 1 })
     .limit(15)
     .lean();
@@ -836,7 +837,7 @@ async function searchTasks(user: SessionUser, keyword: string): Promise<TgReply>
     if (scope.length === 0) return "소속 팀이 없어 조회할 일정이 없어요.";
     q.teamIds = { $in: scope };
   }
-  const tasks: any[] = await Task.find(q).populate("teamIds", "name").sort({ startDate: 1 }).limit(15).lean();
+  const tasks: any[] = await Task.find({ ...certaintyScope(user), ...q }).populate("teamIds", "name").sort({ startDate: 1 }).limit(15).lean();
   if (tasks.length === 0) return `🔍 "${key}" 일정을 못 찾았어요. (최근 30일~미래 기준)`;
 
   const lines = tasks.map((t) => {

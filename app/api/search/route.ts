@@ -10,6 +10,7 @@ import "@/models/Team";
 import "@/models/ResourceCategory";
 import { requireActiveUser, json } from "@/lib/api";
 import { visibleTeamIds, canUseDirectives } from "@/lib/permissions";
+import { certaintyScope } from "@/lib/certainty";
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -32,7 +33,7 @@ export async function GET(req: Request) {
     if (scope.length === 0) taskQ.teamIds = { $in: [] };
     else taskQ.teamIds = { $in: scope };
   }
-  const tasks = await Task.find(taskQ)
+  const tasks = await Task.find({ ...taskQ, ...certaintyScope(user) })
     .populate("teamIds", "name color")
     .sort({ startDate: -1 })
     .limit(5)
