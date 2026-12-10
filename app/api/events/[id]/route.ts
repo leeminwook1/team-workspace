@@ -179,11 +179,12 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const prevDone = new Map((ev.milestones ?? []).map((m: any) => [String(m._id), m.doneAt]));
     const prevBy = new Map((ev.milestones ?? []).map((m: any) => [String(m._id), m.createdBy ?? null]));
     const hiddenMs = (ev.milestones ?? []).filter((m: any) => !canSeeItem(user, m)).map((m: any) => (m.toObject ? m.toObject() : m));
-    ev.milestones = [...hiddenMs, ...d.milestones.map((m) => ({
+    const hiddenMsIds = new Set(hiddenMs.map((m: any) => String(m._id)));
+    ev.milestones = [...hiddenMs, ...d.milestones.filter((m) => !(m.id && hiddenMsIds.has(m.id))).map((m) => ({
       ...(m.id && mongoose.isValidObjectId(m.id) ? { _id: m.id } : {}),
       title: m.title,
       offset: m.offset ?? null,
-      date: m.offset === null || m.offset === undefined ? (m.date ? new Date(m.date) : null) : null,
+      date: m.offset === null || m.offset === undefined ? (m.date && !isNaN(+new Date(m.date)) ? new Date(m.date) : null) : null,
       done: !!m.done,
       time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "",
       doneAt: m.done ? (m.id ? prevDone.get(m.id) ?? new Date() : new Date()) : null,
@@ -227,7 +228,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const reviewFor: { owner: string; title: string }[] = []; // 점검 요청 (맡긴 사람에게)
   if (d.items !== undefined) {
     // 할 일 전체 비우기(N>0 → 0)는 행사 삭제 권한이 있는 사람만 — 편집권한만으로 전체 파괴 방지
-    if ((ev.items ?? []).length > 0 && d.items.length === 0 && !canDeleteEvent(user, String(ev.createdBy))) {
+    // (내가 볼 수 있는 할 일 기준 — 못 보는 할 일은 어차피 그대로 남으니 '전체 비우기'가 아니다)
+    if ((ev.items ?? []).some((it: any) => canSeeItem(user, it)) && d.items.length === 0 && !canDeleteEvent(user, String(ev.createdBy))) {
       return json({ error: "행사 할 일 전체를 비우려면 행사 삭제 권한이 필요합니다." }, 403);
     }
     const before = new Map((ev.items ?? []).map((it: any) => [String(it._id), it.assigneeId ? String(it.assigneeId) : ""]));
@@ -252,10 +254,15 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
         if (!mayEdit(team)) { next.push(prev.toObject ? prev.toObject() : prev); continue; } // 다른 과 할 일 — 그대로
         const moveTo = allTeamsOk && it.teamId && evTeams.includes(String(it.teamId)) ? String(it.teamId) : team; // 과 옮기기는 부장단·관리자만
         // 점검 — 맡긴 사람이 따로 있으면, 다른 사람이 완료를 누를 때 '점검 대기'로
-        const owner = prev.ownerId ? String(prev.ownerId) : (it.assigneeId && it.assigneeId !== user.id ? user.id : null);
+        // 맡긴 사람은 담당자를 새로 정해 준 사람 — 날짜·메모만 고친 사람이 맡긴 사람이 되지 않게
+        const prevAssignee = prev.assigneeId ? String(prev.assigneeId) : "";
+        const owner = prev.ownerId ? String(prev.ownerId) : (it.assigneeId && it.assigneeId !== user.id && it.assigneeId !== prevAssignee ? user.id : null);
         let status = it.status ?? "todo";
-        if (status === "done" && prev.status !== "done" && owner && owner !== user.id) { status = "review"; reviewFor.push({ owner, title: it.title }); }
-        next.push({ _id: prev._id, title: it.title, status, teamId: moveTo, assigneeId: it.assigneeId || null, ownerId: owner, createdBy: prev.createdBy ?? null, visibility: cleanVis(it.visibility), dueDate: it.dueDate ? new Date(it.dueDate) : null, note: it.note ?? "" });
+        if (status === "done" && prev.status !== "done" && owner && owner !== user.id) {
+          status = "review";
+          if (prev.status !== "review") reviewFor.push({ owner, title: it.title }); // 이미 점검 대기면 다시 알리지 않는다
+        }
+        next.push({ _id: prev._id, title: it.title, status, teamId: moveTo, assigneeId: it.assigneeId || null, ownerId: owner, createdBy: prev.createdBy ?? (cleanVis(it.visibility) !== "all" ? user.id : null), visibility: cleanVis(it.visibility), dueDate: it.dueDate ? new Date(it.dueDate) : null, note: it.note ?? "" });
       } else {
         // 새 할 일 — 부장단·관리자는 고른 과, 그 외에는 우리 과 (합류하지 않은 과는 추가 불가)
         const team = allTeamsOk ? (it.teamId && evTeams.includes(String(it.teamId)) ? String(it.teamId) : firstTeam) : myTeam;

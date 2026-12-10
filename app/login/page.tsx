@@ -32,7 +32,7 @@ export default function LoginPage() {
       <div className="login-hero">
         <div className="brand">
           <img className="glyph glyph-img" src="/chq-icon.svg" alt="" />
-          <span className="word">C<b>HQ</b></span>
+          <span className="word">허<b>브</b></span>
           <span className="brand-tag">문화부</span>
         </div>
         <div>

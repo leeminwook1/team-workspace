@@ -91,7 +91,7 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged, askKi
                   <button type="button" className="task-prog-add" disabled={busy}
                     onClick={async () => {
                       const ok = await confirm({ title: `${t.name}에 묻기`, message: `${t.name} 과원에게만 이 촬영이 가능한지 묻는 알림(텔레그램 포함)을 보낼까요? 가능한 사람 중에서 담당자를 고를 수 있어요.`, confirmText: "보내기" });
-                      if (ok) { const d = await call("PATCH", { on: true, kind: "shoot", team: t.id }); if (d) setMsg(`${t.name} ${d.sent}명에게 알림을 보냈어요.`); }
+                      if (ok) { const d = await call("PATCH", { on: true, kind: "shoot", team: t.id }); if (d) setMsg(d.held ? "미정 일정이라 지금은 알리지 않아요. 확정하면 답 안 한 사람에게 알림이 가요." : `${t.name} ${d.sent}명에게 알림을 보냈어요.`); }
                     }}>
                     <span aria-hidden>📸</span> 우리 과에 묻기 <em>({t.name} 과원에게만 가능·불가 묻고 담당자 고르기)</em>
                   </button>
@@ -115,7 +115,7 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged, askKi
             const ok = await confirm(shootAsk
               ? { title: "촬영 가능 여부 묻기", message: "과원에게 이 촬영이 가능한지 묻는 알림(텔레그램 포함)을 보낼까요? 공동 촬영이면 우리 과에만 먼저 물어요. 가능한 사람 중에서 담당자를 고를 수 있어요.", confirmText: "보내기" }
               : { title: "참석 확인 받기", message: "과원 전체에게 참석 여부를 묻는 알림(텔레그램 포함)을 보낼까요?", confirmText: "보내기" });
-            if (ok) { const d = await call("PATCH", { on: true, kind: askKind }); if (d) setMsg(`${d.sent}명에게 알림을 보냈어요.`); }
+            if (ok) { const d = await call("PATCH", { on: true, kind: askKind }); if (d) setMsg(d.held ? "미정 일정이라 지금은 알리지 않아요. 확정하면 답 안 한 사람에게 알림이 가요." : `${d.sent}명에게 알림을 보냈어요.`); }
           }}>
           {shootAsk
             ? <><span aria-hidden>📸</span> 촬영 가능 여부 묻기 <em>(과원에게 가능·불가 묻고 담당자 고르기)</em></>
@@ -162,7 +162,7 @@ function Body({ sum, people, teamName, canEdit, busy, reason, setReason, call, s
             }}>마감하기</button>
         ) : (
           <button type="button" className="rsv-linkbtn" disabled={busy}
-            onClick={async () => { const d = await call("PATCH", { on: true }); if (d) setMsg(d.sent ? `미응답 ${d.sent}명에게 다시 물어봤어요.` : "다시 켰어요."); }}>다시 켜기</button>
+            onClick={async () => { const d = await call("PATCH", { on: true }); if (d) setMsg(d.held ? "미정 일정이라 지금은 알리지 않아요. 확정하면 답 안 한 사람에게 알림이 가요." : d.sent ? `미응답 ${d.sent}명에게 다시 물어봤어요.` : "다시 켰어요."); }}>다시 켜기</button>
         ))}
       </div>
 
@@ -239,7 +239,7 @@ function Body({ sum, people, teamName, canEdit, busy, reason, setReason, call, s
         ) : <b>{sum.deadline ? kstDay(sum.deadline).slice(5).replace("-", "/") : "없음"}</b>}
         {canEdit && sum.none > 0 && (
           <button type="button" className="btn btn-line btn-sm rsvp-remind" disabled={busy}
-            onClick={async () => { const d = await call("PATCH", { remind: true }); if (d) setMsg(`${d.sent}명에게 다시 알렸어요.`); }}>
+            onClick={async () => { const d = await call("PATCH", { remind: true }); if (d) setMsg(d.held ? "미정 일정이라 지금은 알리지 않아요. 확정하면 답 안 한 사람에게 알림이 가요." : `${d.sent}명에게 다시 알렸어요.`); }}>
             미응답 {sum.none}명에게 다시 알림
           </button>
         )}

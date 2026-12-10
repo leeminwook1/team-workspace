@@ -1,3 +1,4 @@
+import { certaintyScope } from "./certainty";
 import { Task } from "@/models/Task";
 import { Meeting } from "@/models/Meeting";
 import "@/models/Category";
@@ -46,7 +47,8 @@ async function collect(user: SessionUser, from: Date, to: Date) {
   const lead = isDeptLead(user.role) && !!user.teamId;
   const who = lead ? { teamIds: user.teamId } : { $or: [{ assignees: user.id }, { createdBy: user.id }] };
   const [tasks, meetings]: any[][] = await Promise.all([
-    Task.find({ ...who, startDate: { $lt: to }, endDate: { $gte: from } })
+    // 달력과 같게 — 제안 일정은 부장단·과장만, 지운 일정은 빼고
+    Task.find({ ...who, ...certaintyScope(user), deletedAt: null, startDate: { $lt: to }, endDate: { $gte: from } })
       .select("title startDate endDate allDay status location categoryId").populate("categoryId", "name").sort({ startDate: 1 }).limit(120).lean(),
     Meeting.find({ status: { $in: ["confirmed", "done"] }, startAt: { $gte: from, $lt: to }, $or: [{ hostId: user.id }, { guestId: user.id }] })
       .select("hostId guestId startAt").populate("hostId", "name").populate("guestId", "name").sort({ startAt: 1 }).lean(),

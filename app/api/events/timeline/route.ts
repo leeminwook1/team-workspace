@@ -3,6 +3,7 @@ import { Event } from "@/models/Event";
 import "@/models/Team";
 import { json, requireActiveUser } from "@/lib/api";
 import { milestoneDate } from "@/lib/eventTemplates";
+import { canSeeItem } from "@/lib/itemVisibility";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 // 그 기간에 걸치는 행사(준비 기간 포함)·세부 행사 + 상시·보류 프로젝트(날짜 없어도). 마일스톤(시간·회차·유형) 포함.
 // 막대: 준비(prepStart, 없으면 가장 이른 할 일 마감) → 행사(eventDate ~ endDate)
 export async function GET(req: Request) {
-  const { error } = await requireActiveUser();
+  const { user, error } = await requireActiveUser();
   if (error) return error;
   const sp = new URL(req.url).searchParams;
   let from: Date, to: Date;
@@ -51,7 +52,7 @@ export async function GET(req: Request) {
       teams: (e.teamIds ?? []).filter(Boolean).map((t: any) => ({ id: String(t._id), name: t.name, color: t.color })),
       done: items.filter((i: any) => i.status === "done").length, total: items.length,
       closed: !!e.closedAt, color: e.color || "", ongoing: !!e.ongoing, onHold: !!e.onHold,
-      milestones: (e.milestones ?? []).map((m: any) => ({ title: m.title, date: milestoneDate(m, e.eventDate)?.toISOString() ?? null, time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "", done: !!m.done }))
+      milestones: (e.milestones ?? []).filter((m: any) => canSeeItem(user, m)).map((m: any) => ({ title: m.title, date: milestoneDate(m, e.eventDate)?.toISOString() ?? null, time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "", done: !!m.done }))
         .filter((m: any) => m.date),
     };
   };

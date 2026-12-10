@@ -44,7 +44,8 @@ export async function formAutofill(teamId: string, period: string, onlyUser: str
     // 우리 과가 합류한 진행 중 행사 (끝나지 않은 것)
     Event.find({ deletedAt: null, closedAt: null, teamIds: teamId }).select("title items eventDate").lean() as Promise<any[]>,
     User.find({ status: "active", teamId }).select("name role").lean() as Promise<any[]>,
-    Directive.find({ teamId, status: { $nin: ["done"] }, kind: { $ne: "self" } }).select("title dueDate status assignments").lean() as Promise<any[]>,
+    // TODO — 과원은 TODO 화면처럼 내가 받은 것만 (다른 사람이 받은 TODO는 안 보임)
+    Directive.find({ teamId, status: { $nin: ["done"] }, kind: { $ne: "self" }, ...(onlyUser ? { "assignments.userId": onlyUser } : {}) }).select("title dueDate status assignments").lean() as Promise<any[]>,
     Absence.find({ teamId, startDate: { $lt: new Date(r.thisTo.getTime() + 21 * DAY) }, endDate: { $gte: r.lastFrom } }).populate("userId", "name").sort({ startDate: 1 }).lean() as Promise<any[]>,
   ]);
   const evTitle = new Map(events.map((e) => [String(e._id), e.title as string]));
@@ -82,7 +83,7 @@ export async function formAutofill(teamId: string, period: string, onlyUser: str
     jobs.get(String(it.assigneeId))?.push(`- ${it.title}${it.dueDate ? `(${mdShort(it.dueDate)})` : ""}`);
   }
   for (const d of todos) for (const a of d.assignments ?? []) {
-    if (a.done) continue;
+    if (a.done || (onlyUser && String(a.userId) !== onlyUser)) continue;
     jobs.get(String(a.userId))?.push(`- ${a.note?.trim() ? `${d.title} — ${a.note.trim()}` : d.title}${d.dueDate ? `(${mdShort(d.dueDate)})` : ""}`);
   }
   const rolesText = people.map((m, i) => `${i + 1}) ${m.name}\n${(jobs.get(String(m._id)) ?? []).join("\n") || "- "}`).join("\n");

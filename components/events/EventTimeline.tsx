@@ -89,7 +89,9 @@ export default function EventTimeline({ teams }: { teams: Team[] }) {
     const has = (r: Row) => !team || r.teams.some((t) => t.id === team);
     const kids = new Map<string, Row[]>();
     for (const r of rows) if (r.parentId) kids.set(r.parentId, [...(kids.get(r.parentId) ?? []), r]);
-    const tops = rows.filter((r) => r.start && (!r.parentId || !rows.some((p) => p.id === r.parentId)))
+    // 큰 행사가 날짜 없는(상시·보류) 프로젝트면 날짜 있는 세부 행사를 맨 위 줄로 올려 보여 준다
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const tops = rows.filter((r) => r.start && (!r.parentId || !byId.get(r.parentId)?.start))
       .sort((a, b) => Date.parse(a.prep ?? a.start!) - Date.parse(b.prep ?? b.start!));
     const out: { row: Row; child: boolean }[] = [];
     for (const t of tops) {

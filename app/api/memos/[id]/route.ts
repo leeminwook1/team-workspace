@@ -6,7 +6,7 @@ import { User } from "@/models/User";
 import { json, requireActiveUser, badId } from "@/lib/api";
 import { sendMemoAsk, sendMemoAnswer } from "@/lib/memos";
 import { resolveDeptId } from "@/lib/dept";
-import { canCreateDirective } from "@/lib/permissions";
+import { canCreateDirective, isBoardRole, isDeptLead } from "@/lib/permissions";
 import { notify } from "@/lib/notify";
 import { touchChanged } from "@/lib/changes";
 
@@ -57,8 +57,14 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       m.convertedTo = `task:${String(t._id)}`;
     } else {
       // 할 일로 — 받는 사람이 있고 지시할 수 있으면 그 사람에게 지시, 아니면 내 직접 할 일
-      const ask: any = m.askUserId ? await User.findById(m.askUserId).select("teamId").lean() : null;
-      const delegate = !!ask?.teamId && canCreateDirective(user) && String(m.askUserId) !== user.id;
+      // TODO 보내기 규칙(POST /api/directives)과 같게 — 부장단 → 과장, 과장·부과장 → 우리 과 사람, 관리자 → 아무 과 사람
+      const ask: any = m.askUserId ? await User.findOne({ _id: m.askUserId, status: "active" }).select("teamId role").lean() : null;
+      const askable = !!ask?.teamId && (
+        user.role === "admin" ? true
+        : isBoardRole(user.role) ? ask.role === "leader"
+        : isDeptLead(user.role) ? !!user.teamId && String(ask.teamId) === String(user.teamId)
+        : false);
+      const delegate = askable && canCreateDirective(user) && String(m.askUserId) !== user.id;
       const dept = await resolveDeptId(user, delegate ? String(ask.teamId) : null);
       if (!dept) return json({ error: "어느 과 할 일인지 정할 수 없어요." }, 400);
       const dir = await Directive.create({
@@ -79,7 +85,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (["check", "discuss", "decide"].includes(body.kind)) m.kind = body.kind;
   if (["me", "leads", "all"].includes(body.visibility)) m.visibility = body.visibility;
   if (body.dueDate !== undefined) m.dueDate = body.dueDate ? new Date(body.dueDate) : null;
-  if (body.askUserId !== undefined) m.askUserId = typeof body.askUserId === "string" && /^[0-9a-f]{24}$/i.test(body.askUserId) ? body.askUserId : null;
+  if (body.askUserId !== undefined) {
+    const id = typeof body.askUserId === "string" && /^[0-9a-f]{24}$/i.test(body.askUserId) ? body.askUserId : null;
+    if (id && !(await User.exists({ _id: id, status: "active" }))) return json({ error: "받는 사람을 찾을 수 없어요." }, 400);
+    m.askUserId = id;
+  }
   await m.save();
   if (m.askUserId && String(m.askUserId) !== prevAsk && body.notify !== false && String(m.askUserId) !== user.id) await sendMemoAsk(m, user.name ?? "");
   await touchChanged("memo");

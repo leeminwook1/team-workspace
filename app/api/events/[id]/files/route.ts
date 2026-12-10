@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 const cat = (v: unknown) => (FILE_CATS.some((c) => c.key === v) ? String(v) : "etc");
 
 // POST /api/events/:id/files — 자료 올리기 (합류한 과·부장단)
-//  · multipart: file + category  → 파일 (파일당 10MB, 행사당 300MB)
+//  · multipart: file + category  → 파일 (파일당 4MB, 행사당 300MB)
 //  · JSON { kind: "link", url, name, category } → 링크 (큰 원본은 드라이브 링크로)
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   { const bad = badId(params.id); if (bad) return bad; }
@@ -45,7 +45,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!(file instanceof File)) return json({ error: "파일이 없어요." }, 400);
   const name = (String(form?.get("name") ?? "") || file.name || "파일").slice(0, 200);
   if (!allowedType(file.type, name)) return json({ error: "이미지·PDF·한글·오피스·텍스트·압축 파일만 올릴 수 있어요." }, 400);
-  if (file.size > MAX_FILE) return json({ error: "파일은 10MB까지예요. 큰 원본은 드라이브에 올리고 링크로 붙여 주세요." }, 400);
+  if (file.size > MAX_FILE) return json({ error: "파일은 4MB까지예요. 큰 원본은 드라이브에 올리고 링크로 붙여 주세요." }, 400);
   const used = (ev.files ?? []).reduce((n: number, f: any) => n + (f.size ?? 0), 0);
   if (used + file.size > MAX_EVENT_TOTAL) return json({ error: "이 행사 자료가 300MB를 넘어요. 오래된 자료를 정리하거나 링크로 붙여 주세요." }, 400);
   const ext = (name.match(/\.([a-z0-9]{1,6})$/i)?.[1] ?? "bin").toLowerCase();

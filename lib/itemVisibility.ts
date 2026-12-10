@@ -15,3 +15,8 @@ export function canSeeItem(u: SessionUser, it: { visibility?: string | null; cre
   return v === "leads" && (isBoardRole(u.role) || isDeptLead(u.role));
 }
 export const cleanVis = (v: unknown): Visibility => (v === "leads" || v === "me" ? v : "all");
+
+/** 행사 문서에서 이 사람이 못 보는 할 일·마일스톤을 뺀 사본 — 홈·간트·검색처럼 행사를 통째로 읽는 곳에서 */
+export function scrubEvent<T extends { items?: any[]; milestones?: any[] }>(u: SessionUser, e: T): T {
+  return { ...e, items: (e.items ?? []).filter((it) => canSeeItem(u, it)), milestones: (e.milestones ?? []).filter((m) => canSeeItem(u, m)) };
+}

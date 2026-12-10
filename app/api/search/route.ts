@@ -1,6 +1,7 @@
 import { connectDB } from "@/lib/mongodb";
 import { Task } from "@/models/Task";
 import { Event } from "@/models/Event";
+import { scrubEvent } from "@/lib/itemVisibility";
 import { Directive } from "@/models/Directive";
 import { directiveScope } from "@/lib/directives";
 import { teamFilter } from "@/lib/scope";
@@ -75,7 +76,10 @@ export async function GET(req: Request) {
       date: t.startDate, allDay: !!t.allDay,
       teams: (t.teamIds ?? []).filter(Boolean).map(team).filter(Boolean),
     })),
-    events: events.map((e: any) => ({
+    // 🔒·👔 할 일은 볼 수 있는 사람에게만 — 못 보는 할 일 제목으로만 걸린 행사는 결과에서 뺀다
+    events: events.map((e: any) => scrubEvent(user, e))
+      .filter((e: any) => [e.title, e.location, e.description].some((x) => rx.test(x ?? "")) || (e.items ?? []).some((i: any) => rx.test(i.title ?? "")))
+      .map((e: any) => ({
       id: String(e._id), title: e.title, eventDate: e.eventDate,
       teams: (e.teamIds ?? []).filter(Boolean).map(team).filter(Boolean),
       itemsTotal: (e.items ?? []).length,

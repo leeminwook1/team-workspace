@@ -98,7 +98,7 @@ export function InstallBanner() {
     <div className="pwa-banner" role="dialog" aria-label="앱으로 설치">
       <img src="/icon-192.png" alt="" className="pwa-banner-icon" />
       <div className="pwa-banner-body">
-        <b>CHQ를 앱으로 설치하세요</b>
+        <b>허브를 앱으로 설치하세요</b>
         <span>{env === "prompt" ? "홈 화면에서 바로 열리고 더 빨라요." : <InstallSteps env={env} />}</span>
       </div>
       {env === "prompt" && <button type="button" className="pwa-banner-btn" onClick={async () => { if (await install()) close(); }}>설치</button>}

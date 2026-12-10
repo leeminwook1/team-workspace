@@ -6,6 +6,7 @@ import "@/models/Team";
 import { CONFIRMED } from "./certainty";
 import { EVENT_STAGES, EVENT_TEMPLATES, milestoneDate, type EventType } from "./eventTemplates";
 import type { SessionUser } from "./permissions";
+import { scrubEvent } from "./itemVisibility";
 
 // 부장 홈 위젯 데이터 — 프로젝트 D-day 카드 · 점검 대기 · 확인 필요 · 이번 주 마일스톤 · 밀린 일
 // (모든 사람이 위젯을 추가해 쓸 수 있고, 부장단은 기본 배치에 들어 있다)
@@ -30,7 +31,7 @@ export async function boardHomeData(user: SessionUser) {
   const dow = (new Date(today.getTime() + KST).getUTCDay() + 6) % 7; // 월=0
   const weekStart = new Date(today.getTime() - dow * DAY), weekEnd = new Date(weekStart.getTime() + 7 * DAY);
 
-  const [events, reviewDirs, memos, lateTasks, lateDirs, delegatedLate]: any[][] = await Promise.all([
+  const [eventsRaw, reviewDirs, memos, lateTasks, lateDirs, delegatedLate]: any[][] = await Promise.all([
     Event.find({ deletedAt: null, closedAt: null, parentId: null }).populate("teamIds", "name color").lean(),
     Directive.find({ createdBy: user.id, status: "review" }).select("title updatedAt").sort({ updatedAt: -1 }).limit(10).lean(),
     Memo.find({ status: "open", $or: [{ askUserId: user.id }, { createdBy: user.id }] }).populate("askUserId", "name").populate("createdBy", "name").sort({ dueDate: 1, createdAt: -1 }).limit(30).lean(),
@@ -38,6 +39,9 @@ export async function boardHomeData(user: SessionUser) {
     Directive.find({ "assignments.userId": user.id, status: { $in: ["todo", "in_progress"] }, dueDate: { $lt: today } }).select("title dueDate assignments").limit(10).lean(),
     Directive.find({ createdBy: user.id, kind: { $ne: "self" }, status: { $in: ["todo", "in_progress"] }, dueDate: { $lt: today } }).select("title dueDate").limit(10).lean(),
   ]);
+
+  // 🔒·👔 할 일·마일스톤은 볼 수 있는 사람에게만 (카드 수·지연·다음 마일스톤·이번 주 마일스톤 모두)
+  const events = eventsRaw.map((e: any) => scrubEvent(user, e));
 
   // ── 프로젝트 카드 — 행사일 가까운 순, 상시·보류·날짜 없는 것은 뒤로
   const projects: WProject[] = events.map((e: any) => {

@@ -11,7 +11,7 @@ import { normalizeSteps, type StepKey } from "./pipeline";
 // - 과마다 사진과 맞춤 기능(촬영 진행·과제·행사 포지션·촬영 통계·사진 공모전)을 켜고 끈다.
 
 export const ORG_NAME = "문화부"; // 과들을 묶는 상위 조직 이름 (화면 문구용)
-export const APP_NAME = "CHQ";
+export const APP_NAME = "허브";
 
 export type DeptFeatures = { pipeline: boolean; assignments: boolean; eventPositions: boolean; stats: boolean; contests: boolean };
 export const FEATURE_KEYS = ["pipeline", "assignments", "eventPositions", "stats", "contests"] as const;

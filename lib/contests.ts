@@ -14,7 +14,7 @@ import { FIELD_KEYS, FIELDS, contestFieldsOf, type FieldKey } from "./fields";
 // 두 사이트 모두 robots.txt에서 수집을 허용한다. 하루 한 번, 목록 몇 쪽 + 처음 보는 공모전의 상세만 읽는다.
 // 사이트 구조가 바뀌면 0건이 되므로, 수집 결과(사이트별 건수·오류)를 돌려줘 크론 응답·관리자 알림에 쓴다.
 
-const UA = "Mozilla/5.0 (compatible; CHQ-contest-bot/1.0)";
+const UA = "Mozilla/5.0 (compatible; Hub-contest-bot/1.0)";
 const PAGES = 4; // 분류별 목록 쪽수 (쪽당 12~20건)
 
 export type ScrapedContest = {

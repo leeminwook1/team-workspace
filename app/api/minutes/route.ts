@@ -4,7 +4,7 @@ import { User } from "@/models/User";
 import { Task } from "@/models/Task";
 import "@/models/Team";
 import { json, limitWrites, requireActiveUser } from "@/lib/api";
-import { minutesSchema, seesAllDocs, serializeMinutes } from "@/lib/docs";
+import { minutesSchema, seesAllDocs, serializeMinutes, canSeeTaskForMinutes, visibleMinutesForTask } from "@/lib/docs";
 import { getDeptById } from "@/lib/dept";
 import { logActivity } from "@/lib/activity";
 import { touchChanged } from "@/lib/changes";
@@ -47,9 +47,11 @@ export async function POST(req: Request) {
   // 달력 일정에서 쓴 회의록 — 그 일정에 이미 회의록이 있으면 새로 만들지 않고 그걸 연다
   let taskId: string | null = null;
   if (d.taskId) {
-    const dup: any = await Minutes.findOne({ taskId: d.taskId, deletedAt: null }).select("_id").lean();
+    // 내가 볼 수 있는 회의록이 이미 있으면 그걸 열고, 볼 수 없는 일정이면 연결하지 않는다
+    const dup: any = await visibleMinutesForTask(user, d.taskId);
     if (dup) return json({ id: String(dup._id), existing: true }, 200);
-    if (await Task.exists({ _id: d.taskId })) taskId = d.taskId;
+    const t: any = await Task.findOne({ _id: d.taskId, deletedAt: null }).select("teamIds assignees rsvp createdBy certainty").lean();
+    if (t && canSeeTaskForMinutes(user, t)) taskId = d.taskId;
   }
   const m = await Minutes.create({ ...d, taskId, date: new Date(d.date), teamId, attendeeIds: valid.map((v: any) => v._id), createdBy: user.id });
   await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetType: "minutes", targetTitle: m.title });

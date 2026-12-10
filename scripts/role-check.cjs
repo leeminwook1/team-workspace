@@ -2,7 +2,7 @@
 // ① 화면 밖으로 넘치는 요소 ② 화면 오류(스크립트 에러) ③ 서버 오류(5xx) ④ 로그인 화면으로 튕김 을 찾는다.
 //
 // 실행 (개발 서버를 켠 상태에서):
-//   CHQ_TEST_PW=<테스트 계정 비밀번호> node scripts/role-check.cjs [주소=http://localhost:3000]
+//   CHQ_TEST_EMAILS=<과원,부과장,과장,부장단 이메일> CHQ_TEST_PW=<테스트 계정 비밀번호> node scripts/role-check.cjs [주소=http://localhost:3000]
 // 필요: npm i -D playwright-core, 이 PC의 Chrome (CHROME_PATH로 바꿀 수 있음)
 // 스크린샷은 scripts/.role-check/ 에 저장 (git에 올리지 않음). 비밀번호는 코드에 넣지 않는다 (공개 저장소).
 
@@ -14,15 +14,15 @@ try { ({ chromium } = require("playwright-core")); } catch { console.error("play
 const BASE = process.argv[2] || "http://localhost:3000";
 const PW = process.env.CHQ_TEST_PW;
 if (!PW) { console.error("CHQ_TEST_PW 환경변수에 테스트 계정 비밀번호를 넣어 주세요."); process.exit(1); }
+if ((process.env.CHQ_TEST_EMAILS ?? "").split(",").filter((x) => x.trim()).length !== 4) { console.error("CHQ_TEST_EMAILS 환경변수에 과원,부과장,과장,부장단 이메일 4개를 쉼표로 넣어 주세요."); process.exit(1); }
 const CHROME = process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const OUT = path.join(__dirname, ".role-check");
 fs.mkdirSync(OUT, { recursive: true });
 
 const ACCOUNTS = [
-  ["member", "test-member@team.com"],
-  ["vice", "test-vice@team.com"],
-  ["leader", "test-leader@team.com"],
-  ["board", "test-board@team.com"],
+  // 로그인 아이디는 저장소에 두지 않는다 — CHQ_TEST_EMAILS="과원,부과장,과장,부장단" (쉼표로 4개)
+  ...(process.env.CHQ_TEST_EMAILS ?? "").split(",").map((x) => x.trim()).filter(Boolean)
+    .map((email, i) => [["member", "vice", "leader", "board"][i], email]).filter(([k]) => k),
 ];
 const PAGES = ["/home", "/calendar", "/personal", "/polls", "/team", "/events", "/resources", "/pipeline", "/shoots", "/assignments", "/stats",
   "/directives", "/meetings", "/minutes", "/reports", "/notices", "/feedback", "/contests", "/collab", "/settings", "/help", "/admin"];

@@ -24,6 +24,7 @@ import AutoRefresh from "@/components/AutoRefresh";
 import { DEFAULT_LAYOUT, BOARD_LAYOUT, type WidgetSlot } from "@/lib/widgets";
 import { boardHomeData } from "@/lib/boardHome";
 import { isBoardRole } from "@/lib/permissions";
+import { scrubEvent } from "@/lib/itemVisibility";
 import { certaintyScope } from "@/lib/certainty";
 
 export const dynamic = "force-dynamic";
@@ -60,7 +61,7 @@ export default async function HomePage() {
 
   // 대시보드 쿼리는 상호 독립 — 병렬 실행으로 첫 로딩 단축
   const dirQ: any = pendingDirectiveQuery(user);
-  const [todayTasks, eventsRaw, pendingDirs, todayResv, pendingUsers, monthTasks, upcomingTasks, meDoc, myTasks, recentNotices] = (await Promise.all([
+  const [todayTasks, eventsAll, pendingDirs, todayResv, pendingUsers, monthTasks, upcomingTasks, meDoc, myTasks, recentNotices] = (await Promise.all([
     // 1) 오늘 일정 (조회 범위 내)
     noScope ? [] : Task.find(scoped({ startDate: { $lt: end }, endDate: { $gt: start } }))
       .populate("teamIds", "name color").sort({ allDay: -1, startDate: 1 }).limit(6).lean(),
@@ -90,6 +91,8 @@ export default async function HomePage() {
     Notice.find(noticeFilter(user)).populate("createdBy", "name").sort({ pinned: -1, createdAt: -1 }).limit(4).lean(),
   ])) as [any[], any[], any[], any[], number, any[], any[], any, any[], any[]];
 
+  // 🔒·👔 할 일은 볼 수 있는 사람에게만 (진행률·마감 임박)
+  const eventsRaw = (eventsAll as any[]).map((e) => scrubEvent(user, e));
   const upcoming = eventsRaw
     .filter((e) => !e.eventDate || new Date(e.eventDate) >= start)
     .slice(0, 3)

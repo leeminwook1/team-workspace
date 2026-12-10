@@ -39,7 +39,7 @@ export default function EventDocs({ eventId, docs, files, canEdit, meId, onChang
         if (/^image\/(jpeg|png|webp|heic|heif)$/i.test(f0.type) && f0.size > 600 * 1024) {
           body = await resizeImage(f0); name = name.replace(/\.(png|webp|heic|heif|jpe?g)$/i, "") + ".jpg";
         }
-        if (body.size > MAX_FILE) throw new Error(`"${f0.name}"은(는) 10MB가 넘어요. 드라이브에 올리고 링크로 붙여 주세요.`);
+        if (body.size > MAX_FILE) throw new Error(`"${f0.name}"은(는) 4MB가 넘어요. 드라이브에 올리고 링크로 붙여 주세요.`);
         const fd = new FormData();
         fd.append("file", body, name); fd.append("name", name); fd.append("category", upCat);
         const r = await fetch(`/api/events/${eventId}/files`, { method: "POST", body: fd });
@@ -98,7 +98,7 @@ export default function EventDocs({ eventId, docs, files, canEdit, meId, onChang
             <button className="btn btn-line btn-sm" onClick={() => setLinkOpen(true)}>🔗 링크</button>
             <input ref={inputRef} type="file" multiple hidden accept="image/*,.pdf,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.key,.pages,.numbers"
               onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
-            <span className="evdoc-hint">파일당 10MB · 사진은 자동으로 줄여요 · 큰 원본(영상·사진 전체)은 드라이브 링크로</span>
+            <span className="evdoc-hint">파일당 4MB · 사진은 자동으로 줄여요 · 큰 원본(영상·사진 전체)은 드라이브 링크로</span>
           </div>
         )}
         {err && <p className="err-msg">{err}</p>}

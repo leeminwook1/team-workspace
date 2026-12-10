@@ -82,7 +82,7 @@ export default function RegisterPage() {
       <div className="card auth-card">
         <div className="brand" style={{ marginBottom: 22 }}>
           <img className="glyph glyph-img" src="/chq-icon.svg" alt="" />
-          <span className="word">C<b>HQ</b></span>
+          <span className="word">허<b>브</b></span>
         </div>
         <h1>가입 신청</h1>
         <p className="sub">문화부 구성원이라면 누구나 — 소속 과를 고르고 승인 후 이용할 수 있어요.</p>

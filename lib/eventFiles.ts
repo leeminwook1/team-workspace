@@ -8,7 +8,8 @@ export const FILE_CATS: { key: string; label: string; emoji: string }[] = [
   { key: "settle", label: "정산", emoji: "🧾" },
   { key: "etc", label: "기타", emoji: "📎" },
 ];
-export const MAX_FILE = 10 * 1024 * 1024; // 파일당 10MB
+// 파일당 4MB — Vercel 함수 요청 본문 한도(4.5MB) 안쪽 (더 크면 서버에 닿기 전에 413으로 막힌다)
+export const MAX_FILE = 4 * 1024 * 1024;
 export const MAX_EVENT_TOTAL = 300 * 1024 * 1024; // 행사당 300MB
 
 export const isImage = (ct: string) => /^image\/(jpeg|png|webp|gif)$/.test(ct);

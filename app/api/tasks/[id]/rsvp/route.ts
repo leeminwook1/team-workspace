@@ -6,6 +6,7 @@ import { canEditTaskDoc, canSeeTeams, isTeamRole, type SessionUser } from "@/lib
 import { touchChanged } from "@/lib/changes";
 import { logActivity } from "@/lib/activity";
 import { notify } from "@/lib/notify";
+import { isConfirmed } from "@/lib/certainty";
 import { getDepts } from "@/lib/dept";
 import {
   RSVP_STATUSES, applyResponse, rsvpSummary, rsvpTargetIds, rsvpTargetsWithTeam, sendRsvpRequest, defaultRsvpDeadline, refreshRsvpMessages,
@@ -193,6 +194,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     syncSplitOn(task);
     task.markModified("rsvp");
     await task.save();
+    // 미정·제안 일정은 지금 묻지 않는다 — 확정할 때 아직 답 안 한 사람에게 한 번만 간다 (두 번 알림 방지)
+    const held = !isConfirmed(task);
+    if (held) sendTo = [];
     await sendRsvpRequest(task, sendTo, { reminder });
     if (note) {
       const tn = (await getDepts()).find((d) => d.id === team)?.name ?? "";
@@ -200,7 +204,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     }
     if (!reminder) await refreshRsvpMessages(String(task._id));
     await touchChanged("task");
-    return json({ ...(await detail(task, user)), sent: sendTo.length });
+    return json({ ...(await detail(task, user)), sent: sendTo.length, held });
   }
 
   // ── 한 번에 묻기 (모임 참석 확인·한 과 일정) ──
@@ -261,6 +265,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
   task.markModified("rsvp");
   await task.save();
+  const held = !isConfirmed(task); // 미정·제안 — 확정할 때 보낸다
+  if (held) sendTo = [];
   await sendRsvpRequest(task, sendTo, { reminder });
   if (toggled) {
     // 누가 켜고 껐는지 남긴다 (실수로 끈 경우 추적)
@@ -271,6 +277,6 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
   if (!reminder) await refreshRsvpMessages(String(task._id)); // 마감 변경·끄기도 기존 메시지에 반영
   await touchChanged("task");
-  return json({ ...(await detail(task, user)), sent: sendTo.length });
+  return json({ ...(await detail(task, user)), sent: sendTo.length, held });
 }
 

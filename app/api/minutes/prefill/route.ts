@@ -1,9 +1,8 @@
 import { connectDB } from "@/lib/mongodb";
-import { Minutes } from "@/models/Minutes";
 import { Task } from "@/models/Task";
 import "@/models/User";
 import { badId, json, requireActiveUser } from "@/lib/api";
-import { canSeeTeams } from "@/lib/permissions";
+import { canSeeTaskForMinutes, visibleMinutesForTask } from "@/lib/docs";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +15,11 @@ export async function GET(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
   await connectDB();
-  const t: any = await Task.findById(id).select("title startDate location teamIds assignees rsvp createdBy").populate("assignees", "name").lean();
-  if (!t) return json({ error: "일정을 찾을 수 없어요." }, 404);
-  const isTarget = (t.rsvp?.targets ?? []).some((x: any) => String(x) === user.id) || (t.assignees ?? []).some((a: any) => String(a._id) === user.id);
-  if (!isTarget && !canSeeTeams(user, (t.teamIds ?? []).map(String))) return json({ error: "볼 수 없는 일정이에요." }, 403);
+  const t: any = await Task.findById(id).select("title startDate location teamIds assignees rsvp createdBy certainty deletedAt").populate("assignees", "name").lean();
+  if (!t || t.deletedAt) return json({ error: "일정을 찾을 수 없어요." }, 404);
+  if (!canSeeTaskForMinutes(user, t)) return json({ error: "볼 수 없는 일정이에요." }, 403);
 
-  const existing: any = await Minutes.findOne({ taskId: t._id, deletedAt: null }).select("_id").lean();
+  const existing: any = await visibleMinutesForTask(user, t._id);
   if (existing) return json({ existing: String(existing._id) });
 
   // 참석자 — 참석 확인에서 '참석' 응답한 사람 + 담당자 (중복 없이)

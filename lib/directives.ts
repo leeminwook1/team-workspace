@@ -15,6 +15,13 @@ export function pendingDirectiveQuery(user: SessionUser): Record<string, any> {
   const open = { status: { $in: ["todo", "in_progress", "review"] } };
   if (user.role === "admin") return open;
   if (isBoardRole(user.role)) return { ...open, createdBy: user.id };
-  if (isDeptLead(user.role) && user.teamId) return { ...open, teamId: user.teamId };
+  // 과장·부과장 — 우리 과 TODO 중 다른 사람의 '직접 할 일'은 빼고, '점검 대기'는 내가 점검할 것만 (부장단이 점검할 건 제외)
+  if (isDeptLead(user.role) && user.teamId) return {
+    teamId: user.teamId,
+    $and: [
+      { $or: [{ kind: { $ne: "self" } }, { createdBy: user.id }] },
+      { $or: [{ status: { $in: ["todo", "in_progress"] } }, { status: "review", createdBy: user.id }] },
+    ],
+  };
   return { ...open, assignments: { $elemMatch: { userId: user.id, done: false } } };
 }

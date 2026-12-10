@@ -172,10 +172,10 @@ export const BOT_COMMANDS = [
 // 봇 프로필 — 이름·소개 글(빈 대화방에 보이는 "무엇을 할 수 있나요?")·한 줄 소개(프로필·공유 링크)
 // 프로필 사진은 Bot API로 못 바꾼다 — @BotFather /setuserpic
 export const BOT_PROFILE = {
-  name: "CHQ 알림",
-  shortDescription: "문화부 업무일정 CHQ — 일정·촬영·장비 알림과 빠른 등록",
+  name: "허브 알림",
+  shortDescription: "문화부 업무일정 허브 — 일정·촬영·장비 알림과 빠른 등록",
   description: [
-    "문화부 업무일정 CHQ 알림 봇이에요.",
+    "문화부 업무일정 허브 알림 봇이에요.",
     "",
     "📅 내 일정·마감·담당 배정 알림",
     "📸 촬영 가능 여부·참석 확인을 버튼으로",
@@ -185,11 +185,11 @@ export const BOT_PROFILE = {
     "처음이면 웹 → 내 계정 → 텔레그램 연동에서 코드를 받아 /link 코드 를 보내세요.",
   ].join("\n"),
 };
-/** 봇 대화방 ☰ 메뉴 버튼 → 미니 앱(텔레그램 안에서 CHQ 웹) — 모든 1:1 대화방 기본값 */
+/** 봇 대화방 ☰ 메뉴 버튼 → 미니 앱(텔레그램 안에서 허브 웹) — 모든 1:1 대화방 기본값 */
 export async function setBotMenuButton() {
   const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
   if (!base.startsWith("https://")) return false; // 미니 앱은 https 주소만
-  return tgCall("setChatMenuButton", { menu_button: { type: "web_app", text: "CHQ 열기", web_app: { url: `${base}/tg` } } });
+  return tgCall("setChatMenuButton", { menu_button: { type: "web_app", text: "허브 열기", web_app: { url: `${base}/tg` } } });
 }
 
 export async function setBotProfile() {

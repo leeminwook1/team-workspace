@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DocTemplate } from "@/models/DocTemplate";
-import { isBoardRole, isDeptLead, type SessionUser } from "./permissions";
+import { canSeeTeams, isBoardRole, isDeptLead, type SessionUser } from "./permissions";
+import { seesProposed } from "./certainty";
 
 // 회의록·업무 보고 공용 — 기본 양식, 기간 계산, 권한
 
@@ -139,4 +140,17 @@ export function serializeMinutes(m: any, u: SessionUser, brief = false) {
     canEdit: canEditMinutes(u, { teamId: m.teamId?._id ?? m.teamId, createdBy: m.createdBy?._id ?? m.createdBy }),
     updatedAt: m.updatedAt,
   };
+}
+
+/** 달력 일정에서 회의록 — 이 일정을 볼 수 있나 (그 과 사람·부장단·관리자·담당자·참석 확인 대상, 제안 일정은 볼 수 있는 사람만) */
+export function canSeeTaskForMinutes(u: SessionUser, t: { teamIds?: any[]; assignees?: any[]; rsvp?: any; createdBy?: any; certainty?: string | null }) {
+  if (t.certainty === "proposed" && !seesProposed(u) && String(t.createdBy) !== u.id) return false;
+  const isTarget = (t.rsvp?.targets ?? []).some((x: any) => String(x) === u.id) || (t.assignees ?? []).some((a: any) => String(a?._id ?? a) === u.id);
+  return isTarget || canSeeTeams(u, (t.teamIds ?? []).map(String));
+}
+/** 이 일정에 쓴 회의록 중 내가 볼 수 있는 것 — 일정당 하나씩 (못 보는 다른 과 회의록이 있다고 막히지 않게) */
+export async function visibleMinutesForTask(u: SessionUser, taskId: any) {
+  const { Minutes } = await import("@/models/Minutes");
+  const list: any[] = await Minutes.find({ taskId, deletedAt: null }).select("_id teamId attendeeIds createdBy").lean();
+  return list.find((m) => canSeeMinutes(u, m)) ?? null;
 }

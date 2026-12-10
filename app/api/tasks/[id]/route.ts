@@ -260,7 +260,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     (d.startDate !== undefined && new Date(oldStart).getTime() !== task.startDate.getTime()) ||
     (d.endDate !== undefined && new Date(oldEnd).getTime() !== task.endDate.getTime()) ||
     (d.allDay !== undefined && oldAllDay !== task.allDay);
-  if (rescheduled && isConfirmed(task)) {
+  if (rescheduled && isConfirmed(task) && !nowConfirmed) { // 방금 확정했으면 '확정' 알림 하나로
     const changeTargets = (task.assignees ?? [])
       .map(String)
       .filter((a: string) => a !== user.id && !addedAssignees.includes(a));
