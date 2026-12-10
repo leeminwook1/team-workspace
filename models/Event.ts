@@ -37,13 +37,28 @@ const EventPositionSchema = new Schema(
   { _id: true }
 );
 
+// 마일스톤 — 행사 흐름의 중간 목표 (기획안 확정 D-30, 리허설 D-3 …). offset이 있으면 행사일 기준이라 행사일을 바꾸면 같이 움직인다
+const EventMilestoneSchema = new Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 100 },
+    offset: { type: Number, default: null }, // 행사일 기준 일수 (-30 = D-30). null이면 date 사용
+    date: { type: Date, default: null },
+    done: { type: Boolean, default: false },
+    doneAt: { type: Date, default: null },
+  },
+  { _id: true }
+);
+
 const EventSchema = new Schema(
   {
     title: { type: String, required: true, trim: true, maxlength: 200 },
     description: { type: String, default: "", maxlength: 2000 },
     teamIds: [{ type: Schema.Types.ObjectId, ref: "Team" }], // 합류한 과 (함께 관리)
     parentId: { type: Schema.Types.ObjectId, ref: "Event", default: null }, // 세부 행사면 큰 행사
-    managerId: { type: Schema.Types.ObjectId, ref: "User", default: null }, // (사용 안 함 — 사진과는 할 일에만 담당자)
+    managerId: { type: Schema.Types.ObjectId, ref: "User", default: null }, // 총괄 책임자 (없으면 만든 사람으로 본다)
+    type: { type: String, enum: ["", "seminar", "gathering", "exhibition", "concert", "class"], default: "" }, // 행사 유형 (lib/eventTemplates.ts)
+    stage: { type: String, enum: ["plan", "prep", "rehearsal", "day", "wrap"], default: "plan" }, // 진행 단계
+    milestones: { type: [EventMilestoneSchema], default: [] },
     eventDate: { type: Date, default: null }, // 행사일 → D-day (여러 날 행사면 첫날)
     endDate: { type: Date, default: null }, // 여러 날 행사의 마지막 날 (연간 흐름 차트)
     prepStart: { type: Date, default: null }, // 준비 시작일 — 연간 흐름 차트의 준비 막대

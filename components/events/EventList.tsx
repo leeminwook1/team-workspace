@@ -8,6 +8,7 @@ import { Icon } from "@/components/icons";
 import { LoadError } from "@/components/LoadError";
 import { useAutoRefresh } from "@/components/useAutoRefresh";
 import EventTimeline from "@/components/events/EventTimeline";
+import { EVENT_STAGES, EVENT_TEMPLATES, EVENT_TYPES, type EventType } from "@/lib/eventTemplates";
 
 type Team = { id: string; name: string; color: string };
 type EventSummary = {
@@ -24,6 +25,7 @@ type EventSummary = {
   closedAt: string | null;
   childCount?: number;
   joined?: boolean;
+  type?: string; stage?: string; milestonesTotal?: number; milestonesDone?: number;
 };
 type Dup = { id: string; title: string; eventDate: string | null; teams: Team[]; joined: boolean };
 
@@ -110,14 +112,16 @@ export default function EventList({ teams, canManage, multiDept = false, allTeam
                   {multiDept && ev.teams.map((t) => <span key={t.id} className="dept-badge"><span className="dot" style={{ background: t.color }} />{t.name}</span>)}
                   {dday && <span className={`kb-dday ${dday.tone}`}>{dday.label}</span>}
                   {ev.myPositions.length > 0 && <span className="ev-mypos">🎯 내 포지션 · {ev.myPositions.join(", ")}</span>}
+                  {!ev.closedAt && <span className={`evp-stage-badge st-${ev.stage ?? "plan"}`}>{EVENT_STAGES.find((x) => x.key === (ev.stage ?? "plan"))?.label}</span>}
                 </div>
-                <div className="ev-item-title">{ev.title}</div>
+                <div className="ev-item-title">{ev.type && ev.type in EVENT_TEMPLATES ? `${EVENT_TEMPLATES[ev.type as EventType].emoji} ` : ""}{ev.title}</div>
                 <div className="ev-item-meta">
                   {ev.eventDate && <span>{fmtDate(ev.eventDate)}</span>}
                   {ev.meetTime && <span>· 집합 {ev.meetTime}</span>}
                   {ev.location && <span>· {ev.location}</span>}
                   {ev.positionsTotal > 0 && <span>· 포지션 {ev.positionsTotal}</span>}
                   {!!ev.childCount && <span>· 세부 행사 {ev.childCount}</span>}
+                  {!!ev.milestonesTotal && <span>· ◆ {ev.milestonesDone}/{ev.milestonesTotal}</span>}
                 </div>
                 <div className="ev-item-foot">
                   <div className="kb-check-bar"><span style={{ width: `${pct}%` }} /></div>
@@ -191,6 +195,7 @@ export function EventFormModal({
   const [busy, setBusy] = useState(false);
   // 행사 과 — 새 행사만 고른다 (과장·부과장은 자기 과 하나)
   const [teamId, setTeamId] = useState(teams.length === 1 ? teams[0].id : "");
+  const [type, setType] = useState<EventType | "">(""); // 새 행사 — 유형을 고르면 마일스톤·기본 할 일이 깔린다
 
   // 비슷한 행사에 합류 — 새로 만들지 않는다
   async function joinDup(d: Dup) {
@@ -215,7 +220,7 @@ export function EventFormModal({
         body: JSON.stringify({
           title, eventDate: eventDate || null, endDate: endDate || null, prepStart: prepStart || null, location, meetTime, meetPlace, description,
           brief: { dress, caution, delivery, contact },
-          ...(isEdit ? {} : { teamIds: teamId ? [teamId] : [], parentId: parent?.id ?? null, force }),
+          ...(isEdit ? {} : { teamIds: teamId ? [teamId] : [], parentId: parent?.id ?? null, force, type }),
         }),
       });
       const data = await res.json().catch(() => ({} as any));
@@ -246,6 +251,20 @@ export function EventFormModal({
                   </button>
                 ))}
               </div>
+            </div>
+          )}
+          {!isEdit && !parent && (
+            <div className="field">
+              <label>행사 유형 <em className="evf-opt">고르면 마일스톤·기본 할 일이 깔려요</em></label>
+              <div className="tf-chips" role="radiogroup" aria-label="행사 유형">
+                <button type="button" role="radio" aria-checked={type === ""} className={`chip chip-btn${type === "" ? " sel" : ""}`} onClick={() => setType("")}>빈 행사</button>
+                {EVENT_TYPES.map((t) => (
+                  <button type="button" role="radio" key={t} aria-checked={type === t} className={`chip chip-btn${type === t ? " sel" : ""}`} onClick={() => setType(t)}>
+                    {EVENT_TEMPLATES[t].emoji} {EVENT_TEMPLATES[t].label}
+                  </button>
+                ))}
+              </div>
+              {type && <p className="evf-tpl-hint">◆ {EVENT_TEMPLATES[type].milestones.map(([m]) => m).join(" → ")}<br />할 일 {EVENT_TEMPLATES[type].items.length}개 ({EVENT_TEMPLATES[type].items.slice(0, 3).join(", ")} …)</p>}
             </div>
           )}
           <div className="field">

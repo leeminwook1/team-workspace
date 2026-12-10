@@ -10,6 +10,7 @@ import { eventUpdateSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
 import { notify } from "@/lib/notify";
 import { touchChanged } from "@/lib/changes";
+import { EVENT_TEMPLATES, milestoneDate } from "@/lib/eventTemplates";
 
 function serializeFull(e: any) {
   // 할 일의 과 — 예전 할 일(과 없음)은 행사를 만든 과(첫 과)로 본다
@@ -54,6 +55,14 @@ function serializeFull(e: any) {
     })),
     createdAt: e.createdAt,
     closedAt: e.closedAt ?? null,
+    type: e.type ?? "",
+    stage: e.stage ?? "plan",
+    // 총괄 책임자 — 지정 안 했으면 만든 사람
+    manager: e.managerId?.name ? { id: String(e.managerId._id), name: e.managerId.name } : e.createdBy?.name ? { id: String(e.createdBy._id), name: e.createdBy.name } : null,
+    milestones: (e.milestones ?? []).map((m: any) => ({
+      id: String(m._id), title: m.title, offset: m.offset ?? null, done: !!m.done,
+      date: milestoneDate(m, e.eventDate)?.toISOString() ?? null,
+    })).sort((a: any, b: any) => (a.date ?? "9").localeCompare(b.date ?? "9")),
   };
 }
 
@@ -68,6 +77,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     .populate("teamIds", "name color")
     .populate("items.assigneeId", "name")
     .populate("positions.userIds", "name")
+    .populate("managerId", "name")
+    .populate("createdBy", "name")
     .lean();
   if (!ev || ev.deletedAt) return json({ error: "행사를 찾을 수 없습니다." }, 404);
   // 행사는 모든 과가 함께 본다 — 관리(수정)는 합류한 과·부장단만
@@ -133,6 +144,32 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.meetTime !== undefined) ev.meetTime = d.meetTime;
   if (d.meetPlace !== undefined) ev.meetPlace = d.meetPlace;
   if (d.brief !== undefined) ev.brief = d.brief;
+  if (d.type !== undefined) ev.type = d.type;
+  if (d.stage !== undefined) ev.stage = d.stage;
+  if (d.managerId !== undefined) ev.managerId = d.managerId || null; // 총괄 책임자
+  // 마일스톤 — 통째로 갱신 (_id 유지). 행사일 기준(offset)이 아니면 날짜를 직접
+  if (d.milestones !== undefined) {
+    const prevDone = new Map((ev.milestones ?? []).map((m: any) => [String(m._id), m.doneAt]));
+    ev.milestones = d.milestones.map((m) => ({
+      ...(m.id && mongoose.isValidObjectId(m.id) ? { _id: m.id } : {}),
+      title: m.title,
+      offset: m.offset ?? null,
+      date: m.offset === null || m.offset === undefined ? (m.date ? new Date(m.date) : null) : null,
+      done: !!m.done,
+      doneAt: m.done ? (m.id ? prevDone.get(m.id) ?? new Date() : new Date()) : null,
+    }));
+  }
+  // 템플릿 더하기 — 이미 있는 이름은 건너뛰고, 할 일은 내 과(부장단은 첫 과)로
+  if (d.applyTemplate) {
+    const tpl = EVENT_TEMPLATES[d.applyTemplate];
+    const evTeams = (ev.teamIds ?? []).map(String);
+    const team = user.teamId && evTeams.includes(String(user.teamId)) ? String(user.teamId) : evTeams[0] ?? null;
+    const haveM = new Set((ev.milestones ?? []).map((m: any) => m.title));
+    const haveI = new Set((ev.items ?? []).map((i: any) => i.title));
+    for (const [title, offset] of tpl.milestones) if (!haveM.has(title)) ev.milestones.push({ title, offset });
+    if (team) for (const title of tpl.items) if (!haveI.has(title)) ev.items.push({ title, status: "todo", teamId: team });
+    if (!ev.type) ev.type = d.applyTemplate;
+  }
 
   // 포지션 — 새로 배정된 사람에게 알림 (본인 제외)
   const newlyPlaced = new Map<string, string[]>();
@@ -238,7 +275,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   // 행사 필드 수정만 로그 (투두·식순 편집만 있는 경우는 로그 스팸 방지)
   const keys = Object.keys(d);
-  const itemsOnly = keys.length >= 1 && keys.every((k) => k === "items" || k === "program" || k === "positions");
+  const itemsOnly = keys.length >= 1 && keys.every((k) => ["items", "program", "positions", "milestones", "stage"].includes(k));
   if (!itemsOnly) {
     await logActivity({ actorId: user.id, actorName: user.name, action: "update", targetType: "event", targetTitle: ev.title });
   } else {

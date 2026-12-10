@@ -8,6 +8,7 @@ import { titlesSimilar } from "@/lib/similarTasks";
 import { eventCreateSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
 import { resolveDeptId, PICK_DEPT_MSG } from "@/lib/dept";
+import { EVENT_TEMPLATES, isEventType } from "@/lib/eventTemplates";
 
 // 목록용 요약 (투두 진행률 포함, items 본문은 제외)
 function serializeSummary(e: any, meId: string, childCount = 0, myTeam: string | null = null) {
@@ -16,7 +17,10 @@ function serializeSummary(e: any, meId: string, childCount = 0, myTeam: string |
   return {
     id: String(e._id),
     title: e.title,
-    stageless: true,
+    type: e.type ?? "",
+    stage: e.stage ?? "plan",
+    milestonesTotal: (e.milestones ?? []).length,
+    milestonesDone: (e.milestones ?? []).filter((m: any) => m.done).length,
     teams: (e.teamIds ?? []).filter(Boolean).map((tm: any) => ({ id: String(tm._id ?? tm), name: tm.name ?? "", color: tm.color ?? "#8b95a1" })),
     eventDate: e.eventDate,
     location: e.location,
@@ -115,7 +119,11 @@ export async function POST(req: Request) {
     meetTime: d.meetTime,
     meetPlace: d.meetPlace,
     ...(d.brief ? { brief: d.brief } : {}),
-    items: [],
+    // 행사 유형 템플릿 — 마일스톤(행사일 기준)과 기본 할 일(만든 과)을 깐다
+    type: d.type ?? "",
+    managerId: user.id, // 총괄 책임자 — 처음엔 만든 사람
+    milestones: isEventType(d.type) ? EVENT_TEMPLATES[d.type].milestones.map(([title, offset]) => ({ title, offset })) : [],
+    items: isEventType(d.type) ? EVENT_TEMPLATES[d.type].items.map((title) => ({ title, status: "todo", teamId: deptId })) : [],
     createdBy: user.id,
   });
   await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetType: "event", targetTitle: created.title });

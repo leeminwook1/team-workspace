@@ -123,6 +123,11 @@ export default function MeetingBoard() {
         </section>
       ))}
 
+      {/* 면담을 잡지 않는 사람 — 받은 것도 없으면 빈 화면 대신 안내 */}
+      {!data.canHost && invites.length === 0 && myUpcoming.length === 0 && history.length === 0 && (
+        <div className="card mt-section"><p className="muted-note" style={{ padding: 0 }}>아직 받은 면담 요청이 없어요. 과장·부과장이 면담 시간을 물어보면 여기와 텔레그램으로 알려 드려요.</p></div>
+      )}
+
       {/* 다가오는 면담 */}
       {myUpcoming.length > 0 && (
         <section className="card mt-section">

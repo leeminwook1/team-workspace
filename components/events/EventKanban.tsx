@@ -15,6 +15,8 @@ import { LoadError } from "@/components/LoadError";
 import { useAutoRefresh } from "@/components/useAutoRefresh";
 import { EventFormModal } from "@/components/events/EventList";
 import { ProgramModal, uid, type ProgramRow } from "@/components/ProgramModal";
+import { StageBar, TeamProgress, MilestonesCard, ManagerPicker, TeamItemsView, useTemplateConfirm, type Milestone } from "@/components/events/EventProject";
+import { EVENT_TEMPLATES, type EventStage, type EventType } from "@/lib/eventTemplates";
 
 type Team = { id: string; name: string; color: string };
 type Person = { id: string; name: string } | null;
@@ -32,6 +34,9 @@ type EventFull = {
   joined?: boolean;
   onCalendar?: string[]; // 이 행사가 달력에 올라간 과
   myOnCalendar?: boolean; // 우리 과 달력에 이미 있음
+  type?: string; stage?: EventStage; // 행사 유형·진행 단계
+  manager?: { id: string; name: string } | null; // 총괄 책임자
+  milestones?: Milestone[];
 };
 
 // 상태색 — 디자인 토큰 사용 (다크모드 자동 대응)
@@ -81,7 +86,10 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   // 할 일 과 필터 — 과마다 할 일이 따로다. 처음엔 우리 과(합류했으면), 아니면 전체
   const [teamF, setTeamF] = useState<string | null>(null);
   const [modalTeam, setModalTeam] = useState<string | null>(null); // 부장단·관리자가 할 일 창에서 고른 과
-  const [view, setView] = useState<"board" | "calendar">("board");
+  const [view, setView] = useState<"team" | "board" | "calendar">("team"); // 할 일 보기 — 과별(기본)·보드·달력
+  const [tab, setTab] = useState<"overview" | "tasks" | "day">("overview"); // 개요 · 할 일 · 당일
+  const [managerOpen, setManagerOpen] = useState(false);
+  const askTemplate = useTemplateConfirm();
   const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
   const [itemModal, setItemModal] = useState<{ status: Item["status"]; item?: Item } | null>(null);
   const [editEvent, setEditEvent] = useState(false);
@@ -175,6 +183,20 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
     if (!res?.ok) setPosErr((await res?.json().catch(() => null))?.error ?? "포지션을 저장하지 못했어요.");
     load();
   }, [eventId, load]);
+
+  // 행사 필드 하나 바꾸기 (단계·총괄·마일스톤·템플릿)
+  const patchEvent = useCallback(async (body: any) => {
+    const res = await fetch(`/api/events/${eventId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+    if (!res?.ok) setPosErr((await res?.json().catch(() => null))?.error ?? "저장하지 못했어요.");
+    load();
+  }, [eventId, load]);
+  async function applyTemplate(t: EventType) {
+    if (await askTemplate(t)) patchEvent({ applyTemplate: t });
+  }
+  function saveMilestones(rows: Milestone[]) {
+    setEv((prev) => (prev ? { ...prev, milestones: rows } : prev));
+    patchEvent({ milestones: rows.map((m) => ({ id: m.id || undefined, title: m.title, offset: m.offset, date: m.offset === null ? m.date : null, done: m.done })) });
+  }
 
   function setStatus(item: Item, status: Item["status"]) {
     if (!ev || item.status === status) return;
@@ -290,6 +312,10 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
             {ev.location && <span className="evd-chip"><Icon name="mapPin" size={14} />{ev.location}</span>}
             {(ev.meetTime || ev.meetPlace) && <span className="evd-chip"><Icon name="clock" size={14} />집합 {[fmtMeet(ev.meetTime), ev.meetPlace].filter(Boolean).join(" · ")}</span>}
             {myPositions.length > 0 && <span className="evd-chip mine">🎯 내 포지션 {myPositions.join(", ")}</span>}
+            {ev.type && ev.type in EVENT_TEMPLATES && <span className="evd-chip">{EVENT_TEMPLATES[ev.type as EventType].emoji} {EVENT_TEMPLATES[ev.type as EventType].label}</span>}
+            <button type="button" className="evd-chip evp-manager" disabled={!canManage} onClick={() => canManage && setManagerOpen(true)} title={canManage ? "총괄 책임자 바꾸기" : "총괄 책임자"}>
+              👑 총괄 {ev.manager?.name ?? "미정"}
+            </button>
           </div>
         </div>
         {canManage && (
@@ -302,7 +328,24 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
         )}
       </div>
 
+      {/* 프로젝트 요약 — 단계 + 전체·과별 진행 (과를 누르면 그 과 할 일로) */}
+      <div className="card evp-summary">
+        <StageBar stage={ev.stage ?? "plan"} closed={!!ev.closedAt} canEdit={canManage && !ev.closedAt}
+          onChange={(st) => { setEv({ ...ev, stage: st }); patchEvent({ stage: st }); }} />
+        <TeamProgress teams={ev.teams} items={ev.items} onPick={(t) => { setTeamF(t); setView("team"); setTab("tasks"); }} />
+      </div>
+
+      <div className="seg evp-tabs" role="tablist" aria-label="행사 보기">
+        {([["overview", "개요"], ["tasks", `할 일${ev.items.length ? ` ${ev.items.filter((i) => i.status !== "done").length}` : ""}`], ["day", "당일"]] as const).map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>
+        ))}
+      </div>
+
+      {tab === "overview" && <>
       <EventShareBar ev={ev} allTeams={allTeams} canJoin={canJoin} pickTeam={pickTeam} onChanged={load} />
+
+      <MilestonesCard milestones={ev.milestones ?? []} eventDate={ev.eventDate} type={ev.type ?? ""} canEdit={canManage}
+        onSave={saveMilestones} onTemplate={applyTemplate} />
 
       {/* 세부 행사 — 큰 행사 안의 작은 행사들 (한 단계) */}
       {!ev.parent && ((ev.children?.length ?? 0) > 0 || canManage) && (
@@ -327,6 +370,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
           )}
         </div>
       )}
+      </>}
       {subOpen && (
         <EventFormModal
           teams={ev.teams.length ? ev.teams : allTeams}
@@ -342,8 +386,8 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
         </p>
       )}
 
-      {/* 정보 카드 — 알아야 할 내용 · 포지션 · 식순 (넓은 화면에선 나란히, 비어 있으면 작게) */}
-      <div className="evd-grid">
+      {/* 당일 — 알아야 할 내용 · 포지션 · 식순 (넓은 화면에선 나란히, 비어 있으면 작게) */}
+      {tab === "day" && <div className="evd-grid">
         {(() => {
           const rows: [string, string, string][] = [
             ["⏰", "집합", [fmtMeet(ev.meetTime), ev.meetPlace].filter(Boolean).join(" · ")],
@@ -430,9 +474,10 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
             )}
           </section>
         )}
-      </div>
+      </div>}
 
       {/* 할 일 — 제목 줄에 진행률을 합치고, 필터·보기 전환을 같은 줄에 */}
+      {tab === "tasks" && <>
       <div className="evd-toolbar">
         <h2 className="evd-sec-title">✅ 할 일</h2>
         {totalCount > 0 && (
@@ -442,7 +487,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
           </div>
         )}
         <div className="evd-toolbar-right">
-          {ev.teams.length > 1 && (
+          {ev.teams.length > 1 && view !== "team" && (
             <div className="tf-chips evd-team-f" role="radiogroup" aria-label="과별 할 일">
               <button type="button" role="radio" aria-checked={tf === "all"} className={`chip chip-btn${tf === "all" ? " sel" : ""}`} onClick={() => setTeamF("all")}>전체</button>
               {ev.teams.map((t) => {
@@ -459,13 +504,23 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
             <Icon name="userLine" size={13} /> 내 담당만
           </button>
           <div className="seg" role="tablist" aria-label="보기 전환">
+            <button className={view === "team" ? "on" : ""} onClick={() => setView("team")}>과별</button>
             <button className={view === "board" ? "on" : ""} onClick={() => setView("board")}>보드</button>
             <button className={view === "calendar" ? "on" : ""} onClick={() => setView("calendar")}>달력</button>
           </div>
         </div>
       </div>
 
-      {view === "board" ? (
+      {view === "team" ? (
+        <TeamItemsView
+          teams={ev.teams.length ? ev.teams : allTeams.slice(0, 1)} items={mineOnly ? ev.items.filter((i) => i.assignee?.id === myId) : ev.items} myTeamId={myTeamId}
+          canAddFor={(t) => canManage && (pickTeam || t === myTeamId)}
+          canEdit={canEditItem}
+          onOpen={(it) => setItemModal({ status: it.status, item: it })}
+          onAdd={(t) => { setTeamF(t); setModalTeam(t); setItemModal({ status: "todo" }); }}
+          onToggle={(it) => setStatus(it, it.status === "done" ? "todo" : "done")}
+        />
+      ) : view === "board" ? (
         <div className="kanban">
           {COLS.map((c, ci) => (
             <div
@@ -509,6 +564,11 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
         </div>
       ) : (
         <EventItemCalendar items={filtered} eventDate={ev.eventDate} onOpen={(it) => canEditItem(it) && setItemModal({ status: it.status, item: it })} />
+      )}
+      </>}
+      {managerOpen && (
+        <ManagerPicker current={ev.manager?.id ?? null} onClose={() => setManagerOpen(false)}
+          onPick={(id) => { setManagerOpen(false); patchEvent({ managerId: id }); }} />
       )}
 
       {itemModal && (

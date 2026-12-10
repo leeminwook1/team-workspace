@@ -42,6 +42,10 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
     items,
     program,
     positions,
+    // 유형·마일스톤도 복사 — 행사일 기준(D-n)이라 새 행사일을 정하면 날짜가 맞춰진다. 단계·완료는 처음부터
+    type: src.type ?? "",
+    milestones: (src.milestones ?? []).map((m: any) => ({ title: m.title, offset: m.offset ?? null, date: m.offset === null || m.offset === undefined ? m.date ?? null : null })),
+    managerId: user.id,
     createdBy: user.id, // 복제한 사람이 소유자
   });
 

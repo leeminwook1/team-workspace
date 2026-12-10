@@ -656,13 +656,28 @@ function namesLabel(names: string[]) {
   return names.length > 4 ? `${names.slice(0, 4).join("·")} 외 ${names.length - 4}명` : names.join("·");
 }
 
-// 모임 참석 현황 배지 — 참석/전체. 내가 아직 답하지 않았으면 강조
+/** 응답 현황 한 줄 — "✅ 가능 이정민 · ❌ 불가 3" (가능·참석한 사람은 이름, 나머지는 수) */
+function rsvpLine(t: TaskItem): string | null {
+  const r = t.rsvp;
+  if (!r) return null;
+  if (r.allYes) return "🎉 전원 참석";
+  if (r.kind === "shoot" && t.assignees.length) return null; // 담당자가 정해진 촬영은 담당자 이름으로
+  const L = r.kind === "shoot" ? { yes: "가능", no: "불가" } : { yes: "참석", no: "불참" };
+  const parts = [
+    r.yesNames?.length ? `✅ ${L.yes} ${namesLabel(r.yesNames)}` : null,
+    r.no ? `❌ ${L.no} ${r.no}` : null,
+    r.maybe ? `🤔 미정 ${r.maybe}` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+// 참석 확인·촬영 가능 여부 배지 — 응답한 수/전체 (가능·불가 상관없이). 내가 아직 답하지 않았으면 강조
 function RsvpBadge({ r, compact }: { r: NonNullable<TaskItem["rsvp"]>; compact?: boolean }) {
   const pending = r.on && r.isTarget && !r.mine; // 마감된 참석 확인은 응답 요청 표시 안 함
   const shoot = r.kind === "shoot";
   return (
     <b className={`rsvp-badge${pending ? " pending" : ""}${r.allYes ? " all" : ""}${compact ? " compact" : ""}`} title={pending ? (shoot ? "촬영 가능한지 알려주세요" : "참석 여부를 알려주세요") : r.allYes ? "전원 참석" : shoot ? `가능 ${r.yes} · 불가 ${r.no} · 미응답 ${r.none}` : `참석 ${r.yes} · 불참 ${r.no} · 미응답 ${r.none}`}>
-      {shoot ? "📸" : "👥"}{compact ? "" : " "}{r.allYes ? "전원" : `${r.yes}/${r.total}`}{pending && !compact && " · 응답 필요"}
+      {shoot ? "📸" : "👥"}{compact ? "" : " "}{r.allYes ? "전원" : `${compact ? "" : "응답 "}${r.total - r.none}/${r.total}`}{pending && !compact && " · 내 응답 필요"}
     </b>
   );
 }
@@ -751,7 +766,7 @@ function MobileMonthCal({ monthDate, tasks, selected, onSelect, onTaskClick, onA
                   {t.location && ` · ${t.location}`}
                   {(!t.rsvp || t.rsvp.kind === "shoot") && t.assignees.length > 0 && ` · ${namesLabel(t.assignees.map((a) => a.name))}`}
                 </span>
-                {t.rsvp?.allYes ? <span className="mc-item-sub mc-item-att">🎉 전원 참석</span> : t.rsvp?.yesNames?.length && !(t.rsvp.kind === "shoot" && t.assignees.length) ? <span className="mc-item-sub mc-item-att">✅ {t.rsvp.kind === "shoot" ? "가능" : "참석"} {namesLabel(t.rsvp.yesNames)}</span> : null}
+                {rsvpLine(t) && <span className="mc-item-sub mc-item-att">{rsvpLine(t)}</span>}
               </span>
               <span className={`wbadge${t.status === "in_progress" ? " prog" : t.status === "done" ? " done" : ""}`}>{stLabel}</span>
             </button>
@@ -806,7 +821,7 @@ function MobileWeekList({ weekStart, tasks, onTaskClick, onAddAt }: {
                       {t.location && ` · ${t.location}`}
                       {t.assignees.length > 0 && ` · ${t.assignees.map((a) => a.name).join(", ")}`}
                     </span>
-                    {t.rsvp?.allYes ? <span className="mc-item-sub mc-item-att">🎉 전원 참석</span> : t.rsvp?.yesNames?.length && !(t.rsvp.kind === "shoot" && t.assignees.length) ? <span className="mc-item-sub mc-item-att">✅ {t.rsvp.kind === "shoot" ? "가능" : "참석"} {namesLabel(t.rsvp.yesNames)}</span> : null}
+                    {rsvpLine(t) && <span className="mc-item-sub mc-item-att">{rsvpLine(t)}</span>}
                   </span>
                   <span className={`wbadge${t.status === "in_progress" ? " prog" : t.status === "done" ? " done" : ""}`}>{stLabel}</span>
                 </button>
