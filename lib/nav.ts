@@ -37,6 +37,7 @@ export const NAV_DEFS: NavDef[] = [
   { href: "/assignments", label: "과제", icon: "camera", group: "shoot", desc: "레퍼런스 촬영 과제·베스트 컷" },
   { href: "/stats", label: "통계", icon: "chart", group: "shoot", desc: "촬영 통계 (과장 이상)" },
   { href: "/directives", label: "TODO", icon: "inbox", group: "work", desc: "과장이 보낸 할 일" },
+  { href: "/memos", label: "확인 필요", icon: "chat", group: "work", desc: "누구에게 확인·논의·결정할 것 — 사람별로 모아 보기" },
   { href: "/minutes", label: "회의록", icon: "book", group: "work", desc: "양식에 맞춰 회의 내용 남기기" },
   { href: "/reports", label: "업무 보고", icon: "chart", group: "work", desc: "일간·주간·월간 업무 보고 (부장단·과장이 모아 봄)" },
   { href: "/collab", label: "협업 요청", icon: "link", group: "work", desc: "다른 과와 주고받는 요청" },

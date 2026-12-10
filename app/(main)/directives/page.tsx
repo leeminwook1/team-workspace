@@ -1,6 +1,6 @@
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
-import { getDepts, visibleDepts } from "@/lib/dept";
+import { getDepts, visibleDepts, BOARD_TEAM_NAME } from "@/lib/dept";
 import { authOptions } from "@/lib/auth";
 import { canUseDirectives, canCreateDirective, isBoardRole, type SessionUser } from "@/lib/permissions";
 import DirectiveBoard from "@/components/directives/DirectiveBoard";
@@ -13,7 +13,10 @@ export default async function DirectivesPage() {
   if (!canUseDirectives(user)) redirect("/calendar");
 
   // TODO를 보낼 수 있는 과 — 과장은 자기 과, 관리자·부장단은 전체 (부장단은 그 과 과장에게)
-  const depts = (await visibleDepts(user)).filter((d) => user.role === "admin" || isBoardRole(user.role) || d.id === user.teamId);
+  // 부장단은 과장에게 보내므로 '부장단' 팀은 빼고 (부장단 본인 할 일은 '직접 할 일'로)
+  const depts = (await visibleDepts(user))
+    .filter((d) => user.role === "admin" || isBoardRole(user.role) || d.id === user.teamId)
+    .filter((d) => !(isBoardRole(user.role) && d.name === BOARD_TEAM_NAME));
 
   return (
     <DirectiveBoard

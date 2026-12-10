@@ -470,7 +470,8 @@ function useDeptMembers(teamId: string, headsOnly = false) {
     if (!teamId) { setMembers([]); return; }
     fetch(`/api/users?team=${teamId}`)
       .then((r) => (r.ok ? r.json() : { users: [] }))
-      .then((d) => setMembers((d.users ?? []).filter((u: any) => (headsOnly ? u.role === "leader" : DEPT_ROLES.includes(u.role)))))
+      // 과 사람(과장·부과장·과원) — 관리자가 '부장단'을 고르면 부장단 직급 사람들
+      .then((d) => setMembers((d.users ?? []).filter((u: any) => (headsOnly ? u.role === "leader" : DEPT_ROLES.includes(u.role) || BOARD.includes(u.role)))))
       .catch(() => setMembers([]));
   }, [teamId, headsOnly]);
   return members;
@@ -481,7 +482,7 @@ function MemberPicker({ members, rows, setRows, meId }: {
   members: { id: string; name: string }[] | null; rows: PickRows; setRows: (f: (p: PickRows) => PickRows) => void; meId?: string;
 }) {
   if (members == null) return <p className="muted-note">불러오는 중…</p>;
-  if (members.length === 0) return <p className="muted-note">등록된 과원이 없습니다.</p>;
+  if (members.length === 0) return <p className="muted-note">이 과에 받을 수 있는 사람이 없어요. (부장단은 과장에게 보내요)</p>;
   const others = members.filter((m) => m.id !== meId);
   const allOn = others.length > 0 && others.every((m) => rows[m.id]?.on);
   const n = members.filter((m) => rows[m.id]?.on).length;
