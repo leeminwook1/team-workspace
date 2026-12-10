@@ -9,6 +9,8 @@ const EventItemSchema = new Schema(
     title: { type: String, required: true, trim: true, maxlength: 200 },
     status: { type: String, enum: ["todo", "doing", "hold", "review", "done"], default: "todo" }, // review = 점검 대기
     ownerId: { type: Schema.Types.ObjectId, ref: "User", default: null }, // 맡긴 사람(지시) — 담당자가 완료하면 이 사람이 점검
+    createdBy: { type: Schema.Types.ObjectId, ref: "User", default: null }, // 만든 사람 (공개 범위 판단)
+    visibility: { type: String, enum: ["all", "leads", "me"], default: "all" }, // 공개 범위 (lib/itemVisibility.ts)
     teamId: { type: Schema.Types.ObjectId, ref: "Team", default: null }, // 담당 팀(팀별 필터)
     assigneeId: { type: Schema.Types.ObjectId, ref: "User", default: null },
     dueDate: { type: Date, default: null }, // 투두 마감일(행사별 달력·지연 표시)
@@ -49,6 +51,8 @@ const EventMilestoneSchema = new Schema(
     time: { type: String, default: "", maxlength: 20 }, // 시간 (예: "14-18", "19:00")
     round: { type: String, default: "", maxlength: 6 }, // 회차 (예: "①", "2차")
     mtype: { type: String, enum: ["", "check", "rehearsal", "meeting", "deadline"], default: "" }, // 점검·리허설·회의·마감
+    createdBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    visibility: { type: String, enum: ["all", "leads", "me"], default: "all" }, // 공개 범위
   },
   { _id: true }
 );

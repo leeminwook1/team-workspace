@@ -119,6 +119,7 @@ const eventMilestoneSchema = z.object({
   time: z.string().max(20).optional().default(""),
   round: z.string().max(6).optional().default(""),
   mtype: z.enum(["", "check", "rehearsal", "meeting", "deadline"]).optional().default(""),
+  visibility: z.enum(["all", "leads", "me"]).optional().default("all"),
 });
 const eventItemSchema = z.object({
   id: z.string().optional(), // 기존 항목이면 _id 유지
@@ -128,6 +129,7 @@ const eventItemSchema = z.object({
   assigneeId: objectId.nullable().optional(),
   dueDate: z.string().nullable().optional(),
   note: z.string().max(500).optional().default(""),
+  visibility: z.enum(["all", "leads", "me"]).optional().default("all"),
 });
 export const eventUpdateSchema = z.object({
   title: z.string().min(1).max(200).optional(),

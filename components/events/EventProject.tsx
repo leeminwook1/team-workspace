@@ -9,8 +9,8 @@ import { EVENT_STAGES, EVENT_TEMPLATES, EVENT_TYPES, offsetLabel, type EventStag
 // 행사 = 프로젝트 — 단계·마일스톤·과별 진행·총괄 책임자·과별 할 일 보기 (EventKanban에서 쓴다)
 
 type Team = { id: string; name: string; color: string };
-type Item = { id: string; title: string; status: "todo" | "doing" | "hold" | "review" | "done"; teamId?: string | null; assignee: { id: string; name: string } | null; dueDate: string | null; note: string; ownerId?: string | null };
-export type Milestone = { id: string; title: string; offset: number | null; date: string | null; done: boolean; time?: string; round?: string; mtype?: "" | "check" | "rehearsal" | "meeting" | "deadline" };
+type Item = { id: string; title: string; status: "todo" | "doing" | "hold" | "review" | "done"; teamId?: string | null; assignee: { id: string; name: string } | null; dueDate: string | null; note: string; ownerId?: string | null; visibility?: "all" | "leads" | "me" };
+export type Milestone = { id: string; title: string; offset: number | null; date: string | null; done: boolean; time?: string; round?: string; mtype?: "" | "check" | "rehearsal" | "meeting" | "deadline"; visibility?: "all" | "leads" | "me" };
 export const MTYPE: Record<string, { label: string; color: string }> = {
   check: { label: "점검", color: "#f0466e" }, rehearsal: { label: "리허설", color: "#7c5cff" },
   meeting: { label: "회의", color: "#12b3a6" }, deadline: { label: "마감", color: "#e8951b" },
@@ -119,6 +119,7 @@ export function MilestonesCard({ milestones, eventDate, type, canEdit, onSave, o
                   onClick={() => canEdit && onSave(milestones.map((x) => (x.id === m.id ? { ...x, done: !x.done } : x)))}>{m.done ? "✓" : "◆"}</button>
                 <span className="evp-ms-title">
                   {m.round && <b className="evp-ms-round">{m.round}</b>}{m.title}
+                  {m.visibility && m.visibility !== "all" && <em className="evp-vis">{m.visibility === "me" ? "🔒" : "👔"}</em>}
                   {m.mtype && MTYPE[m.mtype] && <em className="evp-ms-type" style={{ color: MTYPE[m.mtype].color, background: `color-mix(in srgb, ${MTYPE[m.mtype].color} 12%, transparent)` }}>{MTYPE[m.mtype].label}</em>}
                 </span>
                 <span className="evp-ms-when">
@@ -181,6 +182,9 @@ function MilestonesModal({ initial, eventDate, onClose, onSave }: { initial: Mil
               <select value={r.mtype ?? ""} onChange={(e) => set(i, { mtype: e.target.value as Milestone["mtype"] })} aria-label="유형">
                 <option value="">유형 없음</option>
                 {Object.entries(MTYPE).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+              </select>
+              <select value={r.visibility ?? "all"} onChange={(e) => set(i, { visibility: e.target.value as Milestone["visibility"] })} aria-label="공개 범위">
+                <option value="all">👀 전체</option><option value="leads">👔 과장까지</option><option value="me">🔒 나만</option>
               </select>
             </div>
           </div>
@@ -254,7 +258,7 @@ export function TeamItemsView({ teams, items, myTeamId, canAddFor, canEdit, onOp
                   <li key={it.id} className={`evp-item st-${it.status}${late ? " late" : ""}`}>
                     <button type="button" className="evp-item-check" disabled={!editable} aria-pressed={it.status === "done"} title={it.status === "done" ? "완료 취소" : "완료"} onClick={() => editable && onToggle(it)}>{it.status === "done" ? "✓" : ""}</button>
                     <button type="button" className="evp-item-body" disabled={!editable} onClick={() => editable && onOpen(it)}>
-                      <span className="evp-item-title">{it.title}</span>
+                      <span className="evp-item-title">{it.visibility && it.visibility !== "all" && <em className="evp-vis">{it.visibility === "me" ? "🔒" : "👔"}</em>}{it.title}</span>
                       <span className="evp-item-meta">
                         {it.status !== "todo" && it.status !== "done" && <em className={`evp-st st-${it.status}`}>{ST[it.status]}</em>}
                         {it.assignee && <span>👤 {it.assignee.name}</span>}

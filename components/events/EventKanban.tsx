@@ -20,7 +20,7 @@ import { EVENT_TEMPLATES, type EventStage, type EventType } from "@/lib/eventTem
 
 type Team = { id: string; name: string; color: string };
 type Person = { id: string; name: string } | null;
-type Item = { id: string; title: string; status: "todo" | "doing" | "hold" | "review" | "done"; teamId?: string | null; assignee: Person; dueDate: string | null; note: string; ownerId?: string | null }; // teamId = 이 할 일을 맡은 과, ownerId = 맡긴 사람(점검)
+type Item = { id: string; title: string; status: "todo" | "doing" | "hold" | "review" | "done"; teamId?: string | null; assignee: Person; dueDate: string | null; note: string; ownerId?: string | null; visibility?: "all" | "leads" | "me" }; // teamId = 이 할 일을 맡은 과, ownerId = 맡긴 사람(점검)
 type Brief = { dress: string; caution: string; delivery: string; contact: string };
 type Position = { id: string; name: string; note: string; people: { id: string; name: string }[] };
 type EventFull = {
@@ -59,7 +59,7 @@ function ddayOf(iso: string | null) {
   return { label: `D+${-diff}`, tone: "past" as const };
 }
 const toPayload = (items: Item[]) =>
-  items.map((it) => ({ id: it.id, title: it.title, status: it.status, teamId: it.teamId ?? null, assigneeId: it.assignee?.id ?? null, dueDate: it.dueDate, note: it.note }));
+  items.map((it) => ({ id: it.id, title: it.title, status: it.status, teamId: it.teamId ?? null, assigneeId: it.assignee?.id ?? null, dueDate: it.dueDate, note: it.note, visibility: it.visibility ?? "all" }));
 // (ownerId는 서버가 관리 — 화면에서 보내지 않는다)
 // 집합 시간 "13:30" → "오후 1:30"
 function fmtMeet(t: string) {
@@ -216,7 +216,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   }
   function saveMilestones(rows: Milestone[]) {
     setEv((prev) => (prev ? { ...prev, milestones: rows } : prev));
-    patchEvent({ milestones: rows.map((m) => ({ id: m.id || undefined, title: m.title, offset: m.offset, date: m.offset === null ? m.date : null, done: m.done, time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "" })) });
+    patchEvent({ milestones: rows.map((m) => ({ id: m.id || undefined, title: m.title, offset: m.offset, date: m.offset === null ? m.date : null, done: m.done, time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "", visibility: m.visibility ?? "all" })) });
   }
 
   function setStatus(item: Item, status: Item["status"]) {
@@ -240,9 +240,9 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
     const assignee = members.find((m) => m.id === data.assigneeId) ?? null;
     const dueDate = data.dueDate || null;
     if (existing) {
-      persist(ev.items.map((i) => (i.id === existing.id ? { ...i, title: data.title, teamId, assignee, dueDate, note: data.note, status: data.status } : i)));
+      persist(ev.items.map((i) => (i.id === existing.id ? { ...i, title: data.title, teamId, assignee, dueDate, note: data.note, status: data.status, visibility: data.visibility } : i)));
     } else {
-      persist([...ev.items, { id: uid(), title: data.title, status: data.status, teamId, assignee, dueDate, note: data.note }]);
+      persist([...ev.items, { id: uid(), title: data.title, status: data.status, teamId, assignee, dueDate, note: data.note, visibility: data.visibility }]);
     }
     setItemModal(null); setModalTeam(null);
   }
@@ -658,7 +658,7 @@ function ItemCard({
   );
 }
 
-type ItemForm = { title: string; assigneeId: string; dueDate: string; note: string; status: Item["status"]; teamId?: string | null };
+type ItemForm = { title: string; assigneeId: string; dueDate: string; note: string; status: Item["status"]; teamId?: string | null; visibility: "all" | "leads" | "me" };
 function ItemModal({
   members, status, item, onClose, onSave, onDelete, teams = [], teamId = null, onTeamChange,
 }: {
@@ -673,12 +673,13 @@ function ItemModal({
   const [dueDate, setDueDate] = useState(toDate(item?.dueDate));
   const [note, setNote] = useState(item?.note ?? "");
   const [st, setSt] = useState<Item["status"]>(item?.status ?? status);
+  const [vis, setVis] = useState<ItemForm["visibility"]>(item?.visibility ?? "all");
   const [err, setErr] = useState("");
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) { setErr("할 일 내용을 입력하세요."); return; }
-    onSave({ title: title.trim(), assigneeId, dueDate, note: note, status: st, teamId: team }, item);
+    onSave({ title: title.trim(), assigneeId, dueDate, note: note, status: st, teamId: team, visibility: vis }, item);
   }
 
   return (
@@ -729,6 +730,15 @@ function ItemModal({
           <div className="field">
             <label>메모 (선택)</label>
             <textarea value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          <div className="field">
+            <label>공개 범위</label>
+            <div className="seg" style={{ width: "100%" }}>
+              {([["all", "👀 전체"], ["leads", "👔 과장까지"], ["me", "🔒 나만"]] as const).map(([k, l]) => (
+                <button type="button" key={k} className={vis === k ? "on" : ""} style={{ flex: 1 }} onClick={() => setVis(k)}>{l}</button>
+              ))}
+            </div>
+            {vis !== "all" && <p className="pe-hint">{vis === "me" ? "나와 담당자만 봐요." : "부장단·과장·부과장과 담당자만 봐요."}</p>}
           </div>
           {err && <p className="err-msg">{err}</p>}
           <div className="detail-actions">

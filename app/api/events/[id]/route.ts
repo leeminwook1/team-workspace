@@ -11,8 +11,11 @@ import { logActivity } from "@/lib/activity";
 import { notify } from "@/lib/notify";
 import { touchChanged } from "@/lib/changes";
 import { EVENT_TEMPLATES, milestoneDate } from "@/lib/eventTemplates";
+import { canSeeItem, cleanVis } from "@/lib/itemVisibility";
+import type { SessionUser } from "@/lib/permissions";
 
-function serializeFull(e: any) {
+function serializeFull(e: any, u?: SessionUser) {
+  const see = (it: any) => !u || canSeeItem(u, it);
   // 할 일의 과 — 예전 할 일(과 없음)은 행사를 만든 과(첫 과)로 본다
   const firstTeam = e.teamIds?.[0] ? String(e.teamIds[0]._id ?? e.teamIds[0]) : null;
   return {
@@ -37,12 +40,13 @@ function serializeFull(e: any) {
       people: (p.userIds ?? []).filter((u: any) => u?.name).map((u: any) => ({ id: String(u._id), name: u.name })),
     })),
     createdBy: e.createdBy ? String(e.createdBy._id ?? e.createdBy) : null,
-    items: (e.items ?? []).map((it: any) => ({
+    items: (e.items ?? []).filter(see).map((it: any) => ({
       id: String(it._id),
       title: it.title,
       status: it.status,
       teamId: it.teamId ? String(it.teamId) : firstTeam,
       ownerId: it.ownerId ? String(it.ownerId) : null, // 맡긴 사람 (점검)
+      visibility: it.visibility ?? "all",
       assignee: it.assigneeId?.name ? { id: String(it.assigneeId._id ?? it.assigneeId), name: it.assigneeId.name } : null,
       dueDate: it.dueDate ?? null,
       note: it.note ?? "",
@@ -62,9 +66,9 @@ function serializeFull(e: any) {
     color: e.color ?? "", ongoing: !!e.ongoing, onHold: !!e.onHold,
     // 총괄 책임자 — 지정 안 했으면 만든 사람
     manager: e.managerId?.name ? { id: String(e.managerId._id), name: e.managerId.name } : e.createdBy?.name ? { id: String(e.createdBy._id), name: e.createdBy.name } : null,
-    milestones: (e.milestones ?? []).map((m: any) => ({
+    milestones: (e.milestones ?? []).filter(see).map((m: any) => ({
       id: String(m._id), title: m.title, offset: m.offset ?? null, done: !!m.done,
-      time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "",
+      time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "", visibility: m.visibility ?? "all",
       date: milestoneDate(m, e.eventDate)?.toISOString() ?? null,
     })).sort((a: any, b: any) => (a.date ?? "9").localeCompare(b.date ?? "9")),
   };
@@ -95,7 +99,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   const myTeam = user.teamId ? String(user.teamId) : null;
   return json({
     event: {
-      ...serializeFull(ev),
+      ...serializeFull(ev, user),
       parent: parent && !parent.deletedAt ? { id: String(parent._id), title: parent.title, eventDate: parent.eventDate } : null,
       children: children.map((c) => ({
         id: String(c._id), title: c.title, eventDate: c.eventDate, location: c.location ?? "", meetTime: c.meetTime ?? "",
@@ -165,7 +169,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   // 마일스톤 — 통째로 갱신 (_id 유지). 행사일 기준(offset)이 아니면 날짜를 직접
   if (d.milestones !== undefined) {
     const prevDone = new Map((ev.milestones ?? []).map((m: any) => [String(m._id), m.doneAt]));
-    ev.milestones = d.milestones.map((m) => ({
+    const prevBy = new Map((ev.milestones ?? []).map((m: any) => [String(m._id), m.createdBy ?? null]));
+    const hiddenMs = (ev.milestones ?? []).filter((m: any) => !canSeeItem(user, m)).map((m: any) => (m.toObject ? m.toObject() : m));
+    ev.milestones = [...hiddenMs, ...d.milestones.map((m) => ({
       ...(m.id && mongoose.isValidObjectId(m.id) ? { _id: m.id } : {}),
       title: m.title,
       offset: m.offset ?? null,
@@ -173,7 +179,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       done: !!m.done,
       time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "",
       doneAt: m.done ? (m.id ? prevDone.get(m.id) ?? new Date() : new Date()) : null,
-    }));
+      visibility: cleanVis(m.visibility), createdBy: (m.id ? prevBy.get(m.id) : null) ?? user.id,
+    }))];
   }
   // 템플릿 더하기 — 이미 있는 이름은 건너뛰고, 할 일은 내 과(부장단은 첫 과)로
   if (d.applyTemplate) {
@@ -224,11 +231,13 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const myTeam = user.teamId && evTeams.includes(String(user.teamId)) ? String(user.teamId) : null;
     const teamOf = (it: any) => (it.teamId ? String(it.teamId) : firstTeam);
     const mayEdit = (team: string | null) => allTeamsOk || (!!myTeam && team === myTeam);
+    const hiddenIds = new Set((ev.items ?? []).filter((it: any) => !canSeeItem(user, it)).map((it: any) => String(it._id)));
     const old = new Map<string, any>((ev.items ?? []).map((it: any) => [String(it._id), it]));
     const seen = new Set<string>();
     const next: any[] = [];
     for (const it of d.items) {
       const prev = it.id ? old.get(String(it.id)) : null;
+      if (prev && hiddenIds.has(String(prev._id))) { seen.add(String(prev._id)); next.push(prev.toObject ? prev.toObject() : prev); continue; } // 못 보는 항목 — 그대로
       if (prev) {
         seen.add(String(prev._id));
         const team = teamOf(prev);
@@ -238,17 +247,17 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
         const owner = prev.ownerId ? String(prev.ownerId) : (it.assigneeId && it.assigneeId !== user.id ? user.id : null);
         let status = it.status ?? "todo";
         if (status === "done" && prev.status !== "done" && owner && owner !== user.id) { status = "review"; reviewFor.push({ owner, title: it.title }); }
-        next.push({ _id: prev._id, title: it.title, status, teamId: moveTo, assigneeId: it.assigneeId || null, ownerId: owner, dueDate: it.dueDate ? new Date(it.dueDate) : null, note: it.note ?? "" });
+        next.push({ _id: prev._id, title: it.title, status, teamId: moveTo, assigneeId: it.assigneeId || null, ownerId: owner, createdBy: prev.createdBy ?? null, visibility: cleanVis(it.visibility), dueDate: it.dueDate ? new Date(it.dueDate) : null, note: it.note ?? "" });
       } else {
         // 새 할 일 — 부장단·관리자는 고른 과, 그 외에는 우리 과 (합류하지 않은 과는 추가 불가)
         const team = allTeamsOk ? (it.teamId && evTeams.includes(String(it.teamId)) ? String(it.teamId) : firstTeam) : myTeam;
         if (!team) continue;
-        next.push({ title: it.title, status: it.status ?? "todo", teamId: team, assigneeId: it.assigneeId || null, ownerId: it.assigneeId && it.assigneeId !== user.id ? user.id : null, dueDate: it.dueDate ? new Date(it.dueDate) : null, note: it.note ?? "" });
+        next.push({ title: it.title, status: it.status ?? "todo", teamId: team, assigneeId: it.assigneeId || null, ownerId: it.assigneeId && it.assigneeId !== user.id ? user.id : null, createdBy: user.id, visibility: cleanVis(it.visibility), dueDate: it.dueDate ? new Date(it.dueDate) : null, note: it.note ?? "" });
       }
     }
     // 요청에서 빠진 할 일 — 내가 지울 수 있는 과의 것만 지워지고, 나머지는 남긴다
     for (const [id, prev] of Array.from(old.entries())) {
-      if (!seen.has(id) && !mayEdit(teamOf(prev))) next.push(prev.toObject ? prev.toObject() : prev);
+      if (!seen.has(id) && (!mayEdit(teamOf(prev)) || hiddenIds.has(id))) next.push(prev.toObject ? prev.toObject() : prev);
     }
     ev.items = next;
     for (const it of next) { // 실제로 저장되는 것만 (다른 과 할 일로 알림을 보내지 못하게)
