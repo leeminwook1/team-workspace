@@ -11,6 +11,7 @@ const bodySchema = z.object({
   message: z.string().min(1).max(500),
   detail: z.string().max(400).optional(), // stack 첫 줄 또는 URL·상태코드
   page: z.string().max(200).optional(),
+  device: z.string().max(60).optional(), // PC·휴대폰·텔레그램 안 등
 });
 
 export async function POST(req: Request) {
@@ -26,11 +27,12 @@ export async function POST(req: Request) {
 
   const d = parsed.data;
   // 스로틀 키 — 같은 종류·같은 메시지는 10분에 1번만
-  const key = `${d.kind}:${d.message.slice(0, 80)}`;
+  const key = `${d.kind}:${d.message.slice(0, 80)}:${d.page ?? ""}`; // 화면이 다르면 따로 알린다
   await alertAdmins(key, formatErrorAlert({
     kind: d.kind === "api-500" ? "API 500" : d.kind === "js-error" ? "화면 오류" : "비동기 오류",
     message: d.message,
-    detail: [d.detail, d.page && `📍 ${d.page}`].filter(Boolean).join("\n"),
+    detail: d.detail,
+    page: d.page, device: d.device,
     userName: user.name ?? undefined,
   }));
 

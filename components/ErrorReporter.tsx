@@ -22,11 +22,23 @@ function report(kind: "js-error" | "unhandled-rejection" | "api-500", message: s
         kind,
         message: message.slice(0, 500),
         detail: detail?.slice(0, 400),
-        page: location.pathname.slice(0, 200),
+        page: (location.pathname + location.search).slice(0, 200),
+        device: deviceLabel(),
       }),
       keepalive: true, // 페이지 이탈 직전 크래시도 전송 시도
     }).catch(() => {});
   } catch { /* 보고 실패는 무시 */ }
+}
+
+/** 어떤 기기에서 났는지 — PC/휴대폰, 텔레그램 안, 앱(홈 화면)으로 설치 */
+function deviceLabel() {
+  try {
+    const ua = navigator.userAgent;
+    const kind = /iPhone|iPad|iPod/i.test(ua) ? "아이폰" : /Android/i.test(ua) ? "안드로이드" : "PC";
+    const tg = (window as any).Telegram?.WebApp?.initData || sessionStorage.getItem("chq-tg-platform") ? " · 텔레그램 안" : "";
+    const app = window.matchMedia("(display-mode: standalone)").matches ? " · 설치한 앱" : "";
+    return `${kind}${tg}${app}`;
+  } catch { return ""; }
 }
 
 let originalFetch: typeof fetch | null = null;

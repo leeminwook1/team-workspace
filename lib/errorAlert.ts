@@ -36,12 +36,29 @@ export async function alertAdmins(key: string, text: string) {
 }
 
 /** 오류 리포트용 공통 포맷 — 제목/본문을 이스케이프해 안전하게 */
-export function formatErrorAlert(args: { kind: string; message: string; detail?: string; userName?: string }) {
+export function formatErrorAlert(args: { kind: string; message: string; detail?: string; userName?: string; page?: string; device?: string }) {
+  const react = reactErrorInfo(args.message);
   const lines = [
     `🚨 <b>오류 감지 — ${esc(args.kind)}</b>`,
-    esc(args.message.slice(0, 300)),
-  ];
+    // 어느 화면인지 맨 위에 — 길면 잘려서 안 보이던 문제
+    args.page ? `📍 <b>${esc(args.page)}</b>${args.device ? ` · ${esc(args.device)}` : ""}` : null,
+    react ? `React #${react.code} — ${react.ko}` : esc(args.message.slice(0, 300)),
+  ].filter(Boolean) as string[];
   if (args.detail) lines.push(`<i>${esc(args.detail.slice(0, 200))}</i>`);
   if (args.userName) lines.push(`👤 ${esc(args.userName)}`);
   return lines.join("\n");
+}
+
+/** 압축된 React 오류 → 번호와 한국어 뜻 (자주 나는 것만) */
+const REACT_KO: Record<string, string> = {
+  "418": "서버와 브라우저 화면 내용이 달라 다시 그림 (시간·날짜·브라우저 전용 값) — 화면은 대개 정상",
+  "419": "서버에서 화면을 그리다 실패해 브라우저에서 다시 그림 (서버가 잠깐 느리거나 오류) — 화면은 대개 정상",
+  "422": "서버와 브라우저 화면이 달라 다시 그림 — 화면은 대개 정상",
+  "423": "화면을 다시 그리다 실패 — 새로고침 필요할 수 있음",
+  "425": "서버와 브라우저 글자 내용이 다름 — 화면은 대개 정상",
+};
+export function reactErrorInfo(message: string): { code: string; ko: string } | null {
+  const m = message.match(/Minified React error #(\d+)/);
+  if (!m) return null;
+  return { code: m[1], ko: REACT_KO[m[1]] ?? "화면을 그리다 난 오류" };
 }
