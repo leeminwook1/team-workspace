@@ -21,7 +21,9 @@ import { Icon } from "@/components/icons";
 import HomeWidgets, { type WTask } from "@/components/home/HomeWidgets";
 import RsvpPending from "@/components/rsvp/RsvpPending";
 import AutoRefresh from "@/components/AutoRefresh";
-import { DEFAULT_LAYOUT, type WidgetSlot } from "@/lib/widgets";
+import { DEFAULT_LAYOUT, BOARD_LAYOUT, type WidgetSlot } from "@/lib/widgets";
+import { boardHomeData } from "@/lib/boardHome";
+import { isBoardRole } from "@/lib/permissions";
 import { certaintyScope } from "@/lib/certainty";
 
 export const dynamic = "force-dynamic";
@@ -126,7 +128,9 @@ export default async function HomePage() {
 
   // 내 위젯 배치 (없으면 기본 배치, 지시 권한 없으면 TODO 위젯 제외)
   const savedLayout: WidgetSlot[] | null = meDoc?.homeLayout?.length ? meDoc.homeLayout.map((w: any) => ({ id: w.id, size: w.size === 2 ? 2 : 1 })) : null;
-  const layout = (savedLayout ?? DEFAULT_LAYOUT).filter((w) => (w.id === "todo" ? canUseDirectives(user) : true));
+  // 부장단은 기본이 부장 홈 (프로젝트 D-day 카드·점검 대기·확인 필요·이번 주 마일스톤·밀린 일)
+  const layout = (savedLayout ?? (isBoardRole(user.role) ? BOARD_LAYOUT : DEFAULT_LAYOUT)).filter((w) => (w.id === "todo" ? canUseDirectives(user) : true));
+  const board = await boardHomeData(user);
 
   // 행사 할 일 중 내 담당 — 내 담당 업무에 함께 (부장단도 행사 할 일 담당자가 될 수 있다)
   const myEventItems: WTask[] = (await Event.find({ deletedAt: null, closedAt: null, items: { $elemMatch: { assigneeId: user.id, status: { $ne: "done" } } } })
@@ -153,6 +157,7 @@ export default async function HomePage() {
     })),
     duesoon: dueSoon.map((d) => ({ ...d, dueDate: new Date(d.dueDate).toISOString() })),
     events: upcoming.map((e) => ({ id: e.id, title: e.title, total: e.total, pct: e.pct })),
+    projects: board.projects, review: board.review, memos: board.memos, weekms: board.weekMs, overdue: board.late,
     notices: recentNotices.map((n: any) => ({
       id: String(n._id),
       title: n.title,

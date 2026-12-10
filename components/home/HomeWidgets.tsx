@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Icon, type IconName } from "@/components/icons";
 import { WIDGET_META, type WidgetId, type WidgetSlot } from "@/lib/widgets";
+import type { WProject, WReview, WMemo, WMilestone, WLate } from "@/lib/boardHome";
 
 /* ── 위젯에 내려오는 직렬화 데이터 ── */
 export type WTask = {
@@ -32,6 +33,7 @@ export type WidgetData = {
   duesoon: WDue[];
   events: WEvent[];
   notices: WNotice[];
+  projects: WProject[]; review: WReview[]; memos: WMemo[]; weekms: WMilestone[]; overdue: WLate[];
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -432,6 +434,114 @@ function EventsWidget({ items }: { items: WEvent[] }) {
   );
 }
 
+/* ── 부장 홈 위젯 ── */
+const dday = (iso: string | null) => {
+  if (!iso) return null;
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  const d = new Date(iso); d.setHours(0, 0, 0, 0);
+  const n = Math.round((d.getTime() - t.getTime()) / 86400000);
+  return { label: n === 0 ? "D-DAY" : n > 0 ? `D-${n}` : `D+${-n}`, tone: n < 0 ? "past" : n <= 3 ? "urgent" : n <= 14 ? "soon" : "far" };
+};
+function ProjectsWidget({ items }: { items: WProject[] }) {
+  return (
+    <>
+      <WidgetHead icon="board" tint="#7c5cff" title="프로젝트" href="/events" hrefLabel="전체" />
+      {items.length === 0 ? <EmptyMsg icon="board" text="진행 중인 행사가 없어요." /> : (
+        <div className="pj-grid">
+          {items.map((p) => {
+            const d = dday(p.eventDate);
+            return (
+              <Link key={p.id} href={`/events/${p.id}`} className="pj-card" style={p.color ? { borderTopColor: p.color } : undefined}>
+                <span className="pj-top">
+                  {p.hold ? <span className="kb-dday past">보류</span> : p.ongoing ? <span className="kb-dday far">상시</span> : d ? <span className={`kb-dday ${d.tone}`}>{d.label}</span> : <span className="kb-dday far">날짜 미정</span>}
+                  <span className="pj-stage">{p.stage}</span>
+                  {p.late > 0 && <span className="pj-late">⚠ 지연 {p.late}</span>}
+                </span>
+                <b className="pj-title">{p.emoji ? `${p.emoji} ` : ""}{p.title}</b>
+                {p.eventDate && <span className="pj-date">{fmtMD(p.eventDate)} ({WEEKDAYS[new Date(p.eventDate).getDay()]})</span>}
+                <span className="pj-bar"><span style={{ width: `${p.pct}%` }} /></span>
+                <span className="pj-teams">
+                  {p.teams.filter((t) => t.total > 0).map((t) => <span key={t.name}><i style={{ background: t.color }} />{t.name} {t.done}/{t.total}</span>)}
+                  {p.total === 0 && <em>할 일 없음</em>}
+                </span>
+                {p.nextMs && <span className="pj-ms">◆ {p.nextMs.title} · {fmtMD(p.nextMs.date)}{p.nextMs.time ? ` ${p.nextMs.time}` : ""}</span>}
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+function ReviewWidget({ items }: { items: WReview[] }) {
+  return (
+    <>
+      <WidgetHead icon="check" tint="var(--primary)" title={`점검 대기${items.length ? ` ${items.length}` : ""}`} href="/directives" hrefLabel="TODO" />
+      {items.length === 0 ? <EmptyMsg icon="check" text="점검할 일이 없어요." /> : (
+        <ul className="dash-list">
+          {items.map((r) => (
+            <li key={r.id}><Link href={r.href} className="dash-row dash-row-col">
+              <span className="dash-row-title">🔎 {r.title}</span><span className="dash-row-sub">{r.sub} · 확인하면 완료</span>
+            </Link></li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+function MemosWidget({ items }: { items: WMemo[] }) {
+  const K: Record<string, string> = { check: "🔍", discuss: "💬", decide: "⚖️" };
+  return (
+    <>
+      <WidgetHead icon="chat" tint="#12b3a6" title="확인 필요" href="/memos" hrefLabel="전체" />
+      {items.length === 0 ? <EmptyMsg icon="chat" text="확인할 것이 없어요." /> : (
+        <ul className="dash-list">
+          {items.map((m) => (
+            <li key={m.id}><Link href="/memos" className="dash-row dash-row-col">
+              <span className="dash-row-title">{K[m.kind] ?? "🔍"} {m.text}</span>
+              <span className="dash-row-sub">{m.toMe ? `✍️ ${m.who}님 요청` : `👤 ${m.who}`}{m.dueDate ? ` · ${fmtMD(m.dueDate)}까지` : ""}</span>
+            </Link></li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+function WeekMsWidget({ items }: { items: WMilestone[] }) {
+  return (
+    <>
+      <WidgetHead icon="calendar" tint="#7c5cff" title="이번 주 마일스톤" href="/events" hrefLabel="행사" />
+      {items.length === 0 ? <EmptyMsg icon="calendar" text="이번 주 마일스톤이 없어요." /> : (
+        <ul className="dash-list">
+          {items.map((m, i) => (
+            <li key={i}><Link href={`/events/${m.eventId}`} className={`dash-row dash-row-col${m.done ? " pj-done" : ""}`}>
+              <span className="dash-row-title">{m.done ? "✓" : "◆"} {m.round ? `${m.round} ` : ""}{m.title}</span>
+              <span className="dash-row-sub">{fmtMD(m.date)} ({WEEKDAYS[new Date(m.date).getDay()]}){m.time ? ` ${m.time}` : ""} · {m.eventTitle}</span>
+            </Link></li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+function OverdueWidget({ items }: { items: WLate[] }) {
+  return (
+    <>
+      <WidgetHead icon="clock" tint="var(--danger)" title={`밀린 일${items.length ? ` ${items.length}` : ""}`} href="/directives" hrefLabel="TODO" />
+      {items.length === 0 ? <EmptyMsg icon="check" text="밀린 일이 없어요. 🎉" /> : (
+        <ul className="dash-list">
+          {items.map((l, i) => (
+            <li key={i}><Link href={l.href} className="dash-row dash-row-col">
+              <span className="dash-row-title">{l.title}</span>
+              <span className="dash-row-sub" style={{ color: "var(--danger)" }}>{fmtMD(l.due)} 지남 · {l.sub}</span>
+            </Link></li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 /* ══════════ 위젯 그리드 + 편집 모드 ══════════ */
 // 홈 위젯은 날짜(오늘·D-day·요일)를 브라우저 시간(KST)으로 계산한다. 서버(Vercel)는 UTC라 미리 그리면
 // hydration 불일치(React #418/#422)가 나므로, 위젯 영역은 브라우저에 올라온 뒤에 그린다 (데이터는 서버에서 이미 받아옴).
@@ -508,6 +618,11 @@ function HomeWidgetsInner({ initialLayout, canDirectives, data }: {
       case "duesoon": return <DueSoonWidget items={data.duesoon} />;
       case "events": return <EventsWidget items={data.events} />;
       case "notices": return <NoticesWidget items={data.notices} />;
+      case "projects": return <ProjectsWidget items={data.projects} />;
+      case "review": return <ReviewWidget items={data.review} />;
+      case "memos": return <MemosWidget items={data.memos} />;
+      case "weekms": return <WeekMsWidget items={data.weekms} />;
+      case "overdue": return <OverdueWidget items={data.overdue} />;
     }
   }
 

@@ -9,6 +9,11 @@ export const WIDGET_IDS = [
   "reservations", // 오늘 자원 예약
   "duesoon", // 마감 임박 할 일
   "events", // 진행 중 행사
+  "projects", // 프로젝트 D-day 카드 (부장 홈)
+  "review", // 점검 대기
+  "memos", // 확인 필요
+  "weekms", // 이번 주 마일스톤
+  "overdue", // 밀린 일
 ] as const;
 
 export type WidgetId = (typeof WIDGET_IDS)[number];
@@ -24,7 +29,23 @@ export const WIDGET_META: Record<WidgetId, { label: string; desc: string }> = {
   reservations: { label: "오늘 자원 예약", desc: "오늘 예약된 장비·자원" },
   duesoon: { label: "마감 임박 할 일", desc: "7일 내 마감인 행사 할 일" },
   events: { label: "진행 중 행사", desc: "행사별 준비 진행률" },
+  projects: { label: "프로젝트", desc: "진행 중 행사 D-day·단계·과별 진행·다음 마일스톤" },
+  review: { label: "점검 대기", desc: "내가 지시한 일 중 완료돼 확인할 것" },
+  memos: { label: "확인 필요", desc: "나에게 온 확인 요청·내가 물어볼 것" },
+  weekms: { label: "이번 주 마일스톤", desc: "이번 주(월~일) 행사 마일스톤" },
+  overdue: { label: "밀린 일", desc: "마감 지난 내 일·지시한 일" },
 };
+
+// 부장단 기본 배치 — 프로젝트 한눈에 + 점검·확인·이번 주·밀린 일
+export const BOARD_LAYOUT: WidgetSlot[] = [
+  { id: "projects", size: 2 },
+  { id: "review", size: 1 },
+  { id: "memos", size: 1 },
+  { id: "weekms", size: 1 },
+  { id: "overdue", size: 1 },
+  { id: "notices", size: 1 },
+  { id: "todo", size: 1 },
+];
 
 // 기본 배치 — 위젯을 한 번도 편집하지 않은 계정
 export const DEFAULT_LAYOUT: WidgetSlot[] = [
