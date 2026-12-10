@@ -84,7 +84,7 @@ export async function handleQuickText(user: SessionUser, rawText: string): Promi
   const orgUser = ["admin", "manager", "deputy", "secretary"].includes(user.role);
   const depts = (await getDepts()).filter((d) => d.name !== BOARD_TEAM_NAME);
   const deptHint = orgUser && !dept && depts.length > 1
-    ? `\n\n💡 과 일정으로 올리려면 과를 같이 적어주세요. 예) ${esc(p.title)} 내일 3시 @${esc(depts[0].name)}`
+    ? `\n\n💡 과를 안 적으면 부장단 일정으로 올라가요. 다른 과 일정이면 과를 같이 적어주세요. 예) ${esc(p.title)} 내일 3시 @${esc(depts[0].name)}`
     : "";
   return {
     text: `📝 이렇게 등록할까요?\n<b>${esc(p.title)}</b>\n📅 ${label(p)}${p.location ? `\n📍 ${esc(p.location)}` : ""}${dept ? `\n🏢 ${esc(dept.name)}` : ""}${note}\n\n어디에 등록할지 골라주세요. 📸 촬영은 촬영 진행 관리가 켜져서 촬영 후 진행 버튼이 와요.${deptHint}`,

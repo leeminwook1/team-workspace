@@ -118,7 +118,7 @@ export async function deptHas(teamId: string | null | undefined, feature: Featur
 /**
  * 새로 등록하는 일정·예약·행사 등의 소속 과.
  * - 과원(과장·부과장 포함): 항상 자기 과 (요청값 무시)
- * - 부장단·관리자: 요청한 과(활성 과만). 없으면 과가 하나뿐일 때 그 과
+ * - 부장단·관리자: 요청한 과(활성 과만). 없으면 내 소속(부장단 팀), 그것도 없으면 과가 하나뿐일 때 그 과
  * 결정할 수 없으면 null — 호출한 쪽에서 "과를 골라주세요"로 거절
  */
 export async function resolveDeptId(user: Pick<SessionUser, "role" | "teamId">, requested?: string | null): Promise<string | null> {
@@ -127,6 +127,8 @@ export async function resolveDeptId(user: Pick<SessionUser, "role" | "teamId">, 
     return user.teamId && depts.some((d) => d.id === String(user.teamId)) ? String(user.teamId) : null;
   }
   if (requested && depts.some((d) => d.id === String(requested))) return String(requested);
+  // 부장단은 과를 안 고르면 부장단 일정으로 (텔레그램 @과명 없이도 등록되게)
+  if (user.teamId && depts.some((d) => d.id === String(user.teamId))) return String(user.teamId);
   return depts.length === 1 ? depts[0].id : null;
 }
 export const PICK_DEPT_MSG = "어느 과 일정인지 골라주세요.";

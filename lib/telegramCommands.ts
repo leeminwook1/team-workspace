@@ -220,6 +220,24 @@ function toSessionUser(u: any): SessionUser {
 
 // ── 메인 진입점: 명령 처리 → 답장 반환 ──
 // fromId: 보낸 사람의 개인 ID (그룹방에서도 개인 계정으로 식별). 생략 시 chatId 사용.
+
+/**
+ * "장소:혜화 극장" — 장소는 띄어쓰기가 있어도 다음 표시(날짜·시간·#·@·!) 전까지 한 덩어리로 읽는다.
+ * 장소 낱말을 뺀 나머지 토큰과 장소를 돌려준다.
+ */
+function takeLocation(tokens: string[], now: Date): { tokens: string[]; location: string } {
+  const i = tokens.findIndex((t) => t.startsWith("장소:"));
+  if (i < 0) return { tokens, location: "" };
+  const parts = [tokens[i].slice(3)];
+  let j = i + 1;
+  for (; j < tokens.length; j++) {
+    const t = tokens[j];
+    if (/^[#@!]/.test(t) || parseDateToken(t, now) || parseTimeToken(t)) break;
+    parts.push(t);
+  }
+  return { tokens: [...tokens.slice(0, i), ...tokens.slice(j)], location: parts.join(" ").trim() };
+}
+
 export async function handleTelegramCommand(chatId: string, text: string, fromId?: string): Promise<TgReply> {
   await connectDB();
   // "다음주 월요일"처럼 띄어 쓴 상대 날짜를 한 토큰으로 정규화
@@ -387,11 +405,12 @@ async function createTask(user: SessionUser, args: string): Promise<TgReply> {
   const equipNames = splitNames(tail.sections["장비"]);
   const assigneeNames = splitNames(tail.sections["담당"]);
 
-  const tokens = args.split(/\s+/);
+  const loc = takeLocation(args.split(/\s+/), now);
+  const tokens = loc.tokens;
 
   let date: DateRange | null = null;
   let time: ReturnType<typeof parseTimeToken> = null;
-  let teamName = "", catName = "", priority = "normal", location = "";
+  let teamName = "", catName = "", priority = "normal", location = loc.location;
   const titleParts: string[] = [];
 
   for (const t of tokens) {
@@ -415,10 +434,16 @@ async function createTask(user: SessionUser, args: string): Promise<TgReply> {
 
   // 카테고리
   let categoryId: string | null = null;
+  let catWarn = "";
   if (catName) {
     const cat: any = await Category.findOne({ name: catName, isActive: true, ...ownOrSharedFilter(user, "teamId") }).lean();
-    if (!cat) return `❌ "#${catName}" 카테고리를 찾을 수 없어요.`;
-    categoryId = String(cat._id);
+    if (cat) categoryId = String(cat._id);
+    else {
+      // 없는 분류여도 실패시키지 않는다 — 분류 없이 올리고 알려 준다
+      const have: any[] = await Category.find({ isActive: true, ...ownOrSharedFilter(user, "teamId") }).select("name").limit(12).lean();
+      catWarn = `⚠ "#${esc(catName)}" 분류가 없어 분류 없이 올렸어요.${have.length ? ` (있는 분류: ${have.map((c) => `#${esc(c.name)}`).join(" ")})` : ""}`;
+      catName = "";
+    }
   }
 
   const allDay = !time;
@@ -427,10 +452,16 @@ async function createTask(user: SessionUser, args: string): Promise<TgReply> {
   // "7/20-7/22 14-16"이 7/20 하루로만 저장되고 답장은 3일로 안내되던 불일치를 수정
   const endDate = allDay ? new Date(ymd(date.end)) : kstDate(date.end, time!.eh, time!.em);
 
-  return createTaskCore(user, {
+  const reply = await createTaskCore(user, {
     title, startDate, endDate, allDay, priority, location, categoryId, catLabel: catName, teamName,
     assigneeNames, equipNames, force,
   });
+  if (!catWarn) return reply;
+  return typeof reply === "string" ? `${reply}
+
+${catWarn}` : { ...reply, text: `${reply.text}
+
+${catWarn}` };
 }
 
 // 일정 생성 본체 — /일정 파서와 "그냥 쓰기"(자연어) 등록이 같이 쓴다. 날짜는 이미 UTC Date로 계산된 값.
@@ -551,11 +582,12 @@ async function createPersonalEvent(user: SessionUser, args: string): Promise<TgR
 🔒 개인 일정은 내 캘린더에만 표시돼요 (과장·관리자만 열람).`;
   }
   const now = new Date();
-  const tokens = args.split(/\s+/);
+  const loc = takeLocation(args.split(/\s+/), now);
+  const tokens = loc.tokens;
 
   let date: DateRange | null = null;
   let time: ReturnType<typeof parseTimeToken> = null;
-  let location = "";
+  let location = loc.location;
   const titleParts: string[] = [];
   for (const t of tokens) {
     if (!date && (date = parseDateToken(t, now))) continue;
