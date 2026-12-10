@@ -116,6 +116,7 @@ export const minutesSchema = z.object({
   attendeeIds: z.array(z.string().regex(/^[0-9a-f]{24}$/i)).max(80).optional().default([]),
   guests: z.string().max(300).optional().default(""),
   sections: filledSectionsSchema,
+  taskId: z.string().regex(/^[0-9a-f]{24}$/i).nullable().optional(), // 달력 일정에서 쓴 회의록
 });
 export function serializeMinutes(m: any, u: SessionUser, brief = false) {
   return {
@@ -126,6 +127,7 @@ export function serializeMinutes(m: any, u: SessionUser, brief = false) {
     guests: m.guests ?? "",
     author: m.createdBy?.name ? { id: String(m.createdBy._id), name: m.createdBy.name } : null,
     sections: brief ? undefined : (m.sections ?? []).map((s: any) => ({ title: s.title, body: s.body ?? "" })),
+    taskId: m.taskId ? String(m.taskId) : null,
     preview: brief ? (m.sections ?? []).map((s: any) => s.body).filter(Boolean).join(" ").slice(0, 140) : undefined,
     canEdit: canEditMinutes(u, { teamId: m.teamId?._id ?? m.teamId, createdBy: m.createdBy?._id ?? m.createdBy }),
     updatedAt: m.updatedAt,

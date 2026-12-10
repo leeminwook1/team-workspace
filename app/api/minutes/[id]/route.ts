@@ -1,6 +1,7 @@
 import { connectDB } from "@/lib/mongodb";
 import { Minutes } from "@/models/Minutes";
 import { User } from "@/models/User";
+import { Directive } from "@/models/Directive";
 import "@/models/Team";
 import { badId, json, requireActiveUser } from "@/lib/api";
 import { canEditMinutes, canSeeMinutes, minutesSchema, seesAllDocs, serializeMinutes } from "@/lib/docs";
@@ -18,7 +19,17 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   await connectDB();
   const m = await load(params.id);
   if (!m || !canSeeMinutes(user, { teamId: m.teamId?._id, attendeeIds: m.attendeeIds, createdBy: m.createdBy?._id })) return json({ error: "회의록을 찾을 수 없어요." }, 404);
-  return json({ minutes: serializeMinutes(m, user) });
+  // TODO로 보낸 할 일 — 받은 사람이 완료했는지
+  const dids = (m.todos ?? []).map((t: any) => t.directiveId).filter(Boolean);
+  const ds: any[] = dids.length ? await Directive.find({ _id: { $in: dids } }).select("status assignments").lean() : [];
+  const byId = new Map(ds.map((d) => [String(d._id), d]));
+  const names = new Map(((await User.find({ _id: { $in: (m.todos ?? []).map((t: any) => t.userId).filter(Boolean) } }).select("name").lean()) as any[]).map((u) => [String(u._id), u.name]));
+  const todos = (m.todos ?? []).map((t: any) => {
+    const d: any = byId.get(String(t.directiveId));
+    const a = d?.assignments?.find((x: any) => String(x.userId) === String(t.userId));
+    return { title: t.title, userName: names.get(String(t.userId)) ?? "", directiveId: String(t.directiveId), done: !!(a?.done || d?.status === "done"), gone: !d };
+  });
+  return json({ minutes: { ...serializeMinutes(m, user), todos } });
 }
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {

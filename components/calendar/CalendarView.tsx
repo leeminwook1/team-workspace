@@ -2151,6 +2151,13 @@ function TaskDetailModal({
         <RsvpPanel taskId={task.id} initialOn={!!task.rsvp} canEdit={canEdit} onChanged={onChanged}
           askKind={(task.pipeline || isShootCategory(task.category?.name, task.category?.isShoot)) && task.assignees.length === 0 ? "shoot" : "meeting"} />
 
+        {/* 회의·모임 일정 — 회의록 쓰기/보기 (제목·날짜·장소·참석자가 채워진 채로) */}
+        {(/회의|모임/.test(task.category?.name ?? "") || task.rsvp?.kind === "meeting") && (
+          <a className="task-prog-add" href={`/minutes?task=${task.id}`} style={{ textDecoration: "none" }}>
+            <span aria-hidden>📝</span> 회의록 <em>(이 일정의 회의록 쓰기·보기 — 참석자가 채워져요)</em>
+          </a>
+        )}
+
         {/* 촬영 진행 단계 */}
         {pipes && pipes.length > 0 ? (
           // 과별 진행 — 공동 일정은 과마다 (사진과: …보정→보고 / 영상과: …편집→보고)

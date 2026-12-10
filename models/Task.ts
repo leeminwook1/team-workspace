@@ -115,6 +115,7 @@ const TaskSchema = new Schema(
     notice: {
       eveAt: { type: Date, default: null }, // 오전 촬영 전날 저녁 안내
       wrapAt: { type: Date, default: null }, // 촬영 끝난 뒤 진행·반납 버튼
+      minutesAt: { type: Date, default: null }, // 회의 끝난 뒤 "회의록 쓰실래요?" (lib/minutesPrompt.ts)
     },
 
     // 이 일정이 생긴 출처 — 협업 요청 수락·공모전 출품 준비·전시 같이 가기 (화면에서 원래 항목으로 연결)

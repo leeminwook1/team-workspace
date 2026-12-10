@@ -1,6 +1,7 @@
 import { connectDB } from "@/lib/mongodb";
 import { Minutes } from "@/models/Minutes";
 import { User } from "@/models/User";
+import { Task } from "@/models/Task";
 import "@/models/Team";
 import { json, limitWrites, requireActiveUser } from "@/lib/api";
 import { minutesSchema, seesAllDocs, serializeMinutes } from "@/lib/docs";
@@ -43,7 +44,14 @@ export async function POST(req: Request) {
   let teamId: string | null = user.teamId ? String(user.teamId) : null;
   if (seesAllDocs(user)) teamId = d.teamId && (await getDeptById(d.teamId)) ? d.teamId : null;
   const valid = await User.find({ _id: { $in: d.attendeeIds }, status: "active" }).select("_id").lean();
-  const m = await Minutes.create({ ...d, date: new Date(d.date), teamId, attendeeIds: valid.map((v: any) => v._id), createdBy: user.id });
+  // 달력 일정에서 쓴 회의록 — 그 일정에 이미 회의록이 있으면 새로 만들지 않고 그걸 연다
+  let taskId: string | null = null;
+  if (d.taskId) {
+    const dup: any = await Minutes.findOne({ taskId: d.taskId, deletedAt: null }).select("_id").lean();
+    if (dup) return json({ id: String(dup._id), existing: true }, 200);
+    if (await Task.exists({ _id: d.taskId })) taskId = d.taskId;
+  }
+  const m = await Minutes.create({ ...d, taskId, date: new Date(d.date), teamId, attendeeIds: valid.map((v: any) => v._id), createdBy: user.id });
   await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetType: "minutes", targetTitle: m.title });
   await touchChanged("minutes");
   return json({ id: String(m._id) }, 201);

@@ -3935,3 +3935,17 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .evp-st.st-hold { color: var(--st-prog); }
 .evp-item.late .evp-item-title { color: var(--danger); }
 .evf-tpl-hint { margin: 8px 0 0; font-size: 12.5px; color: var(--ink-soft); background: var(--surface-2); padding: 8px 10px; border-radius: 10px; line-height: 1.6; }
+
+/* 회의록 — 일정 연결·임시 저장·@이름·할 일 → TODO */
+.mn-linked { font-size: 12.5px; color: var(--ink-soft); background: var(--accent-soft); padding: 7px 10px; border-radius: 10px; margin: 0 0 10px; }
+.mn-restored { font-size: 12.5px; color: var(--ink-soft); background: var(--surface-2); padding: 7px 10px; border-radius: 10px; margin: 0 0 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mn-restored button { border: 0; background: none; color: var(--primary); font-weight: 700; cursor: pointer; font-size: 12.5px; }
+.mn-field { position: relative; }
+.mn-hint { font-style: normal; font-weight: 500; color: var(--ink-faint); font-size: 12px; }
+.mn-mention { position: relative; margin-top: 4px; }
+.mn-todos { border-top: 1px dashed var(--line); padding-top: 10px; }
+.mn-todo-list { list-style: none; margin: 6px 0 10px; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.mn-todo-list li em { font-style: normal; color: var(--ink-faint); font-size: 12.5px; }
+.mn-todo-list li.done { color: var(--ink-faint); text-decoration: line-through; }
+.mn-todo-list label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.mn-todo-hint { font-size: 12.5px; color: var(--ink-soft); margin: 4px 0; }

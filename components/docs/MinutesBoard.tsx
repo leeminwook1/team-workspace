@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
+import { parseTodoLines, isTodoSection, type ParsedTodo } from "@/lib/minutesTodos";
 import { ModalClose } from "@/components/ModalClose";
 import { DateField } from "@/components/DateTimePicker";
 import { useConfirm } from "@/components/ConfirmProvider";
@@ -14,10 +16,15 @@ type Team = { id: string; name: string; color: string };
 type Person = { id: string; name: string };
 type Section = { title: string; body: string };
 type Template = { id: string; name: string; isDefault: boolean; sections: { title: string; hint: string }[] };
+type Todo = { title: string; userName: string; directiveId: string; done: boolean; gone: boolean };
 type Item = {
   id: string; title: string; date: string; location: string; team: Team | null; templateName: string;
   attendees: Person[]; guests: string; author: Person | null; sections?: Section[]; preview?: string; canEdit: boolean;
+  taskId?: string | null; todos?: Todo[];
 };
+// 달력 일정에서 쓸 때 채워 넣는 값
+type Draft = { title: string; date: string; location: string; teamId: string | null; attendees: Person[]; taskId: string };
+const SENDERS = ["admin", "manager", "deputy", "secretary", "leader", "vice_leader"]; // TODO를 보낼 수 있는 직급
 
 const fmt = (iso: string) => new Date(iso).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
 const todayKst = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
@@ -30,6 +37,19 @@ export default function MinutesBoard({ teams, seesAll }: { teams: Team[]; seesAl
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Item | null>(null);
   const [edit, setEdit] = useState<Item | "new" | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null); // 달력 일정에서 열었을 때
+
+  // /minutes?task=… — 달력 일정에서 왔으면 그 일정의 회의록(있으면) 열기, 없으면 채운 초안으로 쓰기
+  useEffect(() => {
+    const task = new URLSearchParams(window.location.search).get("task");
+    if (!task) return;
+    fetch(`/api/minutes/prefill?task=${task}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (d?.existing) openItem(d.existing);
+      else if (d?.draft) { setDraft(d.draft); setEdit("new"); }
+    }).catch(() => {});
+    window.history.replaceState(null, "", "/minutes");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -94,13 +114,13 @@ export default function MinutesBoard({ teams, seesAll }: { teams: Team[]; seesAl
         </div>
       )}
 
-      {open && <MinutesView m={open} onClose={() => setOpen(null)} onEdit={() => { setEdit(open); setOpen(null); }} onDeleted={() => { setOpen(null); load(); }} />}
-      {edit && <MinutesEditor initial={edit === "new" ? null : edit} teams={teams} seesAll={seesAll} onClose={() => setEdit(null)} onSaved={(id) => { setEdit(null); load(); openItem(id); }} />}
+      {open && <MinutesView m={open} onClose={() => setOpen(null)} onEdit={() => { setEdit(open); setOpen(null); }} onDeleted={() => { setOpen(null); load(); }} onReload={() => openItem(open.id)} />}
+      {edit && <MinutesEditor initial={edit === "new" ? null : edit} draft={edit === "new" ? draft : null} teams={teams} seesAll={seesAll} onClose={() => { setEdit(null); setDraft(null); }} onSaved={(id) => { setEdit(null); setDraft(null); load(); openItem(id); }} />}
     </div>
   );
 }
 
-function MinutesView({ m, onClose, onEdit, onDeleted }: { m: Item; onClose: () => void; onEdit: () => void; onDeleted: () => void }) {
+function MinutesView({ m, onClose, onEdit, onDeleted, onReload }: { m: Item; onClose: () => void; onEdit: () => void; onDeleted: () => void; onReload: () => void }) {
   const confirm = useConfirm();
   async function del() {
     if (!(await confirm({ title: "회의록 삭제", message: `「${m.title}」 회의록을 지울까요?`, confirmText: "삭제", danger: true }))) return;
@@ -119,12 +139,14 @@ function MinutesView({ m, onClose, onEdit, onDeleted }: { m: Item; onClose: () =
           <dt>작성</dt>
           <dd>{m.author?.name ?? "—"}{m.templateName ? ` · ${m.templateName} 양식` : ""}</dd>
         </dl>
+        {m.taskId && <p className="mn-linked">📅 달력 일정과 연결된 회의록 · <a href={`/calendar?task=${m.taskId}`}>일정 보기</a></p>}
         {(m.sections ?? []).map((s, i) => (
           <section key={i} className="mn-sec">
             <h3>{s.title}</h3>
             {s.body.trim() ? <p>{s.body}</p> : <p className="mn-empty">—</p>}
           </section>
         ))}
+        <MinutesTodos m={m} onDone={onReload} />
         <div className="modal-actions">
           <button className="btn btn-line" onClick={() => window.print()}>인쇄</button>
           {m.canEdit && <button className="btn btn-danger" onClick={del}>삭제</button>}
@@ -135,22 +157,52 @@ function MinutesView({ m, onClose, onEdit, onDeleted }: { m: Item; onClose: () =
   );
 }
 
-function MinutesEditor({ initial, teams, seesAll, onClose, onSaved }: {
-  initial: Item | null; teams: Team[]; seesAll: boolean; onClose: () => void; onSaved: (id: string) => void;
+function MinutesEditor({ initial, draft, teams, seesAll, onClose, onSaved }: {
+  initial: Item | null; draft?: Draft | null; teams: Team[]; seesAll: boolean; onClose: () => void; onSaved: (id: string) => void;
 }) {
+  const kday = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3600_000).toISOString().slice(0, 10);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [tplId, setTplId] = useState("");
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [date, setDate] = useState(initial ? new Date(new Date(initial.date).getTime() + 9 * 3600_000).toISOString().slice(0, 10) : todayKst());
-  const [location, setLocation] = useState(initial?.location ?? "");
-  const [teamId, setTeamId] = useState(initial?.team?.id ?? "");
-  const [attendees, setAttendees] = useState<Person[]>(initial?.attendees ?? []);
+  const [title, setTitle] = useState(initial?.title ?? draft?.title ?? "");
+  const [date, setDate] = useState(initial ? kday(initial.date) : draft ? kday(draft.date) : todayKst());
+  const [location, setLocation] = useState(initial?.location ?? draft?.location ?? "");
+  const [teamId, setTeamId] = useState(initial?.team?.id ?? draft?.teamId ?? "");
+  const [attendees, setAttendees] = useState<Person[]>(initial?.attendees ?? draft?.attendees ?? []);
   const [guests, setGuests] = useState(initial?.guests ?? "");
   const [sections, setSections] = useState<(Section & { hint?: string })[]>(initial?.sections ?? []);
   const [people, setPeople] = useState<Person[]>([]);
   const [pq, setPq] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [restored, setRestored] = useState(false); // 임시 저장본을 불러왔는지
+  const [mention, setMention] = useState<{ i: number; q: string } | null>(null); // @이름 자동완성 중인 칸
+  const refs = useRef<(HTMLTextAreaElement | null)[]>([]);
+
+  // 자동 임시 저장 — 창을 닫거나 화면이 꺼져도 이어 쓰기 (이 기기 브라우저에만, 저장하면 지움)
+  const draftKey = `minutes-draft:${initial?.id ?? draft?.taskId ?? "new"}`;
+  const loadedRef = useRef(false);
+  useEffect(() => {
+    if (!loadedRef.current) return;
+    const t = setTimeout(() => {
+      try { localStorage.setItem(draftKey, JSON.stringify({ title, date, location, teamId, attendees, guests, sections, at: Date.now() })); } catch { /* 저장소 막힘 */ }
+    }, 600);
+    return () => clearTimeout(t);
+  }, [draftKey, title, date, location, teamId, attendees, guests, sections]);
+  function restoreLocal(): boolean {
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (!raw) return false;
+      const d = JSON.parse(raw);
+      if (!d || Date.now() - (d.at ?? 0) > 7 * 86_400_000 || !(d.sections ?? []).some((x: Section) => x.body?.trim())) return false;
+      setTitle(d.title ?? ""); setDate(d.date ?? todayKst()); setLocation(d.location ?? ""); setTeamId(d.teamId ?? "");
+      setAttendees(d.attendees ?? []); setGuests(d.guests ?? ""); setSections(d.sections ?? []);
+      setRestored(true);
+      return true;
+    } catch { return false; }
+  }
+  function discardLocal() {
+    try { localStorage.removeItem(draftKey); } catch { /* 무시 */ }
+  }
 
   useEffect(() => {
     fetch("/api/templates?kind=minutes").then((r) => r.json()).then((d) => {
@@ -160,7 +212,9 @@ function MinutesEditor({ initial, teams, seesAll, onClose, onSaved }: {
         const def = t.find((x) => x.isDefault) ?? t[0];
         if (def) { setTplId(def.id); setSections(def.sections.map((s) => ({ title: s.title, body: "", hint: s.hint }))); }
       }
-    }).catch(() => {});
+      restoreLocal();
+      loadedRef.current = true;
+    }).catch(() => { loadedRef.current = true; });
     fetch("/api/users").then((r) => r.json()).then((d) => setPeople(d.users ?? [])).catch(() => {});
   }, [initial]);
 
@@ -187,11 +241,13 @@ function MinutesEditor({ initial, teams, seesAll, onClose, onSaved }: {
       templateName: initial?.templateName ?? templates.find((t) => t.id === tplId)?.name ?? "",
       attendeeIds: attendees.map((a) => a.id),
       sections: sections.map((s) => ({ title: s.title, body: s.body })),
+      ...(!initial && draft?.taskId ? { taskId: draft.taskId } : {}),
     };
     const res = await fetch(initial ? `/api/minutes/${initial.id}` : "/api/minutes", { method: initial ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const d = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) { setErr(d.error ?? "저장하지 못했어요."); return; }
+    discardLocal();
     onSaved(initial?.id ?? d.id);
   }
 
@@ -200,6 +256,12 @@ function MinutesEditor({ initial, teams, seesAll, onClose, onSaved }: {
       <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
         <h2>{initial ? "회의록 수정" : "회의록 쓰기"}</h2>
+        {draft && !initial && <p className="mn-linked">📅 달력 일정에서 열었어요 — 제목·날짜·장소·참석자를 채워 뒀어요.</p>}
+        {restored && (
+          <p className="mn-restored">✏️ 저장하지 않고 닫았던 내용을 불러왔어요.
+            <button type="button" onClick={() => { discardLocal(); setRestored(false); window.location.reload(); }}>처음부터 쓰기</button>
+          </p>
+        )}
         <form onSubmit={save}>
           {!initial && templates.length > 1 && (
             <div className="field">
@@ -240,13 +302,60 @@ function MinutesEditor({ initial, teams, seesAll, onClose, onSaved }: {
             )}
             <input style={{ marginTop: 6 }} value={guests} onChange={(e) => setGuests(e.target.value)} placeholder="그 밖의 참석자 (외부 손님 등)" maxLength={300} />
           </div>
-          {sections.map((s, i) => (
-            <div className="field" key={`${s.title}-${i}`}>
-              <label>{s.title}</label>
-              <textarea rows={3} value={s.body} placeholder={s.hint ?? ""} maxLength={8000}
-                onChange={(e) => setSections(sections.map((x, j) => (j === i ? { ...x, body: e.target.value } : x)))} />
-            </div>
-          ))}
+          {sections.map((s, i) => {
+            const todoSec = isTodoSection(s.title);
+            const setBody = (body: string) => setSections((cur) => cur.map((x, j) => (j === i ? { ...x, body } : x)));
+            const mentionList = mention?.i === i
+              ? [...attendees, ...people.filter((p) => !attendees.some((a) => a.id === p.id))].filter((p) => p.name.includes(mention.q)).slice(0, 6)
+              : [];
+            return (
+              <div className="field mn-field" key={`${s.title}-${i}`}>
+                <label>{s.title}{todoSec && <em className="mn-hint"> 한 줄에 · 할 일 · 담당 · 12/15 — 저장하면 TODO로 보낼 수 있어요</em>}</label>
+                <textarea ref={(el) => { refs.current[i] = el; }} rows={Math.min(14, Math.max(3, s.body.split("\n").length + 1))} value={s.body}
+                  placeholder={todoSec ? "· 포스터 시안 · 홍길동 · 12/15\n· 대관 확인 @김철수 12/20" : (s.hint ?? "")} maxLength={8000}
+                  onFocus={() => { if (!s.body) setBody("· "); }}
+                  onBlur={() => { if (s.body.trim() === "·") setBody(""); setTimeout(() => setMention((m) => (m?.i === i ? null : m)), 150); }}
+                  onKeyDown={(e) => {
+                    // Enter — 글머리(· - 1.)를 다음 줄에 이어 붙이고, 빈 글머리 줄에서 Enter면 글머리를 지운다
+                    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                    const ta = e.currentTarget, pos = ta.selectionStart;
+                    const before = ta.value.slice(0, pos), after = ta.value.slice(ta.selectionEnd);
+                    const lineStart = before.lastIndexOf("\n") + 1;
+                    const cur = before.slice(lineStart);
+                    const m = cur.match(/^(\s*)(·|-|•|\d+[.)])\s/);
+                    if (!m) return;
+                    e.preventDefault();
+                    if (cur.trim() === m[2]) { const v = before.slice(0, lineStart) + after; setBody(v); requestAnimationFrame(() => ta.setSelectionRange(lineStart, lineStart)); return; }
+                    const n = /^\d+/.test(m[2]) ? `${Number(m[2].match(/\d+/)![0]) + 1}${m[2].slice(-1)}` : m[2];
+                    const ins = `\n${m[1]}${n} `;
+                    setBody(before + ins + after);
+                    requestAnimationFrame(() => ta.setSelectionRange(pos + ins.length, pos + ins.length));
+                  }}
+                  onChange={(e) => {
+                    setBody(e.target.value);
+                    // @이름 자동완성 — 커서 앞이 "@글자"면 후보를 띄운다
+                    const pre = e.target.value.slice(0, e.target.selectionStart);
+                    const at = pre.match(/@([^\s@·]{0,10})$/);
+                    setMention(at ? { i, q: at[1] } : null);
+                  }} />
+                {mentionList.length > 0 && (
+                  <div className="mn-suggest mn-mention">
+                    {mentionList.map((p) => (
+                      <button type="button" key={p.id} onMouseDown={(e) => {
+                        e.preventDefault();
+                        const ta = refs.current[i]; if (!ta) return;
+                        const pos = ta.selectionStart, v = ta.value;
+                        const start = v.slice(0, pos).lastIndexOf("@");
+                        const nv = `${v.slice(0, start)}@${p.name} ${v.slice(pos)}`;
+                        setBody(nv); setMention(null);
+                        requestAnimationFrame(() => { ta.focus(); const c = start + p.name.length + 2; ta.setSelectionRange(c, c); });
+                      }}>@{p.name}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
           {err && <p className="err-msg">{err}</p>}
           <div className="modal-actions">
             <button type="button" className="btn btn-line" onClick={onClose}>취소</button>
@@ -255,5 +364,83 @@ function MinutesEditor({ initial, teams, seesAll, onClose, onSaved }: {
         </form>
       </div>
     </div>
+  );
+}
+
+/* ── 할 일 → TODO — 할 일 칸에서 담당자가 있는 줄을 골라 보내고, 보낸 것은 완료 여부를 보여준다 ── */
+function MinutesTodos({ m, onDone }: { m: Item; onDone: () => void }) {
+  const { data: session } = useSession();
+  const role = (session?.user as any)?.role ?? "";
+  const [people, setPeople] = useState<Person[]>([]);
+  const [pick, setPick] = useState<Set<number>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  useEffect(() => { fetch("/api/users").then((r) => r.json()).then((d) => setPeople(d.users ?? [])).catch(() => {}); }, []);
+  const sent = m.todos ?? [];
+  const found: ParsedTodo[] = useMemo(() => {
+    const txt = (m.sections ?? []).filter((s) => isTodoSection(s.title)).map((s) => s.body).join("\n");
+    // 이미 보낸 것(같은 제목·담당)은 빼고
+    return parseTodoLines(txt, people).filter((t) => !sent.some((x) => x.title === t.title && x.userName === t.userName));
+  }, [m.sections, people, sent]);
+  useEffect(() => { setPick(new Set(found.map((_, i) => i))); }, [found.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const canSend = m.canEdit && SENDERS.includes(role);
+  if (sent.length === 0 && (found.length === 0 || !canSend)) return null;
+
+  async function send() {
+    setBusy(true); setMsg("");
+    const made: { title: string; userId: string; directiveId: string }[] = [];
+    const fails: string[] = [];
+    const dl = new Date(new Date(m.date).getTime() + 9 * 3600_000);
+    for (let i = 0; i < found.length; i++) {
+      const t = found[i];
+      if (!pick.has(i)) continue;
+      const res = await fetch("/api/directives", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: t.title, body: `「${m.title}」 회의록(${dl.getUTCMonth() + 1}/${dl.getUTCDate()})에서 정한 할 일`,
+          dueDate: t.due ? `${t.due}T23:59:00+09:00` : null, priority: "normal",
+          assignments: [{ userId: t.userId, note: "" }], ...(m.team ? { teamId: m.team.id } : {}),
+        }),
+      }).catch(() => null);
+      const d = await res?.json().catch(() => ({}));
+      if (res?.ok && d?.id) made.push({ title: t.title, userId: t.userId, directiveId: d.id });
+      else fails.push(`${t.title}(${t.userName}): ${d?.error ?? "실패"}`);
+    }
+    if (made.length) await fetch(`/api/minutes/${m.id}/todos`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ todos: made }) }).catch(() => null);
+    setBusy(false);
+    setMsg(`${made.length}개를 TODO로 보냈어요.${fails.length ? ` 못 보낸 것: ${fails.join(", ")}` : ""}`);
+    if (made.length) onDone();
+  }
+
+  return (
+    <section className="mn-sec mn-todos">
+      <h3>✅ 할 일 → TODO</h3>
+      {sent.length > 0 && (
+        <ul className="mn-todo-list">
+          {sent.map((t) => (
+            <li key={t.directiveId} className={t.done ? "done" : ""}>
+              <span>{t.gone ? "🗑" : t.done ? "✅" : "⏳"}</span> {t.title} <em>· {t.userName}</em>{t.gone && <em> (TODO 삭제됨)</em>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canSend && found.length > 0 && (
+        <>
+          <p className="mn-todo-hint">할 일 칸에서 담당자가 적힌 줄 {found.length}개를 찾았어요. 보내면 담당자에게 알림이 가고, 마감일 아침에 리마인더가 가요.</p>
+          <ul className="mn-todo-list">
+            {found.map((t, i) => (
+              <li key={i}>
+                <label>
+                  <input type="checkbox" checked={pick.has(i)} onChange={() => setPick((p) => { const n = new Set(p); if (n.has(i)) n.delete(i); else n.add(i); return n; })} />
+                  {t.title} <em>· {t.userName}{t.due ? ` · ${Number(t.due.slice(5, 7))}/${Number(t.due.slice(8))}까지` : ""}</em>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="btn btn-primary btn-sm" disabled={busy || pick.size === 0} onClick={send}>{busy ? "보내는 중…" : `선택한 ${pick.size}개 TODO로 보내기`}</button>
+        </>
+      )}
+      {msg && <p className="rsvp-msg">{msg}</p>}
+    </section>
   );
 }
