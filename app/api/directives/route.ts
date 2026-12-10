@@ -57,8 +57,9 @@ export async function GET() {
 
   await connectDB();
   const q: any = directiveScope(user);
-  if (!canCreateDirective(user)) {
-    // 읽음 확인 — 받은 과원이 목록을 열면 내 몫을 읽음 처리 (과장 화면에 표시)
+  {
+    // 읽음 확인 — 받은 사람이 목록을 열면 내 몫을 읽음 처리 (보낸 사람 화면에 표시)
+    // 직급과 무관 — 부장단이 과장에게 보낸 TODO도 과장이 열면 읽음 (예전엔 과원만 처리돼 과장은 늘 '안 읽음')
     const r = await Directive.updateMany(
       { assignments: { $elemMatch: { userId: user.id, readAt: null } } },
       { $set: { "assignments.$[me].readAt": new Date() } },
