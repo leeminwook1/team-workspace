@@ -77,7 +77,7 @@ export default async function UsagePage() {
             <p className="usage-big">{mb(blob.total)} <span>/ 무료 한도 약 {mb(BLOB_LIMIT)} · {blob.count.toLocaleString()}개</span></p>
             <Bar used={blob.total} limit={BLOB_LIMIT} />
             <table className="usage-tbl"><tbody>
-              {blob.byPrefix.map(([k, v]) => <tr key={k}><td>{k === "assignments" ? "과제 사진" : k}</td><td>{v.n.toLocaleString()}개 · {mb(v.size)}</td></tr>)}
+              {blob.byPrefix.map(([k, v]) => <tr key={k}><td>{k === "assignments" ? "과제 사진" : k === "thumbs" ? "썸네일(목록용 작은 사진)" : k}</td><td>{v.n.toLocaleString()}개 · {mb(v.size)}</td></tr>)}
             </tbody></table>
           </>
         )}

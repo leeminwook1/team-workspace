@@ -39,7 +39,9 @@ export function sanitizePhotos(input: unknown, userId: string, existing: PhotoIn
 export async function deletePhotos(pathnames: string[]) {
   if (pathnames.length === 0 || !blobEnabled()) return;
   try {
-    await del(pathnames);
+    // 원본과 썸네일(thumbs/…)을 함께 지운다 — 썸네일은 아직 안 만들어졌을 수도 있다 (없는 건 무시됨)
+    const thumbs = pathnames.map((p) => `thumbs/${p.replace(/\.(png|webp|jpe?g)$/i, "")}.jpg`);
+    await del([...pathnames, ...thumbs]);
   } catch (e) {
     console.error("[assignment photos] 삭제 실패:", e);
   }

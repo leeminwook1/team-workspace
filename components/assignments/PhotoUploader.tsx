@@ -61,7 +61,7 @@ export default function PhotoUploader({
             <div className="pu-item" key={p.pathname}>
               <div className="pu-thumb">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photoUrl(p.pathname)} alt={p.caption || `사진 ${i + 1}`} loading="lazy" />
+                <img src={photoUrl(p.pathname, "thumb")} alt={p.caption || `사진 ${i + 1}`} loading="lazy" />
                 <span className="pu-idx">{i + 1}</span>
                 {!disabled && (
                   <div className="pu-ctrl">

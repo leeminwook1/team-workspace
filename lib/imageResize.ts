@@ -1,9 +1,9 @@
-// 브라우저에서 사진을 업로드 전에 줄인다 — 원본(폰 사진 5~15MB)을 긴 변 2000px JPEG로.
-// 점검·감상용으로 충분한 화질이면서 함수 본문 한도(4.5MB)와 저장 용량을 지킨다.
+// 브라우저에서 사진을 업로드 전에 줄인다 — 원본(폰 사진 5~15MB)을 긴 변 1600px JPEG로 (장당 보통 300~500KB).
+// 웹에서 보는 용도라 이 정도면 충분하고, 로딩이 가볍다. 목록·그리드는 썸네일(photoUrl(p, "thumb"))을 쓴다.
 // EXIF 회전은 createImageBitmap의 imageOrientation으로 반영.
 
-const MAX_EDGE = 2000;
-const QUALITY = 0.86;
+const MAX_EDGE = 1600;
+const QUALITY = 0.8;
 
 export async function resizeImage(file: File): Promise<Blob> {
   let bitmap: ImageBitmap;
@@ -29,4 +29,5 @@ export async function resizeImage(file: File): Promise<Blob> {
   return blob;
 }
 
-export const photoUrl = (pathname: string) => `/api/assignments/photo?p=${encodeURIComponent(pathname)}`;
+/** 사진 주소 — "thumb"이면 목록용 작은 사진(긴 변 480px) */
+export const photoUrl = (pathname: string, size?: "thumb") => `/api/assignments/photo?p=${encodeURIComponent(pathname)}${size === "thumb" ? "&s=thumb" : ""}`;

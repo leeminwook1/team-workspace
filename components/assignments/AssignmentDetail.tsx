@@ -143,7 +143,7 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
               {a.references.map((p, i) => (
                 <button key={p.pathname} className="asg-ref" onClick={() => setLightbox({ photos: a.references, index: i })}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={photoUrl(p.pathname)} alt={p.caption || `레퍼런스 ${i + 1}`} loading="lazy" />
+                  <img src={photoUrl(p.pathname, "thumb")} alt={p.caption || `레퍼런스 ${i + 1}`} loading="lazy" />
                   {p.caption && <span className="asg-ref-cap">{p.caption}</span>}
                 </button>
               ))}
@@ -206,7 +206,7 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
             {(bestOnly ? allPhotos.filter((p) => p.best) : allPhotos).map((p, i, arr) => (
               <button key={p.pathname} className="asg-wall-item" onClick={() => setLightbox({ photos: arr, index: i })}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photoUrl(p.pathname)} alt={p.caption || p.who} loading="lazy" />
+                <img src={photoUrl(p.pathname, "thumb")} alt={p.caption || p.who} loading="lazy" />
                 <span className="asg-wall-who">{p.who}</span>
                 {p.best && <span className="asg-best-badge">★ 베스트</span>}
               </button>
@@ -452,7 +452,7 @@ function SubmissionCard({ s, assignmentId, canManage, onOpen, onOpenRef, onChang
           {s.myRefs!.map((p) => (
             <button key={p.pathname} className="asg-sub-ref" onClick={() => onOpenRef(p)} title={p.caption || "참고한 레퍼런스"}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photoUrl(p.pathname)} alt={p.caption || "참고한 레퍼런스"} loading="lazy" />
+              <img src={photoUrl(p.pathname, "thumb")} alt={p.caption || "참고한 레퍼런스"} loading="lazy" />
             </button>
           ))}
         </div>
@@ -462,7 +462,7 @@ function SubmissionCard({ s, assignmentId, canManage, onOpen, onOpenRef, onChang
           <div className="asg-sub-photo-wrap" key={p.pathname}>
             <button className="asg-sub-photo" onClick={() => onOpen(i)}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photoUrl(p.pathname)} alt={p.caption || `사진 ${i + 1}`} loading="lazy" />
+              <img src={photoUrl(p.pathname, "thumb")} alt={p.caption || `사진 ${i + 1}`} loading="lazy" />
               {p.caption && <span className="asg-ref-cap">{p.caption}</span>}
             </button>
             {canManage ? (
@@ -626,7 +626,7 @@ function ReviewMode({ assignment: a, submissions, canManage, onClose, onChanged 
             <div className="rv-refs">
               {compareRefs.map((p) => (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img key={p.pathname} src={photoUrl(p.pathname)} alt="레퍼런스" />
+                <img key={p.pathname} src={photoUrl(p.pathname, "thumb")} alt="레퍼런스" />
               ))}
             </div>
           )}

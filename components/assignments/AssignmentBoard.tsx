@@ -92,7 +92,7 @@ export default function AssignmentBoard({ manageTeams }: { manageTeams: TeamOpt[
             {best.map((p) => (
               <Link key={p.pathname} href={`/assignments/${p.assignmentId}`} className="asg-wall-item" title={p.caption}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photoUrl(p.pathname)} alt={p.caption || p.who} loading="lazy" />
+                <img src={photoUrl(p.pathname, "thumb")} alt={p.caption || p.who} loading="lazy" />
                 <span className="asg-wall-who">{p.who} · {p.assignmentTitle}</span>
               </Link>
             ))}
@@ -110,7 +110,7 @@ export default function AssignmentBoard({ manageTeams }: { manageTeams: TeamOpt[
                 <div className="asg-cover">
                   {a.cover ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={photoUrl(a.cover)} alt="" loading="lazy" />
+                    <img src={photoUrl(a.cover, "thumb")} alt="" loading="lazy" />
                   ) : (
                     <span className="asg-cover-empty"><Icon name="camera" size={28} /></span>
                   )}

@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { toJpeg, STORE_EDGE } from "./photoResize";
 import { put } from "@vercel/blob";
 import { User } from "@/models/User";
 import { Assignment, Submission } from "@/models/Assignment";
@@ -98,10 +99,11 @@ export async function handleAssignmentCallback(p: { user: SessionUser; chatId: s
   for (const f of files) {
     const got = await downloadTelegramFile(f.id);
     if (!got) continue;
-    const ext = /\.png$/i.test(got.path) ? "png" : /\.webp$/i.test(got.path) ? "webp" : "jpg";
-    const pathname = `${ownPrefix(p.user.id)}${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`;
+    const pathname = `${ownPrefix(p.user.id)}${Date.now()}-${crypto.randomBytes(6).toString("hex")}.jpg`;
     try {
-      await put(pathname, got.data, { access: "private", contentType: ext === "jpg" ? "image/jpeg" : `image/${ext}`, addRandomSuffix: false } as any);
+      // 웹에서 보는 용도 — 긴 변 1600px JPEG로 줄여 저장 (용량·로딩)
+      const small = await toJpeg(got.data, STORE_EDGE, 80).catch(() => null);
+      await put(pathname, small ?? got.data, { access: "private", contentType: "image/jpeg", addRandomSuffix: false } as any);
       added.push({ pathname, caption: "", best: false });
     } catch (e) {
       console.error("[telegram photo] 업로드 실패:", (e as Error)?.message);
