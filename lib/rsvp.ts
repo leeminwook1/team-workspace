@@ -2,6 +2,7 @@ import { User } from "@/models/User";
 import { Task } from "@/models/Task";
 import { notify } from "./notify";
 import { card } from "./tgCard";
+import { getDepts } from "./dept";
 import { esc, editTelegramMessage, sendTelegramWithId, telegramEnabled, type TgButton } from "./telegram";
 
 // 모임 참석 확인 — 대상은 그 일정 과의 과원 전체(과장·부과장·과원). 응답: 참석·불참·미정.
@@ -36,6 +37,44 @@ export async function rsvpTargetIds(teamIds: string[]): Promise<string[]> {
   return us.map((u) => String(u._id));
 }
 
+// ── 과별로 따로 묻기 (split) ──
+// 공동 촬영의 촬영 가능 여부는 과마다 따로 묻는다 — 올린 과에 먼저 묻고, 협력 과는 그 과 과장이 [우리 과에 묻기]
+// 대상자 소속은 rsvp.teamOf { userId: teamId }, 물어본 과 askedTeams, 마감한 과 closedTeams.
+
+/** 대상자 + 소속 과 */
+export async function rsvpTargetsWithTeam(teamIds: string[]): Promise<{ id: string; teamId: string }[]> {
+  if (teamIds.length === 0) return [];
+  const us: any[] = await User.find({ status: "active", teamId: { $in: teamIds }, role: { $in: ["leader", "vice_leader", "member"] } }).select("_id teamId").lean();
+  return us.map((u) => ({ id: String(u._id), teamId: String(u.teamId) }));
+}
+/** 이 사람의 소속 과 (과별 묻기에서) */
+export const teamOfUser = (rsvp: any, userId: string): string | null => (rsvp?.teamOf ? rsvp.teamOf[userId] ?? null : null);
+/** 이 과에 지금 묻는 중인가 */
+export function teamOpen(rsvp: any, teamId: string | null) {
+  if (!rsvp?.split) return !!rsvp?.on;
+  if (!teamId) return false;
+  const has = (arr: any[] | undefined) => (arr ?? []).some((x: any) => String(x) === teamId);
+  return has(rsvp.askedTeams) && !has(rsvp.closedTeams);
+}
+/** 이 사람이 지금 응답할 수 있나 (과별 묻기면 그 과가 열려 있어야) */
+export const openFor = (rsvp: any, userId: string) => (rsvp?.split ? teamOpen(rsvp, teamOfUser(rsvp, userId)) : !!rsvp?.on);
+/** 과별 묻기 — 한 과 몫만 남긴 rsvp (현황·명단·메시지용). teamId가 없으면 그대로 */
+export function scopeRsvp(rsvp: any, teamId: string | null) {
+  if (!rsvp?.split || !teamId) return rsvp;
+  const mine = (uid: any) => teamOfUser(rsvp, String(uid)) === teamId;
+  return {
+    ...(typeof rsvp.toObject === "function" ? rsvp.toObject() : rsvp),
+    on: teamOpen(rsvp, teamId),
+    targets: (rsvp.targets ?? []).filter(mine),
+    responses: (rsvp.responses ?? []).filter((r: any) => mine(r.userId)),
+  };
+}
+/** 전체 on = 열린 과가 하나라도 있으면 (과별 묻기) */
+export function syncSplitOn(task: any) {
+  if (!task.rsvp?.split) return;
+  task.rsvp.on = (task.rsvp.askedTeams ?? []).some((t: any) => teamOpen(task.rsvp, String(t)));
+}
+
 /** 응답 마감 기본값 — 모임 전날 (KST 23:59) */
 export function defaultRsvpDeadline(start: Date) {
   const KST = 9 * 3600_000;
@@ -64,10 +103,12 @@ function whenText(t: any) {
 }
 
 /** 텔레그램 메시지 본문 — 모임 정보 + 응답 인원수 + 받는 사람의 내 응답 */
-export function rsvpMessageText(t: any, forUserId: string, opts?: { reminder?: boolean }) {
+export function rsvpMessageText(t0: any, forUserId: string, opts?: { reminder?: boolean; teamName?: string }) {
+  // 과별 묻기 — 받는 사람 과 몫만 (현황·마감)
+  const t = t0?.rsvp?.split ? { ...t0, rsvp: scopeRsvp(t0.rsvp, teamOfUser(t0.rsvp, forUserId)) } : t0;
   const kind = kindOf(t);
   const A = ASK[kind], L = KIND_LABEL[kind];
-  const label = kind === "shoot" ? "촬영 가능 여부" : "참석 확인";
+  const label = `${opts?.teamName ? `${opts.teamName} ` : ""}${kind === "shoot" ? "촬영 가능 여부" : "참석 확인"}`;
   const head = !t.rsvp?.on ? `${A.emoji} ${label} · 마감됨` : opts?.reminder ? `${A.emoji} ${A.again}` : `${A.emoji} ${label}`;
 
   // 현황은 인원수만 — 이름 명단은 웹 일정(달력·상세)에서 확인
@@ -91,7 +132,7 @@ export function rsvpMessageText(t: any, forUserId: string, opts?: { reminder?: b
     lines: [
       status,
       t.rsvp?.on ? (mine ? `➡️ 내 응답: <b>${RSVP_EMOJI[mine]} ${L[mine]}</b>` : `➡️ 아래 버튼으로 ${kind === "shoot" ? "가능 여부를" : "참석 여부를"} 알려주세요`) : null,
-      kind === "shoot" && (t.assignees ?? []).length ? "📌 담당자가 정해졌어요" : null,
+      kind === "shoot" && (t.assignees ?? []).length && !t.rsvp?.split ? "📌 담당자가 정해졌어요" : null,
     ],
     foot: [t.rsvp?.on && mine ? "바꾸려면 다른 버튼을 누르세요" : null],
   });
@@ -110,7 +151,7 @@ export async function sendRsvpRequest(t: any, userIds: string[], opts?: { remind
   const A = ASK[kindOf(t)];
   await notify(userIds, {
     type: "rsvp",
-    title: `${A.emoji} ${opts?.reminder ? A.again : A.ask} — ${t.title}`,
+    title: `${A.emoji} ${opts?.reminder ? A.again : A.ask} — ${t.title}${t.rsvp?.split ? " (우리 과)" : ""}`,
     body: `🗓 ${whenText(t)}${t.location ? ` · 📍 ${t.location}` : ""}${deadline}`,
     link: `/calendar?task=${String(t._id)}`,
   }, { skipTelegram: true });
@@ -119,9 +160,11 @@ export async function sendRsvpRequest(t: any, userIds: string[], opts?: { remind
   const linked: any[] = await User.find({ _id: { $in: userIds }, telegramChatId: { $nin: ["", null] } }).select("telegramChatId").lean();
   if (linked.length === 0) return;
   const sent: { userId: string; chatId: string; messageId: number }[] = [];
+  const names = t.rsvp?.split ? await teamNames() : null;
   await Promise.allSettled(linked.map(async (u) => {
     const uid = String(u._id);
-    const mid = await sendTelegramWithId(u.telegramChatId, rsvpMessageText(t, uid, opts), { html: true, buttons: rsvpTgButtons(String(t._id), kindOf(t)) });
+    const teamName = names?.get(teamOfUser(t.rsvp, uid) ?? "");
+    const mid = await sendTelegramWithId(u.telegramChatId, rsvpMessageText(t, uid, { ...opts, teamName }), { html: true, buttons: rsvpTgButtons(String(t._id), kindOf(t)) });
     if (mid) sent.push({ userId: uid, chatId: u.telegramChatId, messageId: mid });
   }));
   if (sent.length) await Task.updateOne({ _id: t._id }, { $push: { "rsvp.tgMessages": { $each: sent } } });
@@ -137,15 +180,21 @@ export async function refreshRsvpMessages(taskId: string, extra?: { chatId: stri
   // 이 기능 이전에 보낸 메시지(번호 미저장)를 눌렀다면 그 메시지도 함께 갱신
   if (extra && !msgs.some((m) => m.chatId === extra.chatId && m.messageId === extra.messageId)) msgs.push(extra);
   if (msgs.length === 0) return;
-  const buttons = t.rsvp?.on ? rsvpTgButtons(String(t._id), kindOf(t)) : undefined; // 끈 뒤에는 버튼 제거
-  await Promise.allSettled(msgs.map((m) =>
-    editTelegramMessage(m.chatId, m.messageId, rsvpMessageText(t, m.userId), { html: true, buttons })
-  ));
+  const names = t.rsvp?.split ? await teamNames() : null;
+  await Promise.allSettled(msgs.map((m) => {
+    const open = openFor(t.rsvp, m.userId); // 끈 뒤에는 버튼 제거 (과별이면 그 과 기준)
+    const teamName = names?.get(teamOfUser(t.rsvp, m.userId) ?? "");
+    return editTelegramMessage(m.chatId, m.messageId, rsvpMessageText(t, m.userId, { teamName }), { html: true, buttons: open ? rsvpTgButtons(String(t._id), kindOf(t)) : undefined });
+  }));
 }
 
 /** 응답 기록 (있으면 덮어씀). 대상이 아니던 과원이 응답하면 대상에 추가 */
-export function applyResponse(task: any, userId: string, status: RsvpStatus, reason?: string) {
+export function applyResponse(task: any, userId: string, status: RsvpStatus, reason?: string, userTeamId?: string | null) {
   if (!task.rsvp.targets.some((x: any) => String(x) === userId)) task.rsvp.targets.push(userId);
+  if (task.rsvp.split && userTeamId && !teamOfUser(task.rsvp, userId)) {
+    task.rsvp.teamOf = { ...(task.rsvp.teamOf ?? {}), [userId]: userTeamId };
+    task.markModified("rsvp.teamOf");
+  }
   const r = task.rsvp.responses.find((x: any) => String(x.userId) === userId);
   const clean = status === "yes" ? "" : (reason ?? r?.reason ?? "").trim().slice(0, 200);
   if (r) { r.status = status; r.reason = clean; r.at = new Date(); }
@@ -156,7 +205,9 @@ export function applyResponse(task: any, userId: string, status: RsvpStatus, rea
 }
 
 /** 목록·달력용 요약 */
-export function rsvpSummary(rsvp: any, meId?: string, nameById?: Map<string, string>) {
+export function rsvpSummary(rsvp0: any, meId?: string, nameById?: Map<string, string>, teamId?: string | null) {
+  // 과별 묻기 — 지정한 과, 없으면 내 과 몫 (대상이 아니면 전체)
+  const rsvp = rsvp0?.split ? scopeRsvp(rsvp0, teamId ?? (meId ? teamOfUser(rsvp0, meId) : null)) : rsvp0;
   // 꺼진(마감된) 참석 확인도 응답이 하나라도 있으면 요약을 돌려준다 — 받은 응답을 숨기지 않게
   if (!rsvp?.on && !(rsvp?.responses ?? []).length) return null;
   const targets = (rsvp.targets ?? []).map(String);
@@ -173,6 +224,7 @@ export function rsvpSummary(rsvp: any, meId?: string, nameById?: Map<string, str
     allYes: rsvp.kind !== "shoot" && targets.length > 0 && yes === targets.length, // 전원 참석 (모임만)
     none: targets.length - resp.length,
     isTarget: !!meId && targets.includes(meId),
+    split: !!rsvp0?.split,
     mine: mine as RsvpStatus | null,
     // 참석 응답한 사람 이름 (응답 순) — 달력 칸 표시용, 이름 맵을 넘긴 경우만
     yesNames: nameById
@@ -180,4 +232,8 @@ export function rsvpSummary(rsvp: any, meId?: string, nameById?: Map<string, str
           .map((r: any) => nameById.get(String(r.userId))).filter(Boolean) as string[]
       : undefined,
   };
+}
+
+async function teamNames() {
+  return new Map((await getDepts()).map((d) => [d.id, d.name]));
 }

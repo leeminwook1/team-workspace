@@ -6,10 +6,12 @@ import { useConfirm } from "@/components/ConfirmProvider";
 
 // 일정 상세의 "참석 확인" — 내 응답 버튼, 현황 막대, 명단(응답별), 마감·재알림 (관리자)
 // kind = shoot 이면 "촬영 가능 여부" — 가능·불가·미정, 과장은 가능한 사람을 바로 담당자로 지정
+// 공동 촬영(과별 묻기)이면 과마다 칸을 나눈다 — 아직 안 물은 과는 그 과 과장이 [우리 과에 묻기]
 type Status = "yes" | "no" | "maybe";
 type Kind = "meeting" | "shoot";
 type Summary = { on: boolean; kind?: Kind; allYes: boolean; deadline: string | null; total: number; yes: number; no: number; maybe: number; none: number; isTarget: boolean; mine: Status | null };
 type Person = { id: string; name: string; status: Status | null; reason: string; assigned?: boolean };
+type TeamPart = { id: string; name: string; asked: boolean; canManage: boolean; summary: Summary | null; people: Person[] };
 
 const LABELS: Record<Kind, Record<Status, string>> = {
   meeting: { yes: "참석", no: "불참", maybe: "미정" },
@@ -26,7 +28,8 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged, askKi
   const confirm = useConfirm();
   const [sum, setSum] = useState<Summary | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
-  const [loaded, setLoaded] = useState(!initialOn);
+  const [teams, setTeams] = useState<TeamPart[] | null>(null); // 과별 묻기
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
@@ -36,21 +39,24 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged, askKi
   const apply = (d: any) => {
     setSum(d.summary ?? null);
     setPeople(d.people ?? []);
+    setTeams(d.split ? d.teams ?? [] : null);
   };
   const load = useCallback(async () => {
     const res = await fetch(`/api/tasks/${taskId}/rsvp`).catch(() => null);
     if (res?.ok) apply(await res.json());
     setLoaded(true);
   }, [taskId]);
-  useEffect(() => { if (initialOn) load(); }, [initialOn, load]);
+  // 꺼져 있어도 과별 묻기(다른 과가 먼저 물은 공동 촬영)일 수 있으니 한 번 불러 본다
+  useEffect(() => { load(); }, [initialOn, load]);
   useEffect(() => {
     fetch("/api/auth/session").then((r) => r.json()).then((s) => setMeId(s?.user?.id ?? null)).catch(() => {});
   }, []);
   // 내 기존 사유를 입력칸에 채움
   useEffect(() => {
-    const me = people.find((p) => p.id === meId);
+    const all = teams ? teams.flatMap((t) => t.people) : people;
+    const me = all.find((p) => p.id === meId);
     if (me) setReason(me.reason ?? "");
-  }, [people, meId]);
+  }, [people, teams, meId]);
 
   async function call(method: "POST" | "PATCH", body: any) {
     setBusy(true); setErr(""); setMsg("");
@@ -67,26 +73,79 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged, askKi
   }
 
   if (!loaded) return null;
+
+  // ── 과별 묻기 (공동 촬영) ──
+  if (teams) {
+    return (
+      <div className="rsvp-split">
+        {teams.map((t) => (
+          <div key={t.id} className="rsvp-team">
+            {t.asked && t.summary ? (
+              <Body sum={t.summary} people={t.people} teamName={t.name} canEdit={canEdit && t.canManage} busy={busy}
+                reason={reason} setReason={setReason}
+                call={(m, b) => call(m, m === "PATCH" ? { ...b, team: t.id } : b)} setMsg={setMsg} confirm={confirm} />
+            ) : (
+              <div className="rsvp-team-wait">
+                <div className="detail-status-label" style={{ margin: 0 }}>{t.name} 촬영 가능 여부</div>
+                {canEdit && t.canManage ? (
+                  <button type="button" className="task-prog-add" disabled={busy}
+                    onClick={async () => {
+                      const ok = await confirm({ title: `${t.name}에 묻기`, message: `${t.name} 과원에게만 이 촬영이 가능한지 묻는 알림(텔레그램 포함)을 보낼까요? 가능한 사람 중에서 담당자를 고를 수 있어요.`, confirmText: "보내기" });
+                      if (ok) { const d = await call("PATCH", { on: true, kind: "shoot", team: t.id }); if (d) setMsg(`${t.name} ${d.sent}명에게 알림을 보냈어요.`); }
+                    }}>
+                    <span aria-hidden>📸</span> 우리 과에 묻기 <em>({t.name} 과원에게만 가능·불가 묻고 담당자 고르기)</em>
+                  </button>
+                ) : <p className="rsvp-hint">아직 묻지 않았어요. {t.name} 과장이 물어볼 수 있어요.</p>}
+              </div>
+            )}
+          </div>
+        ))}
+        {msg && <p className="rsvp-msg">{msg}</p>}
+        {err && <p className="err-msg" style={{ marginTop: 6 }}>{err}</p>}
+      </div>
+    );
+  }
+
   if (!sum) {
     const shootAsk = askKind === "shoot";
     return canEdit ? (
-      <button type="button" className="task-prog-add" disabled={busy}
-        onClick={async () => {
-          const ok = await confirm(shootAsk
-            ? { title: "촬영 가능 여부 묻기", message: "과원 전체에게 이 촬영이 가능한지 묻는 알림(텔레그램 포함)을 보낼까요? 가능한 사람 중에서 담당자를 고를 수 있어요.", confirmText: "보내기" }
-            : { title: "참석 확인 받기", message: "과원 전체에게 참석 여부를 묻는 알림(텔레그램 포함)을 보낼까요?", confirmText: "보내기" });
-          if (ok) { const d = await call("PATCH", { on: true, kind: askKind }); if (d) setMsg(`${d.sent}명에게 알림을 보냈어요.`); }
-        }}>
-        {shootAsk
-          ? <><span aria-hidden>📸</span> 촬영 가능 여부 묻기 <em>(과원 전체에게 가능·불가 묻고 담당자 고르기)</em></>
-          : <><span aria-hidden>🙋</span> 참석 확인 받기 <em>(과원 전체에게 참석·불참 묻기)</em></>}
-      </button>
+      <>
+        <button type="button" className="task-prog-add" disabled={busy}
+          onClick={async () => {
+            const ok = await confirm(shootAsk
+              ? { title: "촬영 가능 여부 묻기", message: "과원에게 이 촬영이 가능한지 묻는 알림(텔레그램 포함)을 보낼까요? 공동 촬영이면 우리 과에만 먼저 물어요. 가능한 사람 중에서 담당자를 고를 수 있어요.", confirmText: "보내기" }
+              : { title: "참석 확인 받기", message: "과원 전체에게 참석 여부를 묻는 알림(텔레그램 포함)을 보낼까요?", confirmText: "보내기" });
+            if (ok) { const d = await call("PATCH", { on: true, kind: askKind }); if (d) setMsg(`${d.sent}명에게 알림을 보냈어요.`); }
+          }}>
+          {shootAsk
+            ? <><span aria-hidden>📸</span> 촬영 가능 여부 묻기 <em>(과원에게 가능·불가 묻고 담당자 고르기)</em></>
+            : <><span aria-hidden>🙋</span> 참석 확인 받기 <em>(과원 전체에게 참석·불참 묻기)</em></>}
+        </button>
+        {err && <p className="err-msg" style={{ marginTop: 6 }}>{err}</p>}
+      </>
     ) : null;
   }
 
+  return (
+    <>
+      <Body sum={sum} people={people} canEdit={canEdit} busy={busy} reason={reason} setReason={setReason} call={call} setMsg={setMsg} confirm={confirm} />
+      {msg && <p className="rsvp-msg">{msg}</p>}
+      {err && <p className="err-msg" style={{ marginTop: 6 }}>{err}</p>}
+    </>
+  );
+}
+
+/* ── 한 묶음(전체 또는 한 과)의 현황·내 응답·명단·마감 ── */
+function Body({ sum, people, teamName, canEdit, busy, reason, setReason, call, setMsg, confirm }: {
+  sum: Summary; people: Person[]; teamName?: string; canEdit: boolean; busy: boolean;
+  reason: string; setReason: (v: string) => void;
+  call: (method: "POST" | "PATCH", body: any) => Promise<any>;
+  setMsg: (v: string) => void;
+  confirm: ReturnType<typeof useConfirm>;
+}) {
   const kind: Kind = sum.kind === "shoot" ? "shoot" : "meeting";
   const LABEL = LABELS[kind];
-  const title = kind === "shoot" ? "촬영 가능 여부" : "참석 확인";
+  const title = `${teamName ? `${teamName} ` : ""}${kind === "shoot" ? "촬영 가능 여부" : "참석 확인"}`;
   const pct = (n: number) => (sum.total ? `${(n / sum.total) * 100}%` : "0%");
   const groups: [Status | null, string][] = [["yes", LABEL.yes], ["no", LABEL.no], ["maybe", LABEL.maybe], [null, "미응답"]];
   const needReason = sum.mine === "no" || sum.mine === "maybe";
@@ -159,7 +218,7 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged, askKi
                     {kind === "shoot" && canEdit && s !== "no" && s !== null && (
                       p.assigned ? <b className="rsvp-assigned">담당</b> : (
                         <button type="button" className="rsvp-assign" disabled={busy}
-                          onClick={async () => { const d = await call("PATCH", { assign: p.id }); if (d) setMsg(`${p.name}님을 담당자로 지정했어요.${sum.on ? " 촬영 가능 여부는 마감했어요." : ""}`); }}>
+                          onClick={async () => { const d = await call("PATCH", { assign: p.id }); if (d) setMsg(`${p.name}님을 담당자로 지정했어요.${sum.on ? ` ${teamName ? `${teamName} ` : ""}촬영 가능 여부는 마감했어요.` : ""}`); }}>
                           담당자로 지정
                         </button>
                       )
@@ -185,8 +244,6 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged, askKi
           </button>
         )}
       </div>}
-      {msg && <p className="rsvp-msg">{msg}</p>}
-      {err && <p className="err-msg" style={{ marginTop: 6 }}>{err}</p>}
     </div>
   );
 }

@@ -1422,7 +1422,7 @@ function TaskFormModal({
             <div className="field avail-ask">
               <div className="switch-row">
                 <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
-                  📸 촬영 가능 여부 묻기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>담당자 없이 올리면 과원 전체에게 가능·불가를 물어요</em>
+                  📸 촬영 가능 여부 묻기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>담당자 없이 올리면 과원에게 가능·불가를 물어요 (공동 촬영은 우리 과에만 먼저)</em>
                 </span>
                 <button
                   type="button" role="switch" aria-checked={availOn} aria-label="촬영 가능 여부 묻기"

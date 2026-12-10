@@ -3848,3 +3848,8 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .tg-openweb button { border: 0; border-radius: 999px; padding: 7px 14px; background: var(--primary); color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
 .tg-openweb button:disabled { opacity: 0.6; }
 .tg-openweb em { width: 100%; font-style: normal; color: var(--danger); font-size: 12px; }
+
+/* 촬영 가능 여부 — 공동 촬영은 과마다 칸 */
+.rsvp-split { display: grid; gap: 10px; }
+.rsvp-team + .rsvp-team { border-top: 1px dashed var(--line); padding-top: 10px; }
+.rsvp-team-wait { display: grid; gap: 6px; }

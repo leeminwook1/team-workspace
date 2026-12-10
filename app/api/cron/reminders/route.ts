@@ -18,7 +18,7 @@ import { isRetiredDeployment } from "@/lib/deployment";
 import { sendShootBriefs } from "@/lib/shootBrief";
 import { sendEventDayBriefs } from "@/lib/eventBrief";
 import { sendAssignmentWeekReminders } from "@/lib/assignmentReminder";
-import { rsvpSummary, sendRsvpRequest } from "@/lib/rsvp";
+import { rsvpSummary, sendRsvpRequest, openFor } from "@/lib/rsvp";
 import { sendWeeklyReports } from "@/lib/weeklyReport";
 import { anyPipeQuery, activePipes } from "@/lib/pipelines";
 import { sendPollReminders } from "@/lib/datePolls";
@@ -265,7 +265,7 @@ export async function GET(req: Request) {
       if (dayTasks.length === 0 && dayResv.length === 0 && dayAbs.length === 0 && !weekSection) continue; // 빈 브리핑은 보내지 않음
 
       const taskLines = dayTasks.map((t) => {
-        const r = rsvpSummary(t.rsvp);
+        const r = rsvpSummary(t.rsvp, undefined, undefined, String(team._id ?? team.id)); // 과별 묻기면 이 과 몫
         const rsvpPart = !r ? "" : r.allYes ? `\n      👥 전원 참석 (${r.total}명)` : `\n      👥 참석 ${r.yes} · 불참 ${r.no}${r.maybe ? ` · 미정 ${r.maybe}` : ""} · 미응답 ${r.none}`;
         return `${t.allDay ? "종일" : fmtT(t.startDate)}  ${esc(t.title)}${t.status === "done" ? " ✔" : ""}${rsvpPart}`;
       });
@@ -294,7 +294,8 @@ export async function GET(req: Request) {
   let rsvpReminded = 0;
   for (const t of rsvpDue) {
     const answered = new Set((t.rsvp.responses ?? []).map((r: any) => String(r.userId)));
-    const pending = (t.rsvp.targets ?? []).map(String).filter((id: string) => !answered.has(id));
+    // 과별 묻기(공동 촬영)면 묻는 중인 과 사람만
+    const pending = (t.rsvp.targets ?? []).map(String).filter((id: string) => !answered.has(id) && openFor(t.rsvp, id));
     await sendRsvpRequest(t, pending, { reminder: true });
     await Task.updateOne({ _id: t._id }, { $set: { "rsvp.remindedAt": new Date() } });
     rsvpReminded += pending.length;

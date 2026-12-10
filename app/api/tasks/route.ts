@@ -20,7 +20,7 @@ import { validPartners, splitEquipment, notifyBorrowRequests } from "@/lib/partn
 import { syncTeamPipes } from "@/lib/pipelines";
 import { resolveDeptId, deptHas, PICK_DEPT_MSG, getDepts, getDeptById } from "@/lib/dept";
 import type { StepKey } from "@/lib/pipeline";
-import { rsvpSummary, rsvpTargetIds, defaultRsvpDeadline, sendRsvpRequest, isMeetingCategory } from "@/lib/rsvp";
+import { rsvpTargetsWithTeam, rsvpSummary, rsvpTargetIds, defaultRsvpDeadline, sendRsvpRequest, isMeetingCategory } from "@/lib/rsvp";
 import { serializePipeline, isShootCategory, defaultReportDue } from "@/lib/pipeline";
 import { Category } from "@/models/Category";
 import { linksFor, resolveLink, notifyLinked } from "@/lib/taskLinks";
@@ -227,8 +227,15 @@ export async function POST(req: Request) {
     // 촬영 가능 여부 — 담당자 없이 올린 일정에서 켰을 때 과원 전체에게 가능·불가를 묻는다 (모임 참석 확인보다 우선)
     const availOn = !!d.availOn && validAssignees.length === 0;
     const askOn = availOn || rsvpOn;
-    const rsvpTargets = askOn ? await rsvpTargetIds(d.teamIds) : []; // 공동 일정이면 협력 과 과원에게도 묻는다
-    const rsvp = askOn ? { on: true, kind: availOn ? "shoot" : "meeting", targets: rsvpTargets, deadline: defaultRsvpDeadline(start), responses: [] } : undefined;
+    // 공동 촬영의 촬영 가능 여부는 과별로 — 올린 과에만 먼저 묻고, 협력 과는 그 과 과장이 일정 상세에서 [우리 과에 묻기]
+    const split = availOn && (d.teamIds ?? []).length > 1;
+    const askTeams = split ? [deptId] : d.teamIds; // 모임 참석 확인은 공동 일정이면 두 과 모두
+    const withTeam = askOn ? await rsvpTargetsWithTeam(askTeams.map(String)) : [];
+    const rsvpTargets = withTeam.map((x) => x.id);
+    const rsvp = askOn ? {
+      on: true, kind: availOn ? "shoot" : "meeting", targets: rsvpTargets, deadline: defaultRsvpDeadline(start), responses: [],
+      ...(split ? { split: true, askedTeams: [deptId], closedTeams: [], teamOf: Object.fromEntries(withTeam.map((x) => [x.id, x.teamId])) } : {}),
+    } : undefined;
     const doc: any = { ...base, startDate: start, endDate: end, ...(pipeline ? { pipeline } : {}), ...(rsvp ? { rsvp } : {}), ...(link ? { linkGroup: link.group } : {}) };
     await syncTeamPipes(doc); // 공동 일정 — 촬영 진행을 쓰는 협력 과에도 진행을 따로 만든다
     const task = await Task.create(doc);
@@ -241,6 +248,7 @@ export async function POST(req: Request) {
     await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetTitle: task.title });
     await notifyAssignees(String(task._id));
     if (rsvp) await sendRsvpRequest(task, rsvpTargets.filter((id) => id !== user.id));
+    if (split) await notifyPartnerAsk(task, String(deptId), user.id);
     if (link) await notifyLinked(link.target, task.title, (await getDeptById(deptId))?.name ?? "다른 과", user.id);
     // 동시 예약으로 일부 장비 연동이 밀렸으면 성공(201)이되 경고를 함께 반환
     const warning = raced.length > 0 ? `동시 예약으로 일부 장비 연동에 실패했어요: ${raced.join(", ")}` : undefined;
@@ -281,4 +289,18 @@ export async function POST(req: Request) {
   });
   await notifyAssignees(String(created[0]._id));
   return json({ id: String(created[0]._id), count: created.length }, 201);
+}
+
+/** 공동 촬영 — 협력 과 과장·부과장에게 "우리 과에도 촬영 가능 여부를 물을 수 있어요" */
+async function notifyPartnerAsk(task: any, fromTeamId: string, actorId: string) {
+  const others = (task.teamIds ?? []).map(String).filter((t: string) => t !== fromTeamId);
+  if (others.length === 0) return;
+  const leads: any[] = await User.find({ status: "active", teamId: { $in: others }, role: { $in: ["leader", "vice_leader"] } }).select("_id").lean();
+  const from = (await getDeptById(fromTeamId))?.name ?? "다른 과";
+  await notify(leads.map((u) => String(u._id)).filter((id) => id !== actorId), {
+    type: "rsvp",
+    title: `📸 ${from}가 공동 촬영 가능 여부를 물었어요 — ${task.title}`,
+    body: "우리 과에도 물어보려면 일정 상세에서 [우리 과에 묻기]를 눌러 주세요.",
+    link: `/calendar?task=${String(task._id)}`,
+  });
 }

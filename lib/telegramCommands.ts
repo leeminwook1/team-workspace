@@ -5,7 +5,7 @@ import { Category } from "@/models/Category";
 import { Task } from "@/models/Task";
 import { Resource } from "@/models/Resource";
 import { ResourceSet } from "@/models/ResourceSet";
-import { applyResponse, parseRsvpCode, refreshRsvpMessages } from "./rsvp";
+import { applyResponse, parseRsvpCode, refreshRsvpMessages, teamOpen, teamOfUser } from "./rsvp";
 import { Reservation } from "@/models/Reservation";
 import { PersonalEvent } from "@/models/PersonalEvent";
 import {
@@ -896,12 +896,14 @@ export async function handleTelegramCallback(p: {
       if (!status) { await answerCallback(p.callbackId); return; }
       const task: any = await Task.findById(id);
       if (!task) { await finish("삭제된 일정이에요.", "⚠ 삭제된 일정입니다."); return; }
-      if (!task.rsvp?.on) { await answerCallback(p.callbackId); await refreshRsvpMessages(String(task._id), { chatId: p.chatId, messageId: p.messageId, userId: user.id }); return; }
-      const isTarget = (task.rsvp.targets ?? []).some((x: any) => String(x) === user.id);
+      const isTarget = (task.rsvp?.targets ?? []).some((x: any) => String(x) === user.id);
+      // 과별 묻기(공동 촬영)면 내 과가 묻는 중이어야
+      const open = task.rsvp?.split ? teamOpen(task.rsvp, isTarget ? teamOfUser(task.rsvp, user.id) : String(user.teamId)) : !!task.rsvp?.on;
+      if (!open) { await answerCallback(p.callbackId); await refreshRsvpMessages(String(task._id), { chatId: p.chatId, messageId: p.messageId, userId: user.id }); return; }
       // 웹 응답과 같은 규칙 — 대상이거나 같은 과 소속만 (다른 과 사람은 응답 불가)
       const sameDept = isTeamRole(user.role) && (task.teamIds ?? []).some((t: any) => String(t) === String(user.teamId));
       if (!isTarget && !sameDept) { await answerCallback(p.callbackId, "참석 확인 대상이 아니에요."); return; }
-      applyResponse(task, user.id, status);
+      applyResponse(task, user.id, status, undefined, user.teamId ? String(user.teamId) : null);
       await task.save();
       await touchChanged("task");
       await answerCallback(p.callbackId); // 토스트(팝업) 없이 로딩 표시만 끝낸다

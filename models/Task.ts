@@ -86,6 +86,11 @@ const TaskSchema = new Schema(
         at: { type: Date, default: Date.now },
       }],
       remindedAt: { type: Date, default: null },
+      // 과별로 따로 묻기 (공동 촬영의 촬영 가능 여부) — 과마다 묻기·마감을 따로 한다 (lib/rsvp.ts)
+      split: { type: Boolean, default: false },
+      askedTeams: [{ type: Schema.Types.ObjectId, ref: "Team" }], // 물어본 과
+      closedTeams: [{ type: Schema.Types.ObjectId, ref: "Team" }], // 마감한 과 (담당자 지정·마감하기)
+      teamOf: { type: Schema.Types.Mixed, default: undefined }, // { userId: teamId } — 대상자 소속 과
       // 보낸 텔레그램 메시지 — 누가 응답하면 모두의 메시지를 현황으로 고쳐 쓴다
       tgMessages: [{
         _id: false,
