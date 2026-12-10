@@ -606,7 +606,7 @@ function ItemModal({
         <form onSubmit={submit}>
           <div className="field">
             <label>내용</label>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 단체 촬영 배치도 만들기" required autoFocus />
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 행사장 배치도 만들기" required autoFocus />
           </div>
           {teams.length > 0 && (
             <div className="field">

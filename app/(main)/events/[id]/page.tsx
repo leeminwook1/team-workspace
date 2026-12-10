@@ -27,7 +27,9 @@ export default async function EventDetailPage({ params }: { params: { id: string
   const teamIds = (ev.teamIds ?? []).map(String);
   // 행사는 모든 과가 함께 본다 — 수정은 합류한 과·부장단만 (canManage)
   // 행사 과의 기능 — 포지션 배치를 쓰는 과만
-  const dept = (await getDepts()).find((d) => teamIds.includes(d.id));
+  // 여러 과가 합류한 행사면 보는 사람 과 기준 (없으면 처음 합류한 과)
+  const depts = await getDepts();
+  const dept = depts.find((d) => d.id === String(user.teamId) && teamIds.includes(d.id)) ?? depts.find((d) => d.id === teamIds[0]) ?? depts.find((d) => teamIds.includes(d.id));
 
   return (
     <EventKanban

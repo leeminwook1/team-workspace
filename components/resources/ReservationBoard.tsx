@@ -1,6 +1,7 @@
 "use client";
 
 import { DateField, TimeField } from "@/components/DateTimePicker";
+import { useMyTeamId, pickMyTeam } from "@/components/useMyTeam";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
@@ -1191,10 +1192,11 @@ function EditReservationModal({
 }: {
   resv: ReservationItem; teams: TeamOpt[]; onClose: () => void; onSaved: () => void;
 }) {
+  const myTid = useMyTeamId();
   const toDate = (iso: string) => { const d = new Date(iso); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
   const toTime = (iso: string) => { const d = new Date(iso); const p = (n: number) => String(n).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())}`; };
   const [form, setForm] = useState({
-    teamId: resv.team?.id ?? teams[0]?.id ?? "",
+    teamId: resv.team?.id ?? pickMyTeam(teams, myTid), // 과 없는 예전 예약 — 내 과 먼저
     startDate: toDate(resv.startAt), endDate: toDate(resv.endAt),
     startTime: toTime(resv.startAt), endTime: toTime(resv.endAt),
     note: resv.note ?? "",
@@ -1263,7 +1265,7 @@ function EditReservationModal({
           </p>
           <div className="field">
             <label>메모 (선택)</label>
-            <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="예: 신제품 화보 촬영" />
+            <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="예: 행사 준비" />
           </div>
           {err && <p className="err-msg">{err}</p>}
           <div className="modal-actions">
@@ -1541,7 +1543,7 @@ function ReserveModal({
 
           <div className="field">
             <label>메모 (선택)</label>
-            <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="예: 신제품 화보 촬영" />
+            <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="예: 행사 준비" />
           </div>
 
           {err && <p className="err-msg">{err}</p>}

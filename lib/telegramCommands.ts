@@ -263,8 +263,9 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
       case "/내일": case "/tomorrow": return await listDay(user, 1);
       case "/이번주": case "/week": return await listWeek(user);
       case "/주간보고": case "/weekly": {
-        // 우리 과 (부장단·관리자는 @과명, 없으면 촬영 진행을 쓰는 첫 과)
-        const want = (await deptByName(args))?.id ?? user.teamId ?? (await getDepts()).find((d) => d.features.pipeline)?.id;
+        // 우리 과 (부장단·관리자는 @과명, 없으면 촬영 진행을 쓰는 첫 과 — 부장단 소속은 촬영 과가 아니므로 건너뜀)
+        const orgRole = ["admin", "manager", "deputy", "secretary"].includes(user.role);
+        const want = (await deptByName(args))?.id ?? (!orgRole ? user.teamId : null) ?? (await getDepts()).find((d) => d.features.pipeline)?.id;
         if (!want || !(await deptHas(want, "pipeline"))) return "주간 촬영 보고는 촬영 진행을 쓰는 과만 볼 수 있어요.";
         if (user.teamId && want !== user.teamId && !["admin", "manager", "deputy", "secretary"].includes(user.role)) return "다른 과 보고는 볼 수 없어요.";
         return { text: await buildWeeklyReport(want), html: true };

@@ -453,7 +453,7 @@ function MemberPicker({ members, rows, setRows, meId }: {
                 {row.on && <Icon name="check" size={13} strokeWidth={2.8} />}
               </button>
               <span className="assign-name" onClick={() => setRows((p) => ({ ...p, [m.id]: { ...row, on: !row.on } }))}>{m.name}</span>
-              <input className="assign-note" placeholder="담당 내용 (선택, 예: 촬영)" value={row.note}
+              <input className="assign-note" placeholder="담당 내용 (선택, 예: 자료 정리)" value={row.note}
                 disabled={!row.on}
                 onChange={(e) => setRows((p) => ({ ...p, [m.id]: { ...row, note: e.target.value } }))} />
             </div>
@@ -466,7 +466,8 @@ function MemberPicker({ members, rows, setRows, meId }: {
 
 function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () => void; onSaved: () => void }) {
   const { data: session } = useSession();
-  const [teamId, setTeamId] = useState(teams[0]?.id ?? "");
+  // 과가 여럿(부장단·관리자)이면 받을 과를 직접 고른다 — 첫 과(사진과)로 잘못 보내지 않게
+  const [teamId, setTeamId] = useState(teams.length === 1 ? teams[0].id : "");
   const members = useDeptMembers(teamId, BOARD.includes(useSession().data?.user?.role ?? "")); // 부장단은 과장에게만
   const [rows, setRows] = useState<PickRows>({});
   const [title, setTitle] = useState("");
@@ -480,6 +481,7 @@ function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () =
     e.preventDefault();
     setErr("");
     const assignments = (members ?? []).filter((m) => rows[m.id]?.on).map((m) => ({ userId: m.id, note: rows[m.id]?.note ?? "" }));
+    if (!teamId) { setErr("어느 과에 보낼지 골라주세요."); return; }
     if (assignments.length === 0) { setErr("받을 사람을 1명 이상 골라주세요."); return; }
     setBusy(true);
     try {
@@ -506,7 +508,7 @@ function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () =
           <p className="rsv-form-hint" style={{ marginTop: -6 }}>고른 과원에게 알림이 가고, 각자 다 하면 ‘완료’를 눌러요.</p>
           <div className="field">
             <label>제목</label>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 지난주 행사 사진 셀렉" required />
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 지난주 행사 결과물 정리" required />
           </div>
           <div className="field">
             <label>내용 (선택)</label>

@@ -1,5 +1,6 @@
 "use client";
 import { DateField, TimeField } from "@/components/DateTimePicker";
+import { useMyTeamId, pickMyTeam } from "@/components/useMyTeam";
 import RsvpPanel from "@/components/rsvp/RsvpPanel";
 import { ModalClose } from "@/components/ModalClose";
 
@@ -20,7 +21,7 @@ import { ProgramModal, type ProgramRow } from "@/components/ProgramModal";
 import { RepeatEvery, RepeatDates, encodeRepeat, type RepeatMode } from "@/components/RepeatExtra";
 import { repeatLabel } from "@/lib/repeatRule";
 
-type TeamInfo = { id: string; name: string; slug: string; color: string; pipeline?: boolean }; // pipeline: 촬영 진행 기능을 쓰는 과
+type TeamInfo = { id: string; name: string; slug: string; color: string; pipeline?: boolean; steps?: StepKey[] }; // pipeline: 촬영 진행 기능을 쓰는 과, steps: 그 과 단계
 type TeamRef = { id: string; name: string; color: string };
 type DeptInfo = { id: string; name: string; color: string; partners: string[] }; // 협력 과 (lib/partners.ts)
 type CategoryInfo = { id: string; name: string; color: string; teamId?: string | null }; // teamId null = 전체 공통 분류
@@ -829,10 +830,12 @@ function TaskFormModal({
   const toDate = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
   const toTime = (iso: string) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
+  const myTid = useMyTeamId();
   const [title, setTitle] = useState(task?.title ?? "");
   // 일정의 주관 과 — 새 일정은 하나만 고른다 (과원은 자기 과 하나뿐). 수정 시에는 바꾸지 않는다 (공동 일정은 첫 과가 주관)
   const [teamIds, setTeamIds] = useState<string[]>(
-    task ? (task.teams[0] ? [task.teams[0].id] : []) : (teams.length === 1 ? [teams[0].id] : [])
+    // 새 일정 — 과가 하나면 그 과, 여럿(부장단·관리자)이면 내 소속 과가 목록에 있을 때만 미리 고름
+    task ? (task.teams[0] ? [task.teams[0].id] : []) : (teams.length === 1 ? [teams[0].id] : pickMyTeam(teams, myTid, false) ? [pickMyTeam(teams, myTid, false)] : [])
   );
   const curTeam = teams.find((t) => t.id === teamIds[0]);
   // 협력 과 — 「○○과와 같이」로 공동 일정을 만든다 (두 과 달력에 함께, 두 과 사람을 담당자로)
@@ -1390,7 +1393,7 @@ function TaskFormModal({
             <div className="field">
               <div className="switch-row">
                 <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
-                  촬영 진행 관리 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>촬영→백업→셀렉→보정→보고</em>
+                  촬영 진행 관리 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>{stepsText(curTeam?.steps)}</em>
                 </span>
                 <button
                   type="button" role="switch" aria-checked={pipelineOn} aria-label="촬영 진행 관리"
@@ -1810,10 +1813,11 @@ function TaskDetailModal({
 }: {
   task: TaskItem; teams: TeamInfo[]; onClose: () => void; onChanged: () => void; onEdit: (t: TaskItem) => void; onOpenLinked?: (id: string) => void;
 }) {
-  // 이 일정 과가 촬영 진행 기능을 쓰는가 (과 정보가 없으면 켠 것으로)
-  const taskTeam = teams.find((tm) => task.teams.some((x) => x.id === tm.id));
-  const pipelineAllowed = taskTeam ? taskTeam.pipeline !== false : true;
   const { data: session } = useSession();
+  // 이 일정 과가 촬영 진행 기능을 쓰는가 (과 정보가 없으면 켠 것으로) — 공동 일정이면 보는 사람 과 먼저
+  const myTid = (session?.user as any)?.teamId as string | undefined;
+  const taskTeam = teams.find((tm) => tm.id === myTid && task.teams.some((x) => x.id === tm.id)) ?? teams.find((tm) => task.teams.some((x) => x.id === tm.id));
+  const pipelineAllowed = taskTeam ? taskTeam.pipeline !== false : true;
   const user = session?.user;
   const confirm = useConfirm();
   const [err, setErr] = useState("");
@@ -2149,6 +2153,7 @@ function TaskDetailModal({
           <PipelineStepper
             taskId={task.id}
             initial={task.pipeline ?? null}
+            keys={task.pipeline?.keys ?? taskTeam?.steps}
             canStep={canStatus}
             canEdit={canEdit && (pipelineAllowed || !!task.pipeline)}
             onChanged={onChanged}
@@ -2230,7 +2235,7 @@ function TaskDetailModal({
         <div className="cuesheet" onClick={(e) => e.stopPropagation()}>
           <div className="cuesheet-head">
             <div className="cuesheet-title">
-              <span className="cuesheet-eyebrow">{task.category?.name ?? "촬영"} · 큐시트</span>
+              <span className="cuesheet-eyebrow">{task.category?.name ?? "일정"} · 큐시트</span>
               <h2>{task.title}</h2>
             </div>
             <button className="cuesheet-x" onClick={() => setProgFull(false)} aria-label="닫기">×</button>
@@ -2259,7 +2264,13 @@ function TaskDetailModal({
   );
 }
 
-/* ── 촬영 진행 단계 (촬영 → 백업 → 셀렉 → 보정 → 보고) ── */
+/** 단계 이름 줄 — 과마다 다르다 (사진과: 촬영→백업→셀렉→보정→보고 / 영상과: 촬영→백업→편집→보고) */
+function stepsText(keys?: StepKey[]) {
+  const ks = keys ?? (["shoot", "backup", "select", "retouch", "report"] as StepKey[]);
+  return PIPELINE_STEPS.filter((s) => ks.includes(s.key as StepKey)).map((s) => s.label).join("→");
+}
+
+/* ── 촬영 진행 단계 (과마다 단계가 다르다) ── */
 function PipelineStepper({ taskId, initial, canStep, canEdit, onChanged, team, teamName, keys }: {
   taskId: string; initial: PipelineState | null; canStep: boolean; canEdit: boolean; onChanged: () => void;
   team?: string; teamName?: string; keys?: StepKey[]; // 과별 진행 (공동 일정) — 이 과 단계

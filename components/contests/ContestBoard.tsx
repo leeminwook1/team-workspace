@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useMyTeamId, pickMyTeam } from "@/components/useMyTeam";
 import { ModalClose } from "@/components/ModalClose";
 import { DateField } from "@/components/DateTimePicker";
 import { useConfirm } from "@/components/ConfirmProvider";
@@ -288,7 +289,7 @@ function EntryBox({ c, entryDepts, myTeamId, onEntries }: { c: ContestItem; entr
 
 function EntryModal({ c, depts, myTeamId, onClose, onCreated }: { c: ContestItem; depts: { id: string; name: string }[]; myTeamId: string | null; onClose: () => void; onCreated: (e: Entry) => void }) {
   const kstDay = (iso: string) => { const d = new Date(new Date(iso).getTime() + 9 * 3600_000); return d.toISOString().slice(0, 10); };
-  const [teamId, setTeamId] = useState(depts[0]?.id ?? myTeamId ?? "");
+  const [teamId, setTeamId] = useState(() => pickMyTeam(depts, myTeamId)); // 내 과 먼저
   const [deadline, setDeadline] = useState(c.end ? kstDay(c.end) : "");
   const [members, setMembers] = useState<{ id: string; name: string }[] | null>(null);
   const [picked, setPicked] = useState<string[]>([]);

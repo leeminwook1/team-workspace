@@ -465,7 +465,7 @@ function QuickAdd({ fallbackDay, onAdded, onDetail }: {
         <input
           className="qa-input" value={text} enterKeyHint="send" maxLength={200}
           onChange={(e) => { setText(e.target.value); setErr(""); setDone(null); }}
-          placeholder="예: 내일 오후 3시 촬영 연습"
+          placeholder="예: 내일 오후 3시 과 회의"
           aria-label="한 줄로 개인 일정 등록"
         />
         <button

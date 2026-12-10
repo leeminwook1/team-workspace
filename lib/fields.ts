@@ -74,10 +74,20 @@ export function exhibitFieldsOf(e: { title: string; venue?: string; artist?: str
   return FIELD_KEYS.filter((k) => FIELDS[k].exhibit.test(k === "photo" ? `${core} ${e.venue ?? ""}` : core));
 }
 
-/** 과 설정값 정리 — 모르는 값은 버리고, 비었으면 사진 (공모전 기능을 처음 만든 사진과 기준) */
-export function normalizeFields(v: unknown): FieldKey[] {
+/** 과 이름으로 짐작한 기본 분야 — 영상과 → 영상, 디자인과 → 디자인, 음악·음향과 → 음악, 사진과 → 사진. 모르면 전부 */
+export function fieldsForDeptName(name = ""): FieldKey[] {
+  const out: FieldKey[] = [];
+  if (/사진/.test(name)) out.push("photo");
+  if (/영상|미디어|방송/.test(name)) out.push("video");
+  if (/디자인/.test(name)) out.push("design");
+  if (/음악|음향|사운드|밴드/.test(name)) out.push("sound");
+  return out.length ? out : [...FIELD_KEYS];
+}
+
+/** 과 설정값 정리 — 모르는 값은 버리고, 비었으면 과 이름으로 짐작 (사진과 고정 아님) */
+export function normalizeFields(v: unknown, deptName = ""): FieldKey[] {
   const arr = Array.isArray(v) ? v.filter(isFieldKey) : [];
-  return arr.length ? Array.from(new Set(arr)) : ["photo"];
+  return arr.length ? Array.from(new Set(arr)) : fieldsForDeptName(deptName);
 }
 
 export const fieldLabel = (keys: FieldKey[]) => keys.map((k) => FIELDS[k].label).join("·");

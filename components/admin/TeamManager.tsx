@@ -1,5 +1,5 @@
 "use client";
-import { FIELDS, FIELD_KEYS, fieldLabel, type FieldKey } from "@/lib/fields";
+import { FIELDS, FIELD_KEYS, fieldLabel, fieldsForDeptName, type FieldKey } from "@/lib/fields";
 import { NAV_DEFS } from "@/lib/nav";
 import { PIPELINE_STEPS, normalizeSteps, type StepKey } from "@/lib/pipeline";
 import { ModalClose } from "@/components/ModalClose";
@@ -129,7 +129,9 @@ function EditModal({ team, all, onClose, onSaved }: { team: TeamRow | null; all:
   const [active, setActive] = useState(team?.isActive ?? true);
   const [features, setFeatures] = useState<Features>({ ...NO_FEATURES, ...(team?.features ?? {}) });
   const [tgChatId, setTgChatId] = useState(team?.telegramChatId ?? "");
-  const [fields, setFields] = useState<FieldKey[]>(team?.contestFields ?? ["photo"]);
+  // 관심 분야 — 새 과는 이름으로 짐작(영상과 → 영상 …), 직접 고르면 그대로
+  const [fieldsPicked, setFields] = useState<FieldKey[] | null>(team?.contestFields ?? null);
+  const fields = fieldsPicked ?? fieldsForDeptName(name.trim());
   const [hiddenNav, setHiddenNav] = useState<string[]>(team?.hiddenNav ?? []);
   // 촬영 기능(촬영 진행·과제·행사 포지션·촬영 통계)은 사진과·영상과만 — 다른 과는 이미 켜 둔 게 있을 때만 보인다.
   // 다른 과에 맞는 기능이 생기면 그때 그 과에 보이게 추가한다
@@ -225,7 +227,7 @@ function EditModal({ team, all, onClose, onSaved }: { team: TeamRow | null; all:
                         const on = fields.includes(k);
                         return (
                           <button type="button" key={k} aria-pressed={on} className={`chip chip-btn${on ? " sel" : ""}`}
-                            onClick={() => setFields((p) => (on ? p.filter((x) => x !== k) : [...p, k]))}>
+                            onClick={() => setFields(on ? fields.filter((x) => x !== k) : [...fields, k])}>
                             {FIELDS[k].emoji} {FIELDS[k].label}
                           </button>
                         );

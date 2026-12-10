@@ -43,7 +43,7 @@ export async function getDepts(): Promise<Dept[]> {
   const ts: any[] = await Team.find({ isActive: true }).sort({ order: 1, createdAt: 1 }).lean();
   const list = ts.map((t) => ({
     id: String(t._id), name: t.name, color: t.color, features: normalizeFeatures(t.features), telegramChatId: t.telegramChatId ?? "",
-    contestFields: normalizeFields(t.contestFields),
+    contestFields: normalizeFields(t.contestFields, t.name),
     hiddenNav: cleanHiddenNav(t.hiddenNav),
     partners: (t.partners ?? []).map(String) as string[],
     pipelineSteps: normalizeSteps(t.pipelineSteps, t.name),
@@ -118,7 +118,7 @@ export const PICK_DEPT_MSG = "어느 과 일정인지 골라주세요.";
 /**
  * 과별 화면(통계·과원 일정 등)에서 보여줄 과 고르기.
  * - 과원: 자기 과 (기능이 꺼져 있으면 current=null)
- * - 부장단·관리자: 기능이 켜진 과 중 요청한 과, 없으면 첫 과
+ * - 부장단·관리자: 기능이 켜진 과 중 요청한 과, 없으면 내 소속(부장단 등), 그것도 없으면 첫 과
  */
 export async function pickDept(user: Pick<SessionUser, "role" | "teamId">, requested?: string | null, feature?: FeatureKey) {
   const all = await getDepts();
@@ -127,7 +127,7 @@ export async function pickDept(user: Pick<SessionUser, "role" | "teamId">, reque
     const mine = usable.find((d) => d.id === String(user.teamId)) ?? null;
     return { depts: mine ? [mine] : [], current: mine, isOrg: false };
   }
-  const current = usable.find((d) => d.id === requested) ?? usable[0] ?? null;
+  const current = usable.find((d) => d.id === requested) ?? usable.find((d) => d.id === String(user.teamId)) ?? usable[0] ?? null;
   return { depts: usable, current, isOrg: true };
 }
 

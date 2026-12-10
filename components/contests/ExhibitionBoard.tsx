@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useMyTeamId, pickMyTeam } from "@/components/useMyTeam";
 import { useSession } from "next-auth/react";
 import { ModalClose } from "@/components/ModalClose";
 import { DateField, TimeField } from "@/components/DateTimePicker";
@@ -229,7 +230,8 @@ function OutingModal({ e, depts, onClose, onCreated }: { e: ExhibitionItem; dept
   const kday = (t: number) => new Date(t + 9 * 3600_000).toISOString().slice(0, 10);
   const minDay = kday(Math.max(Date.now(), e.start ? new Date(e.start).getTime() : 0));
   const maxDay = e.end ? kday(new Date(e.end).getTime()) : undefined;
-  const [teamId, setTeamId] = useState(depts[0]?.id ?? "");
+  const myTid = useMyTeamId();
+  const [teamId, setTeamId] = useState(() => pickMyTeam(depts, myTid)); // 내 과 먼저
   const [date, setDate] = useState(minDay);
   const [time, setTime] = useState("14:00");
   const [who, setWho] = useState<"voters" | "all">(e.voters.length >= 2 ? "voters" : "all");

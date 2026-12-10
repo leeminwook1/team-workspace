@@ -1,5 +1,6 @@
 "use client";
 import { DateField, TimeField } from "@/components/DateTimePicker";
+import { useMyTeamId, pickMyTeam } from "@/components/useMyTeam";
 import { ModalClose } from "@/components/ModalClose";
 
 import { useCallback, useEffect, useState } from "react";
@@ -154,7 +155,8 @@ export function AssignmentFormModal({
   const [title, setTitle] = useState(initial?.title ?? "");
   const [concept, setConcept] = useState(initial?.concept ?? "");
   const [refs, setRefs] = useState<Photo[]>(initial?.references ?? []);
-  const [teamId, setTeamId] = useState(initial?.teamId ?? teams[0]?.id ?? "");
+  const myTid = useMyTeamId();
+  const [teamId, setTeamId] = useState(() => initial?.teamId ?? pickMyTeam(teams, myTid)); // 내 과 먼저
   const [dueDate, setDueDate] = useState(initial?.dueDate ? initial.dueDate.slice(0, 10) : "");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);

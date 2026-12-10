@@ -50,6 +50,7 @@ export default async function SettingsPage() {
       }}
       isLeader={me.role === "leader" || me.role === "vice_leader"}
       hasContests={features.contests}
+      hasPipeline={features.pipeline}
       menuSection={teamId ? (
         <>
           {myDept && (

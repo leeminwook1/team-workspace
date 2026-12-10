@@ -4,7 +4,7 @@ import { parseQuickEntry, type QuickParsed } from "./quickEntry";
 import { createTaskCore, createPersonalCore, type TgReply } from "./telegramCommands";
 import { getDraft, setDraft, clearDraft } from "./tgDraft";
 import type { SessionUser } from "./permissions";
-import { featuresFor, deptByName, getDepts } from "./dept";
+import { featuresFor, deptByName, getDepts, BOARD_TEAM_NAME } from "./dept";
 import { ownOrSharedFilter } from "./scope";
 import { handleWeeklyText } from "./tgWeekly";
 
@@ -79,8 +79,9 @@ export async function handleQuickText(user: SessionUser, rawText: string): Promi
   ];
   const note = p.dateFound ? "" : "\n(날짜를 안 적어서 오늘로 잡았어요)";
   // 부장단·관리자는 과가 여럿이면 과를 정해야 과 일정을 만들 수 있다
-  const orgUser = !user.teamId && ["admin", "manager", "deputy", "secretary"].includes(user.role);
-  const depts = await getDepts();
+  // 직급으로 판단 — 부장단도 '부장단' 소속(teamId)이 생겼으므로 teamId로 보면 안 된다
+  const orgUser = ["admin", "manager", "deputy", "secretary"].includes(user.role);
+  const depts = (await getDepts()).filter((d) => d.name !== BOARD_TEAM_NAME);
   const deptHint = orgUser && !dept && depts.length > 1
     ? `\n\n💡 과 일정으로 올리려면 과를 같이 적어주세요. 예) ${esc(p.title)} 내일 3시 @${esc(depts[0].name)}`
     : "";

@@ -6,25 +6,26 @@ import { ModalClose } from "./ModalClose";
 import { InstallCard } from "./PwaSupport";
 
 type NotifyPrefs = { assign: boolean; due: boolean; late: boolean; directive: boolean; equip: boolean; weekly: boolean; contest: boolean; plan: boolean };
-const PREF_ITEMS: { key: keyof NotifyPrefs; label: string; desc: string; leaderOnly?: boolean; contestOnly?: boolean }[] = [
+const PREF_ITEMS: { key: keyof NotifyPrefs; label: string; desc: string; leaderOnly?: boolean; contestOnly?: boolean; pipelineOnly?: boolean }[] = [
   { key: "assign", label: "담당 배정", desc: "업무·행사 담당자로 지정될 때" },
   { key: "due", label: "마감 리마인더", desc: "오늘 마감 업무 아침 알림" },
   { key: "late", label: "지연 리마인더", desc: "마감이 지난 업무 아침 알림" },
   { key: "directive", label: "TODO", desc: "과장이 TODO를 보냈을 때 · 내가 보낸 TODO를 과원이 완료했을 때" },
   { key: "equip", label: "장비 예약·반납", desc: "장비 예약·반납·미반납·수령 예정 알림" },
-  { key: "weekly", label: "주간 촬영 보고", desc: "매주 월요일 9시 — 지난주 촬영·이번 주 예정 (과장·부과장)", leaderOnly: true },
+  { key: "weekly", label: "주간 촬영 보고", desc: "매주 월요일 9시 — 지난주 촬영·이번 주 예정 (과장·부과장)", leaderOnly: true, pipelineOnly: true },
   { key: "plan", label: "다음 주 일정 확인", desc: "일요일 저녁 — 다음 주 내 일정 모아 보기, 빠진 일정은 한 줄로 답장해 추가" },
   { key: "contest", label: "새 공모전·전시", desc: "아침에 새로 올라온 우리 과 관심 분야의 공모전·서울 전시", contestOnly: true },
 ];
 
 export default function AccountSettings({
-  initialName, email, roleLabel, teamName, initialTelegramChatId, initialNotifyPrefs, initialIcalToken, isLeader, hasContests, menuSection,
+  initialName, email, roleLabel, teamName, initialTelegramChatId, initialNotifyPrefs, initialIcalToken, isLeader, hasContests, hasPipeline, menuSection,
 }: {
   initialName: string; email: string; roleLabel: string; teamName: string | null; initialTelegramChatId?: string;
   initialNotifyPrefs?: NotifyPrefs;
   initialIcalToken?: string;
   isLeader?: boolean; // 과장·부과장 — 주간 촬영 보고 항목 표시
-  hasContests?: boolean; // 사진 공모전 기능을 쓰는 과 — 새 공모전 항목 표시
+  hasContests?: boolean; // 공모전 기능을 쓰는 과 — 새 공모전 항목 표시
+  hasPipeline?: boolean; // 촬영 진행을 쓰는 과(사진과·영상과) — 주간 촬영 보고 항목 표시
   menuSection?: React.ReactNode; // 메뉴 표시 설정
 }) {
   const { update } = useSession();
@@ -258,7 +259,7 @@ export default function AccountSettings({
           {tgId.trim() && (
             <div className="tg-prefs">
               <div className="tg-prefs-title">받을 알림 선택</div>
-              {PREF_ITEMS.filter((it) => (!it.leaderOnly || isLeader) && (!it.contestOnly || hasContests)).map((it) => (
+              {PREF_ITEMS.filter((it) => (!it.leaderOnly || isLeader) && (!it.contestOnly || hasContests) && (!it.pipelineOnly || hasPipeline)).map((it) => (
                 <div className="switch-row" key={it.key}>
                   <div>
                     <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--ink-soft)" }}>{it.label}</div>
