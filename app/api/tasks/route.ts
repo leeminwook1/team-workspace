@@ -247,7 +247,7 @@ export async function POST(req: Request) {
     }
     await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetTitle: task.title });
     await notifyAssignees(String(task._id));
-    if (rsvp) await sendRsvpRequest(task, rsvpTargets.filter((id) => id !== user.id));
+    if (rsvp) await sendRsvpRequest(task, rsvpTargets); // 등록한 사람도 같은 메시지를 받는다 (텔레그램에서 바로 응답·현황 확인)
     if (split) await notifyPartnerAsk(task, String(deptId), user.id);
     if (link) await notifyLinked(link.target, task.title, (await getDeptById(deptId))?.name ?? "다른 과", user.id);
     // 동시 예약으로 일부 장비 연동이 밀렸으면 성공(201)이되 경고를 함께 반환

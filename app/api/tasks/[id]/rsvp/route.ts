@@ -172,7 +172,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       if (!has(task.rsvp.askedTeams, team)) task.rsvp.askedTeams.push(team);
       task.rsvp.closedTeams = (task.rsvp.closedTeams ?? []).filter((x: any) => String(x) !== team);
       if (!task.rsvp.deadline) task.rsvp.deadline = defaultRsvpDeadline(task.startDate);
-      sendTo = members.map((m) => m.id).filter((id) => id !== user.id && !answered.has(id));
+      sendTo = members.map((m) => m.id).filter((id) => !answered.has(id)); // 누른 사람도 받는다
       note = "켬";
     } else if (body.on === false && teamOpen(task.rsvp, team)) {
       task.rsvp.closedTeams.push(team);
@@ -186,7 +186,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (body.remind === true) {
       if (!teamOpen(task.rsvp, team)) return json({ error: "이 과는 묻는 중이 아니에요." }, 409);
       const answered = new Set((task.rsvp.responses ?? []).map((r: any) => String(r.userId)));
-      sendTo = (task.rsvp.targets ?? []).map(String).filter((id: string) => teamOfUser(task.rsvp, id) === team && !answered.has(id) && id !== user.id);
+      sendTo = (task.rsvp.targets ?? []).map(String).filter((id: string) => teamOfUser(task.rsvp, id) === team && !answered.has(id));
       reminder = true;
       task.rsvp.remindedAt = new Date();
     }
@@ -231,7 +231,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   let reminder = false;
   let toggled: "on" | "off" | null = null;
   if (body.on === true && !task.rsvp?.on) {
-    // 켜면 과원 전체를 대상으로 잡고 요청을 보낸다 (본인은 화면에서 바로 응답).
+    // 켜면 과원 전체를 대상으로 잡고 요청을 보낸다 (켠 사람도 받는다).
     // 다시 켜는 경우 기존 대상·응답은 유지하고, 새 과원을 더해 아직 답하지 않은 사람에게만 보낸다.
     const current = await rsvpTargetIds(teamIds);
     const prev: string[] = (task.rsvp.targets ?? []).map(String);
@@ -241,7 +241,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (!(task.rsvp.responses ?? []).length && (body.kind === "shoot" || body.kind === "meeting")) task.rsvp.kind = body.kind; // 처음 켤 때만 종류를 정한다
     task.rsvp.targets = targets;
     if (!task.rsvp.deadline) task.rsvp.deadline = defaultRsvpDeadline(task.startDate);
-    sendTo = targets.filter((id) => id !== user.id && !answered.has(id));
+    sendTo = targets.filter((id) => !answered.has(id)); // 켠 사람도 받는다
     toggled = "on";
   } else if (body.on === false && task.rsvp?.on) {
     task.rsvp.on = false; // 응답 기록은 남겨두고 끈다 (다시 켜면 이어서)
@@ -255,7 +255,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (body.remind === true) {
     if (!task.rsvp?.on) return json({ error: "참석 확인이 꺼져 있어요." }, 409);
     const answered = new Set((task.rsvp.responses ?? []).map((r: any) => String(r.userId)));
-    sendTo = (task.rsvp.targets ?? []).map(String).filter((id: string) => !answered.has(id) && id !== user.id);
+    sendTo = (task.rsvp.targets ?? []).map(String).filter((id: string) => !answered.has(id));
     reminder = true;
     task.rsvp.remindedAt = new Date();
   }

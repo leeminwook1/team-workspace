@@ -187,7 +187,7 @@ export async function decidePoll(p: any, idx: number, actor: SessionUser) {
   p.taskId = task._id;
   await p.save();
   // 아직 답 안 한 사람에게 참석 확인 (가능·불가를 이미 고른 사람은 채워져 있음)
-  const pending = (task.rsvp.targets ?? []).map(String).filter((id: string) => !responses.some((r) => r.userId === id) && id !== actor.id);
+  const pending = (task.rsvp.targets ?? []).map(String).filter((id: string) => !responses.some((r) => r.userId === id));
   await sendRsvpRequest(task, pending);
   // 가능·불가를 고른 사람에게는 정해졌다고만
   const told = responses.map((r) => r.userId).filter((id) => id !== actor.id);

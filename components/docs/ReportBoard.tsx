@@ -71,6 +71,13 @@ export default function ReportBoard({ canReview, seesAll, teams }: { canReview: 
   );
 }
 
+/** 양식 칸 이름으로 달력 일정을 어디에 넣을지 — 이번 기간(한 일) / 다음 기간(할 일) / 넣지 않음 */
+function slotOf(title: string): "done" | "next" | null {
+  if (/다음|내일|계획|할 일|예정/.test(title)) return "next";
+  if (/한 일|주요 업무|성과|실적|업무 내용|오늘|이번/.test(title)) return "done";
+  return null;
+}
+
 function MyReports({ kind }: { kind: Kind }) {
   const confirm = useConfirm();
   const [period, setPeriod] = useState(currentPeriod(kind));
@@ -80,6 +87,7 @@ function MyReports({ kind }: { kind: Kind }) {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [loadErr, setLoadErr] = useState(false);
+  const [fillNote, setFillNote] = useState(""); // 달력에서 채웠다는 안내
 
   const load = useCallback(async () => {
     try {
@@ -95,16 +103,45 @@ function MyReports({ kind }: { kind: Kind }) {
   }, [kind]);
   useEffect(() => { load(); }, [load]);
 
-  // 기간을 바꾸면 그 기간에 쓴 보고(있으면) 또는 빈 양식
+  // 달력 일정으로 채우기 — 칸 이름에 맞춰 이번 기간(한 일)·다음 기간(할 일)
+  const fillFrom = useCallback(async (base: Section[], overwrite: boolean) => {
+    const d = await fetch(`/api/reports/autofill?kind=${kind}&period=${period}`).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!d) return base;
+    let used = false;
+    const out = base.map((s) => {
+      const slot = slotOf(s.title);
+      const text = slot ? (d[slot] as string) : "";
+      if (!text || (!overwrite && s.body.trim())) return s;
+      used = true;
+      return { ...s, body: text };
+    });
+    setFillNote(used ? `📅 달력 일정(이번 ${d.counts.done}건 · 다음 ${d.counts.next}건)으로 채웠어요. 고쳐서 제출하세요.` : "달력에 이 기간 일정이 없어요.");
+    return out;
+  }, [kind, period]);
+
+  // 기간을 바꾸면 그 기간에 쓴 보고(있으면), 없으면 달력 일정으로 채운 양식
   const existing = mine.find((r) => r.period === period);
   useEffect(() => {
+    let off = false;
+    setFillNote("");
     if (existing) {
       // 양식 항목 순서에 맞추고, 양식에 없어진 항목도 지우지 않는다
       const extra = existing.sections.filter((s) => !tpl.some((t) => t.title === s.title));
       setSections([...tpl.map((t) => ({ title: t.title, body: existing.sections.find((s) => s.title === t.title)?.body ?? "" })), ...extra]);
-    } else setSections(tpl.map((t) => ({ title: t.title, body: "" })));
+    } else {
+      const blank = tpl.map((t) => ({ title: t.title, body: "" }));
+      setSections(blank);
+      if (blank.length) fillFrom(blank, false).then((filled) => { if (!off) setSections(filled); });
+    }
     setMsg("");
+    return () => { off = true; };
   }, [existing?.id, existing?.updatedAt, period, tpl]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function refill() {
+    const touched = sections.some((s) => slotOf(s.title) && s.body.trim());
+    if (touched && !(await confirm({ title: "달력에서 다시 불러오기", message: "한 일·할 일 칸을 달력 일정으로 바꿔 쓸까요? 지금 적은 내용은 지워져요. (다른 칸은 그대로)", confirmText: "다시 불러오기" }))) return;
+    setSections(await fillFrom(sections, true));
+  }
 
   async function save() {
     setBusy(true); setMsg("");
@@ -130,11 +167,13 @@ function MyReports({ kind }: { kind: Kind }) {
           <b>{periodLabel(kind, period)}</b>
           <button className="btn btn-ghost btn-xs" disabled={period >= cur} onClick={() => setPeriod(shift(kind, period, 1))}>다음 ›</button>
           {existing ? <span className="rp-state done">제출함</span> : <span className="rp-state">아직 안 씀</span>}
+          <button type="button" className="btn btn-line btn-xs rp-fill" onClick={refill}>📅 달력에서 다시 불러오기</button>
         </div>
+        {fillNote && <p className="rp-fill-note">{fillNote}</p>}
         {sections.map((s, i) => (
           <div className="field" key={s.title}>
             <label>{s.title}</label>
-            <textarea rows={3} value={s.body} maxLength={8000} placeholder={tpl.find((t) => t.title === s.title)?.hint ?? ""}
+            <textarea rows={Math.min(12, Math.max(3, s.body.split("\n").length + 1))} value={s.body} maxLength={8000} placeholder={tpl.find((t) => t.title === s.title)?.hint ?? ""}
               onChange={(e) => setSections(sections.map((x, j) => (j === i ? { ...x, body: e.target.value } : x)))} />
           </div>
         ))}
