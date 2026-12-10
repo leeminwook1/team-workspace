@@ -724,7 +724,7 @@ function ItemModal({
           </div>
           <div className="field">
             <label>상태</label>
-            <div className="seg" style={{ width: "100%" }}>
+            <div className="seg seg-fill" style={{ width: "100%" }}>
               {COLS.map((c) => (
                 <button type="button" key={c.key} className={st === c.key ? "on" : ""} style={{ flex: 1 }} onClick={() => setSt(c.key)}>{c.label}</button>
               ))}
@@ -736,7 +736,7 @@ function ItemModal({
           </div>
           <div className="field">
             <label>공개 범위</label>
-            <div className="seg" style={{ width: "100%" }}>
+            <div className="seg seg-fill" style={{ width: "100%" }}>
               {([["all", "👀 전체"], ["leads", "👔 과장까지"], ["me", "🔒 나만"]] as const).map(([k, l]) => (
                 <button type="button" key={k} className={vis === k ? "on" : ""} style={{ flex: 1 }} onClick={() => setVis(k)}>{l}</button>
               ))}

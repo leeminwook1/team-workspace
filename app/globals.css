@@ -4116,3 +4116,45 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .evdoc-block-bar span { flex: 1; font-weight: 700; }
 .evdoc-block-bar button { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; width: 26px; height: 24px; cursor: pointer; color: var(--ink-soft); }
 .evdoc-add { display: flex; gap: 6px; margin-bottom: 8px; }
+
+/* ── 모바일 창 깨짐 정리 (행사) ── */
+/* 상시 체크박스가 .field input 스타일(100% 폭 칸)을 받아 빈 칸처럼 보이던 것 */
+.evf-check input[type="checkbox"], .field .evf-check input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; flex: none; border: 0; box-shadow: none; background: none; accent-color: var(--primary); -webkit-appearance: auto; appearance: auto; }
+.evf-check { line-height: 1.45; }
+/* 마일스톤 창 — 입력칸·선택칸에 공통 모양 */
+.evp-ms-edit input, .evp-ms-edit select, .evp-search {
+  height: 38px; padding: 0 10px; font-size: 14px; font-family: inherit; color: var(--ink);
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); min-width: 0;
+}
+.evp-ms-edit input:focus, .evp-ms-edit select:focus, .evp-search:focus { outline: none; border-color: var(--primary); background: var(--surface); }
+.evp-search { width: 100%; margin-top: 4px; }
+.evp-ms-edit .seg { height: 38px; }
+.evp-ms-off input[type="number"] { width: 56px; text-align: center; }
+.evp-ms-extra > * { flex: 1 1 110px; }
+@media (max-width: 560px) {
+  .evp-ms-edit { grid-template-columns: auto 1fr 28px; gap: 6px; }
+  .evp-ms-edit > input:first-child { grid-column: 1 / -1; }
+  .evp-ms-off { min-width: 0; }
+  .evp-ms-off select { flex: 1; min-width: 0; }
+  .evp-ms-edit .date-field, .evp-ms-edit > div:not(.seg):not(.evp-ms-extra) { min-width: 0; }
+  .evp-ms-extra { display: grid; grid-template-columns: 1fr 1fr; }
+}
+/* 4~5칸짜리 버튼 묶음(상태·공개 범위) — 글자가 두 줄로 꺾이지 않게 */
+.seg-fill button { white-space: nowrap; min-width: 0; }
+@media (max-width: 560px) { .seg-fill button { padding: 7px 4px; font-size: 12px; } }
+/* 식순·포지션 위/아래 버튼 — 회전한 버튼이 겹치던 것 (정사각형으로) */
+.prog-edit-move .kb-move-btn { width: 26px; height: 26px; }
+/* 단계 바 — 좁은 폰에서 한 줄 */
+@media (max-width: 400px) {
+  .evp-stage { padding: 5px 8px; font-size: 11.5px; gap: 4px; }
+  .evp-stages { gap: 3px; }
+}
+/* 간트 — 폰에서 행사 이름 칸을 좁혀 막대가 보이게, 범례는 줄바꿈 */
+@media (max-width: 640px) {
+  .tl-grid { grid-template-columns: 112px 1fr; }
+  .tl-row > .tl-name, .tl-head.tl-name { padding: 0 8px; font-size: 12px; }
+  .tl-row > .tl-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .tl-row > .tl-name > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .tl-row.child > .tl-name { padding-left: 14px; }
+  .tl-legend { margin-left: 0; flex-wrap: wrap; width: 100%; }
+}

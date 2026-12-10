@@ -214,7 +214,7 @@ export function ManagerPicker({ current, onClose, onPick }: { current: string | 
         <ModalClose onClose={onClose} />
         <h2>총괄 책임자</h2>
         <p className="page-sub" style={{ marginTop: -6 }}>행사 전체 진행을 챙기는 사람이에요.</p>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름·과 검색" autoFocus />
+        <input className="evp-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름·과 검색" autoFocus />
         <div className="evp-pick-list">
           {users === null ? <p className="muted-note">불러오는 중…</p> : shown.map((u) => (
             <button type="button" key={u.id} className={`evp-pick${u.id === current ? " on" : ""}`} onClick={() => onPick(u.id)}>
