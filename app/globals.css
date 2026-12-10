@@ -3841,3 +3841,10 @@ a { color: inherit; text-decoration: none; }
 .detail-link.on { cursor: default; border-color: var(--primary); color: var(--primary); }
 .detail-link.on em { font-style: normal; font-weight: 500; color: var(--ink-faint); font-size: 11.5px; }
 span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
+
+/* 텔레그램 미니 앱(PC) — 웹사이트에서 보기 */
+.tg-openweb { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 9px 12px; border-radius: 12px; background: var(--accent-soft); font-size: 13px; color: var(--ink-soft); }
+.tg-openweb span { flex: 1; min-width: 0; }
+.tg-openweb button { border: 0; border-radius: 999px; padding: 7px 14px; background: var(--primary); color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
+.tg-openweb button:disabled { opacity: 0.6; }
+.tg-openweb em { width: 100%; font-style: normal; color: var(--danger); font-size: 12px; }

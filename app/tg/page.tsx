@@ -3,6 +3,7 @@
 import Script from "next/script";
 import { useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/icons";
+import { TG_MINI_KEY } from "@/components/TgOpenWeb";
 
 // 텔레그램 미니 앱 입구 — 봇 대화방 ☰ 메뉴 버튼으로 열린다.
 //  · 연동된 사람: 텔레그램이 넘겨준 initData로 자동 로그인(/api/tg/webapp) → 홈 대시보드
@@ -48,7 +49,12 @@ export default function TelegramEntry() {
   // 로그인 쿠키가 실제로 먹었는지 확인 → 홈, 막혔으면(텔레그램 PC·웹의 iframe) 브라우저로 열기 안내
   const afterLogin = useCallback(async (name: string) => {
     const s = await fetch("/api/auth/session", { credentials: "include", cache: "no-store" }).then((r) => r.json()).catch(() => null);
-    if (s?.user) { window.location.replace("/home"); return; }
+    if (s?.user) {
+      // 미니 앱으로 들어왔다는 표시 — PC 텔레그램이면 화면 위에 [웹사이트에서 보기]가 뜬다
+      try { sessionStorage.setItem(TG_MINI_KEY, window.Telegram?.WebApp?.platform || "unknown"); } catch {}
+      window.location.replace("/home");
+      return;
+    }
     setState({ kind: "external", name });
   }, []);
 

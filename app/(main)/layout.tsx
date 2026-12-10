@@ -13,6 +13,7 @@ import NavLinks, { BottomNav, type NavItem } from "@/components/NavLinks";
 import ThemeToggle from "@/components/ThemeToggle";
 import GlobalSearch from "@/components/GlobalSearch";
 import SessionTimer from "@/components/SessionTimer";
+import TgOpenWeb from "@/components/TgOpenWeb";
 import NotificationBell from "@/components/NotificationBell";
 import ErrorReporter from "@/components/ErrorReporter";
 import { InstallBanner } from "@/components/PwaSupport";
@@ -130,7 +131,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
         </div>
       </header>
 
-      <main className="main">{children}</main>
+      <main className="main"><TgOpenWeb />{children}</main>
       <ErrorReporter />
 
       {/* ── 모바일 하단 탭바 ── */}
