@@ -18,7 +18,7 @@ export function allowedType(ct: string, name: string) {
   if (isImage(ct) || isPdf(ct)) return true;
   return /\.(hwp|hwpx|docx?|xlsx?|pptx?|txt|csv|zip|key|pages|numbers)$/i.test(name);
 }
-export const fmtSize = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
+export const fmtSize = (n: number) => (!n ? "0MB" : n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
 
 export type DocBlock = { type: "text"; text: string } | { type: "table"; rows: string[][] };
 /** 문서 내용 정리 — 블록 50개, 표 최대 60행×12열, 칸 200자 */
