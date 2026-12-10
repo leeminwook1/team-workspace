@@ -116,7 +116,7 @@ const eventMilestoneSchema = z.object({
 const eventItemSchema = z.object({
   id: z.string().optional(), // 기존 항목이면 _id 유지
   title: z.string().min(1).max(200),
-  status: z.enum(["todo", "doing", "hold", "done"]).optional().default("todo"),
+  status: z.enum(["todo", "doing", "hold", "review", "done"]).optional().default("todo"),
   teamId: objectId.nullable().optional(),
   assigneeId: objectId.nullable().optional(),
   dueDate: z.string().nullable().optional(),
@@ -158,7 +158,8 @@ export const directiveCreateSchema = z.object({
   teamId: z.string().optional(), // 관리자가 고른 과 (과장은 서버가 자기 과로)
   dueDate: z.string().nullable().optional(), // ISO date 또는 null
   priority: z.enum(["low", "normal", "high", "urgent"]).optional().default("normal"),
-  assignments: z.array(directiveTargetSchema).min(1, "받을 과원을 1명 이상 골라주세요").max(100),
+  assignments: z.array(directiveTargetSchema).max(100).optional().default([]),
+  kind: z.enum(["delegate", "self"]).optional().default("delegate"), // self = 직접 할 일 (받는 사람 = 나)
 });
 
 const assignmentSchema = z.object({
@@ -172,7 +173,9 @@ export const directiveUpdateSchema = z.object({
   body: z.string().max(2000).optional(),
   dueDate: z.string().nullable().optional(),
   priority: z.enum(["low", "normal", "high", "urgent"]).optional(),
-  status: z.enum(["todo", "in_progress", "done", "hold"]).optional(),
+  status: z.enum(["todo", "in_progress", "review", "done", "hold"]).optional(),
+  review: z.enum(["approve", "reject"]).optional(), // 점검 — 확인 완료 / 다시 요청 (지시한 사람)
+  reviewNote: z.string().max(300).optional(),
   assignments: z.array(assignmentSchema).optional(),
   myDone: z.boolean().optional(), // 과원 — 내 몫 완료 체크
 });

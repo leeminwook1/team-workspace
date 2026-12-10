@@ -21,7 +21,9 @@ type Directive = {
   createdBy: Person;
   dueDate: string | null;
   priority: string;
-  status: "todo" | "in_progress" | "done" | "hold";
+  status: "todo" | "in_progress" | "review" | "done" | "hold";
+  kind?: "delegate" | "self"; // 지시·감독 / 직접 할 일
+  reviewNote?: string; // 다시 요청할 때 남긴 말
   assignments: Assignment[];
   converted: boolean;
   convertedPersonal: boolean; // 과장 개인 일정으로 등록됨
@@ -32,6 +34,7 @@ type Directive = {
 const STATUS: Record<Directive["status"], [string, string]> = {
   todo: ["대기", "var(--st-todo)"],
   in_progress: ["진행중", "var(--st-prog)"],
+  review: ["점검 대기", "var(--primary)"],
   done: ["완료", "var(--st-done)"],
   hold: ["보류", "var(--ink-faint)"],
 };
@@ -65,6 +68,7 @@ export default function DirectiveBoard({ teams, canCreate, board = false }: { te
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all"); // 상태 필터 칩 ("late" = 마감 지남)
+  const [kindF, setKindF] = useState<"all" | "self" | "delegate">("all"); // 직접 할 일 / 지시·감독
   const [person, setPerson] = useState(""); // 받는 사람 필터
   const [teamF, setTeamF] = useState(""); // 과 필터 (여러 과를 볼 때)
   const [sort, setSort] = useState<"recent" | "due">("recent");
@@ -102,7 +106,9 @@ export default function DirectiveBoard({ teams, canCreate, board = false }: { te
   };
   // 사람·과·검색으로 먼저 거르고, 상태 칩 숫자는 그 결과 기준으로
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const kindOf = (d: Directive) => (d.kind === "self" ? "self" : "delegate");
   const base = items.filter((d) =>
+    (kindF === "all" || kindOf(d) === kindF) &&
     (!person || d.assignments.some((a) => a.user?.id === person)) &&
     (!teamF || d.team?.id === teamF) &&
     words.every((w) => `${d.title} ${d.body} ${d.assignments.map((a) => `${a.user?.name ?? ""} ${a.note}`).join(" ")}`.toLowerCase().includes(w))
@@ -128,12 +134,12 @@ export default function DirectiveBoard({ teams, canCreate, board = false }: { te
         <div>
           <h1 className="page-title">TODO</h1>
           <p className="page-sub">
-            {canCreate ? "과원에게 할 일(TODO)을 보내고 누가 했는지 확인하세요." : "과장이 보낸 TODO예요. 다 하면 ‘완료’를 눌러주세요."}
+            {canCreate ? "내가 직접 할 일과 지시한 일을 함께 관리해요. 지시한 일은 받은 사람이 다 하면 ‘점검 대기’로 돌아와요." : "과장이 보낸 TODO예요. 다 하면 ‘완료’를 눌러주세요."}
           </p>
         </div>
         {canCreate && (
           <button className="btn btn-primary btn-sm" onClick={() => setCreateOpen(true)}>
-            <Icon name="plus" size={16} strokeWidth={2.4} /> TODO 보내기
+            <Icon name="plus" size={16} strokeWidth={2.4} /> TODO 추가
           </button>
         )}
       </div>
@@ -166,6 +172,19 @@ export default function DirectiveBoard({ teams, canCreate, board = false }: { te
               <option value="due">마감 빠른 순</option>
             </select>
           </div>
+          {/* 직접 / 지시·감독 — 건수 요약 (내가 만든 것 기준) */}
+          {canCreate && (
+            <div className="dir-kinds" role="tablist" aria-label="직접·지시">
+              {([["all", "전체"], ["self", "🙋 직접"], ["delegate", "📤 지시·감독"]] as const).map(([k, l]) => {
+                const n = items.filter((d) => k === "all" || kindOf(d) === k).filter((d) => d.status !== "done").length;
+                return <button key={k} className={`dir-kind${kindF === k ? " on" : ""}`} onClick={() => setKindF(k)}>{l} <b>{n}</b></button>;
+              })}
+              {(() => {
+                const rv = items.filter((d) => d.status === "review" && d.createdBy?.id === user?.id).length;
+                return rv > 0 ? <button className="dir-kind review" onClick={() => { setKindF("delegate"); setStatusFilter("review"); }}>🔎 점검 대기 <b>{rv}</b></button> : null;
+              })()}
+            </div>
+          )}
           {/* 상태 필터 칩 */}
           <div className="dir-filters">
             <button className={`chip chip-btn${statusFilter === "all" ? " sel" : ""}`} onClick={() => setStatusFilter("all")}>
@@ -242,6 +261,22 @@ function DirectiveCard({
     }
     onChanged();
   }
+  async function review(kind: "approve" | "reject") {
+    let reviewNote = "";
+    if (kind === "reject") {
+      const t = window.prompt("무엇을 다시 해야 하는지 적어 주세요 (선택)", "");
+      if (t === null) return;
+      reviewNote = t;
+    }
+    setBusy(true);
+    const res = await fetch(`/api/directives/${dir.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ review: kind, reviewNote }) });
+    setBusy(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      await confirm({ title: "알림", message: data.error ?? "처리하지 못했어요.", confirmText: "확인", alert: true });
+    }
+    onChanged();
+  }
   async function setMyDone(done: boolean) {
     setBusy(true);
     const res = await fetch(`/api/directives/${dir.id}`, {
@@ -285,6 +320,7 @@ function DirectiveCard({
   return (
     <div className={`dir-card${dir.status === "done" ? " done" : ""}${late ? " late" : ""}`}>
       <div className="dir-top">
+        <span className={`dir-kind-badge${dir.kind === "self" ? " self" : ""}`}>{dir.kind === "self" ? "🙋 직접" : "📤 지시"}</span>
         <span className="badge" style={{ background: `color-mix(in srgb, ${stColor} 14%, transparent)`, color: stColor }}>
           <span className="badge-dot" style={{ background: stColor }} />{stLabel}
         </span>
@@ -301,9 +337,18 @@ function DirectiveCard({
       </div>
 
       <h3 className="dir-title">{dir.title}</h3>
+      {dir.status === "review" && dir.createdBy?.id === meId && (
+        <div className="dir-review">
+          <span>🔎 받은 사람이 모두 완료했어요. 확인해 주세요.</span>
+          <button className="btn btn-primary btn-xs" disabled={busy} onClick={() => review("approve")}>✅ 확인 완료</button>
+          <button className="btn btn-line btn-xs" disabled={busy} onClick={() => review("reject")}>↩ 다시 요청</button>
+        </div>
+      )}
+      {dir.status === "review" && dir.createdBy?.id !== meId && <p className="dir-review-wait">🔎 {dir.createdBy?.name ?? "지시한 사람"}님이 점검 중이에요.</p>}
+      {dir.reviewNote && dir.status !== "done" && dir.status !== "review" && <p className="dir-review-note">↩ 다시 요청: {dir.reviewNote}</p>}
       {dir.body && <p className="dir-body dir-clamp" title={dir.body}>{dir.body}</p>}
 
-      {dir.assignments.length > 0 && (
+      {dir.assignments.length > 0 && dir.kind !== "self" && (
         <div className="dir-assigns">
           {dir.assignments.map((a) => (
             <div className={`dir-assign${a.done ? " done" : ""}`} key={a.id}>
@@ -342,6 +387,13 @@ function DirectiveCard({
         </div>
       )}
 
+      {dir.kind === "self" && dir.assignments[0]?.user?.id === meId && (
+        <div className="dir-actions">
+          <button className={`btn btn-xs ${dir.assignments[0].done ? "btn-line" : "btn-primary"}`} disabled={busy} onClick={() => setMyDone(!dir.assignments[0].done)}>
+            {dir.assignments[0].done ? "완료 취소" : "✓ 완료"}
+          </button>
+        </div>
+      )}
       {(canManage || canDelete) && (
         <div className="dir-actions">
           {canManage && (
@@ -474,6 +526,7 @@ function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () =
   const [body, setBody] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [priority, setPriority] = useState("normal");
+  const [kind, setKind] = useState<"delegate" | "self">("delegate"); // 지시 / 직접 할 일
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -481,13 +534,17 @@ function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () =
     e.preventDefault();
     setErr("");
     const assignments = (members ?? []).filter((m) => rows[m.id]?.on).map((m) => ({ userId: m.id, note: rows[m.id]?.note ?? "" }));
-    if (!teamId) { setErr("어느 과에 보낼지 골라주세요."); return; }
-    if (assignments.length === 0) { setErr("받을 사람을 1명 이상 골라주세요."); return; }
+    if (kind === "delegate") {
+      if (!teamId) { setErr("어느 과에 보낼지 골라주세요."); return; }
+      if (assignments.length === 0) { setErr("받을 사람을 1명 이상 골라주세요."); return; }
+    }
     setBusy(true);
     try {
       const res = await fetch("/api/directives", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, body, dueDate: dueDate || null, priority, assignments, teamId }),
+        body: JSON.stringify(kind === "self"
+          ? { title, body, dueDate: dueDate || null, priority, kind: "self", assignments: [] }
+          : { title, body, dueDate: dueDate || null, priority, assignments, teamId }),
       });
       const data = await res.json().catch(() => ({} as any));
       if (!res.ok) { setErr(data.error ?? "등록 실패"); return; }
@@ -503,9 +560,13 @@ function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () =
     <div className="modal-overlay">
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>TODO 보내기</h2>
+        <h2>TODO 추가</h2>
         <form onSubmit={submit}>
-          <p className="rsv-form-hint" style={{ marginTop: -6 }}>고른 과원에게 알림이 가고, 각자 다 하면 ‘완료’를 눌러요.</p>
+          <div className="seg" role="radiogroup" aria-label="구분" style={{ marginBottom: 10 }}>
+            <button type="button" role="radio" aria-checked={kind === "delegate"} className={kind === "delegate" ? "on" : ""} onClick={() => setKind("delegate")}>📤 지시·감독</button>
+            <button type="button" role="radio" aria-checked={kind === "self"} className={kind === "self" ? "on" : ""} onClick={() => setKind("self")}>🙋 직접 할 일</button>
+          </div>
+          <p className="rsv-form-hint" style={{ marginTop: -2 }}>{kind === "self" ? "내가 직접 할 일이에요. 다른 사람에게 알림이 가지 않아요." : "고른 사람에게 알림이 가고, 모두 완료하면 ‘점검 대기’로 나에게 돌아와요. 확인하면 완료돼요."}</p>
           <div className="field">
             <label>제목</label>
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 지난주 행사 결과물 정리" required />
@@ -529,7 +590,7 @@ function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () =
               </select>
             </div>
           </div>
-          {teams.length > 1 && (
+          {kind === "delegate" && teams.length > 1 && (
             <div className="field">
               <label>과</label>
               <div className="tf-chips" role="radiogroup" aria-label="과">
@@ -542,12 +603,14 @@ function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () =
               </div>
             </div>
           )}
-          <div className="field">
-            <MemberPicker members={members} rows={rows} setRows={setRows} meId={session?.user?.id} />
-          </div>
+          {kind === "delegate" && (
+            <div className="field">
+              <MemberPicker members={members} rows={rows} setRows={setRows} meId={session?.user?.id} />
+            </div>
+          )}
           {err && <p className="err-msg">{err}</p>}
           <div className="modal-actions">
-            <button className="btn btn-primary" disabled={busy}>{busy ? "보내는 중…" : "TODO 보내기"}</button>
+            <button className="btn btn-primary" disabled={busy}>{busy ? "저장 중…" : kind === "self" ? "할 일 추가" : "TODO 보내기"}</button>
           </div>
         </form>
       </div>

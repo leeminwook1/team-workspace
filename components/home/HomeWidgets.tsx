@@ -12,6 +12,8 @@ export type WTask = {
   status: string; priority: string; location: string;
   teams: { id: string; name: string; color: string }[];
   category?: { name: string; color: string } | null;
+  href?: string; // 행사 할 일 — 행사 페이지로
+  sub?: string; // 행사 이름
 };
 
 // 일정 대표색 — 카테고리 색 우선, 없으면 첫 팀 색
@@ -217,7 +219,7 @@ function MyTasksWidget({ tasks }: { tasks: WTask[] }) {
             const overdue = ymd(end) < today;
             const color = overdue ? "var(--danger)" : taskColor(t);
             return (
-              <Link key={t.id} href={`/calendar?task=${t.id}`} className="up-item">
+              <Link key={t.id} href={t.href ?? `/calendar?task=${t.id}`} className="up-item">
                 <span className="up-date" style={{ background: `color-mix(in srgb, ${color} 12%, transparent)`, color }}>
                   <b>{end.getDate()}</b>
                   <span>{overdue ? "지남" : WEEKDAYS[end.getDay()]}</span>
@@ -229,7 +231,7 @@ function MyTasksWidget({ tasks }: { tasks: WTask[] }) {
                     {!overdue && t.priority === "urgent" && <b className="ev1c-urgent">긴급</b>}
                   </span>
                   <span className="up-sub">
-                    {fmtMD(t.endDate)}까지
+                    {t.sub ? `🎯 ${t.sub} · ` : ""}{fmtMD(t.endDate)}까지
                   </span>
                 </span>
               </Link>

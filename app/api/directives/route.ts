@@ -44,6 +44,8 @@ function serialize(d: any) {
     converted: !!d.convertedTaskId, // 지시 전체가 일정으로 등록됐는지
     convertedPersonal: !!d.convertedPersonalId, // 과장 개인 일정으로 등록됐는지
     createdAt: d.createdAt,
+    kind: d.kind === "self" ? "self" : "delegate",
+    reviewNote: d.reviewNote ?? "",
     readAt: d.readAt ?? null, // 팀장 열람 시각 (읽음 확인)
     doneAt: d.doneAt ?? null, // 완료 시각 (처리 소요 리포트)
   };
@@ -91,6 +93,16 @@ export async function POST(req: Request) {
 
   const d = parsed.data;
   await connectDB();
+
+  // 직접 할 일 — 받는 사람은 나, 내 소속 과(부장단은 부장단)로. 완료하면 바로 완료 (점검 없음)
+  if (d.kind === "self") {
+    const deptId = await resolveDeptId(user, d.teamId ?? user.teamId);
+    if (!deptId) return json({ error: "어느 과 할 일인지 정할 수 없어요." }, 400);
+    const c = await Directive.create({ title: d.title, body: d.body, teamId: deptId, priority: d.priority, dueDate: d.dueDate ? new Date(d.dueDate) : null, createdBy: user.id, kind: "self", assignments: [{ userId: user.id, note: "", done: false, readAt: new Date() }] });
+    await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetType: "directive", targetTitle: d.title });
+    return json({ id: String(c._id) }, 201);
+  }
+  if (d.assignments.length === 0) return json({ error: "받을 사람을 1명 이상 골라주세요." }, 400);
 
   // 부장단 → 과장: 과를 따로 고르지 않아도 받는 과장의 과로. 여러 과 과장을 고르면 과마다 하나씩 만든다
   if (isBoardRole(user.role) && !d.teamId) {

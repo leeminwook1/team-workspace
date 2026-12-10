@@ -9,7 +9,7 @@ import { EVENT_STAGES, EVENT_TEMPLATES, EVENT_TYPES, offsetLabel, type EventStag
 // 행사 = 프로젝트 — 단계·마일스톤·과별 진행·총괄 책임자·과별 할 일 보기 (EventKanban에서 쓴다)
 
 type Team = { id: string; name: string; color: string };
-type Item = { id: string; title: string; status: "todo" | "doing" | "hold" | "done"; teamId?: string | null; assignee: { id: string; name: string } | null; dueDate: string | null; note: string };
+type Item = { id: string; title: string; status: "todo" | "doing" | "hold" | "review" | "done"; teamId?: string | null; assignee: { id: string; name: string } | null; dueDate: string | null; note: string; ownerId?: string | null };
 export type Milestone = { id: string; title: string; offset: number | null; date: string | null; done: boolean };
 
 const KST = 9 * 3600_000;
@@ -215,7 +215,7 @@ export function TeamItemsView({ teams, items, myTeamId, canAddFor, canEdit, onOp
   const sort = (a: Item, b: Item) => (a.status === "done") === (b.status === "done")
     ? (a.dueDate ?? "9").localeCompare(b.dueDate ?? "9")
     : a.status === "done" ? 1 : -1;
-  const ST: Record<Item["status"], string> = { todo: "할 일", doing: "진행중", hold: "보류", done: "완료" };
+  const ST: Record<Item["status"], string> = { todo: "할 일", doing: "진행중", hold: "보류", review: "🔎 점검 대기", done: "완료" };
   return (
     <div className="evp-teams">
       {order.map((t) => {

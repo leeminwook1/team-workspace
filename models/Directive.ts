@@ -24,7 +24,11 @@ const DirectiveSchema = new Schema(
     dueDate: { type: Date, default: null }, // 마감(선택)
     priority: { type: String, enum: ["low", "normal", "high", "urgent"], default: "normal" },
     // 상태는 업무와 동일 어휘 재사용 (todo=대기, in_progress=진행중, done=완료, hold=보류)
-    status: { type: String, enum: ["todo", "in_progress", "done", "hold"], default: "todo" },
+    // review = 점검 대기 — 지시한 일을 받은 사람이 모두 완료하면 지시한 사람이 확인해야 완료
+    status: { type: String, enum: ["todo", "in_progress", "review", "done", "hold"], default: "todo" },
+    // delegate = 지시·감독(남에게 시킨 일, 완료되면 점검 대기) / self = 직접 할 일(내가 하는 일)
+    kind: { type: String, enum: ["delegate", "self"], default: "delegate" },
+    reviewNote: { type: String, default: "", maxlength: 300 }, // 다시 요청할 때 남긴 말
     assignments: { type: [AssignmentSchema], default: [] }, // 팀장의 팀원 재분배
     convertedTaskId: { type: Schema.Types.ObjectId, ref: "Task", default: null }, // 지시 전체를 일정으로 등록 시 연결(중복 방지)
     convertedPersonalId: { type: Schema.Types.ObjectId, ref: "PersonalEvent", default: null }, // 지시 전체를 과장 개인 일정으로 등록 시 연결

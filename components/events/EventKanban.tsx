@@ -20,7 +20,7 @@ import { EVENT_TEMPLATES, type EventStage, type EventType } from "@/lib/eventTem
 
 type Team = { id: string; name: string; color: string };
 type Person = { id: string; name: string } | null;
-type Item = { id: string; title: string; status: "todo" | "doing" | "hold" | "done"; teamId?: string | null; assignee: Person; dueDate: string | null; note: string }; // teamId = 이 할 일을 맡은 과
+type Item = { id: string; title: string; status: "todo" | "doing" | "hold" | "review" | "done"; teamId?: string | null; assignee: Person; dueDate: string | null; note: string; ownerId?: string | null }; // teamId = 이 할 일을 맡은 과, ownerId = 맡긴 사람(점검)
 type Brief = { dress: string; caution: string; delivery: string; contact: string };
 type Position = { id: string; name: string; note: string; people: { id: string; name: string }[] };
 type EventFull = {
@@ -45,6 +45,7 @@ const COLS: { key: Item["status"]; label: string; color: string }[] = [
   { key: "todo", label: "할 일", color: "var(--st-todo)" },
   { key: "doing", label: "진행중", color: "var(--primary)" },
   { key: "hold", label: "보류", color: "var(--st-prog)" },
+  { key: "review", label: "점검 대기", color: "var(--primary)" },
   { key: "done", label: "완료", color: "var(--st-done)" },
 ];
 function ddayOf(iso: string | null) {
@@ -58,6 +59,7 @@ function ddayOf(iso: string | null) {
 }
 const toPayload = (items: Item[]) =>
   items.map((it) => ({ id: it.id, title: it.title, status: it.status, teamId: it.teamId ?? null, assigneeId: it.assignee?.id ?? null, dueDate: it.dueDate, note: it.note }));
+// (ownerId는 서버가 관리 — 화면에서 보내지 않는다)
 // 집합 시간 "13:30" → "오후 1:30"
 function fmtMeet(t: string) {
   if (!/^\d{2}:\d{2}$/.test(t)) return "";
@@ -134,8 +136,12 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
 
   // 담당자 후보 = 할 일을 맡은 과의 활성 구성원 (과 정보가 없는 행사는 전체)
   useEffect(() => {
-    fetch(memberTeam ? `/api/users?team=${memberTeam}` : "/api/users")
-      .then((r) => (r.ok ? r.json() : { users: [] }))
+    Promise.all([
+      fetch(memberTeam ? `/api/users?team=${memberTeam}` : "/api/users").then((r) => (r.ok ? r.json() : { users: [] })),
+      // 부장단도 할 일 담당자로 (내 담당 업무에 모인다)
+      memberTeam ? fetch("/api/users?board=1").then((r) => (r.ok ? r.json() : { users: [] })) : Promise.resolve({ users: [] }),
+    ])
+      .then(([a, b]) => ({ users: [...(a.users ?? []), ...(b.users ?? []).filter((u: any) => !(a.users ?? []).some((x: any) => x.id === u.id))] }))
       .then((d) => {
         // 시스템 관리자 계정은 빼고, 과원(과장·부과장·과원)을 먼저 — 그다음 부장단
         const order = (r: string) => (["leader", "vice_leader", "member"].includes(r) ? 0 : 1);
@@ -155,7 +161,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   }, [ev, mineOnly, myId, tf]);
 
   const byCol = useMemo(() => {
-    const m: Record<string, Item[]> = { todo: [], doing: [], hold: [], done: [] };
+    const m: Record<string, Item[]> = { todo: [], doing: [], hold: [], review: [], done: [] };
     filtered.forEach((i) => m[i.status].push(i));
     return m;
   }, [filtered]);
@@ -735,7 +741,7 @@ function ItemModal({
   );
 }
 
-const STATUS_COLOR: Record<Item["status"], string> = { todo: "#8b95a1", doing: "#3182f6", hold: "#e8951b", done: "#22c55e" };
+const STATUS_COLOR: Record<Item["status"], string> = { todo: "#8b95a1", doing: "#3182f6", hold: "#e8951b", review: "#7c5cff", done: "#22c55e" };
 
 // 행사별 달력 — 그 행사의 투두를 마감일 기준으로 표시 (메인 달력과 분리)
 function EventItemCalendar({ items, eventDate, onOpen }: { items: Item[]; eventDate: string | null; onOpen: (it: Item) => void }) {

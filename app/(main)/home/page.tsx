@@ -127,9 +127,18 @@ export default async function HomePage() {
   const savedLayout: WidgetSlot[] | null = meDoc?.homeLayout?.length ? meDoc.homeLayout.map((w: any) => ({ id: w.id, size: w.size === 2 ? 2 : 1 })) : null;
   const layout = (savedLayout ?? DEFAULT_LAYOUT).filter((w) => (w.id === "todo" ? canUseDirectives(user) : true));
 
+  // 행사 할 일 중 내 담당 — 내 담당 업무에 함께 (부장단도 행사 할 일 담당자가 될 수 있다)
+  const myEventItems: WTask[] = (await Event.find({ deletedAt: null, closedAt: null, items: { $elemMatch: { assigneeId: user.id, status: { $ne: "done" } } } })
+    .select("title eventDate items").lean() as any[])
+    .flatMap((e) => (e.items ?? []).filter((it: any) => String(it.assigneeId) === user.id && it.status !== "done").map((it: any) => {
+      const due = new Date(it.dueDate ?? e.eventDate ?? Date.now()).toISOString();
+      return { id: `ev-${String(it._id)}`, title: it.title, startDate: due, endDate: due, allDay: true, status: it.status === "doing" ? "in_progress" : "todo", priority: "normal", location: "", teams: [], category: null, href: `/events/${String(e._id)}`, sub: e.title };
+    }));
+  const mytasksAll = [...myTasks.map(mapTask), ...myEventItems].sort((a, b) => a.endDate.localeCompare(b.endDate)).slice(0, 8);
+
   const widgetData = {
     monthTasks: monthTasks.map(mapTask),
-    mytasks: myTasks.map(mapTask),
+    mytasks: mytasksAll,
     upcoming: upcomingTasks.map(mapTask),
     todo: pendingDirs.map((d: any) => ({
       id: String(d._id), title: d.title,

@@ -42,6 +42,7 @@ function serializeFull(e: any) {
       title: it.title,
       status: it.status,
       teamId: it.teamId ? String(it.teamId) : firstTeam,
+      ownerId: it.ownerId ? String(it.ownerId) : null, // 맡긴 사람 (점검)
       assignee: it.assigneeId?.name ? { id: String(it.assigneeId._id ?? it.assigneeId), name: it.assigneeId.name } : null,
       dueDate: it.dueDate ?? null,
       note: it.note ?? "",
@@ -202,6 +203,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   // 할 일 담당자가 새로 지정된 사람 수집 (본인 제외) — 저장 후 알림
   const newlyAssigned = new Map<string, string[]>();
+  const reviewFor: { owner: string; title: string }[] = []; // 점검 요청 (맡긴 사람에게)
   if (d.items !== undefined) {
     // 할 일 전체 비우기(N>0 → 0)는 행사 삭제 권한이 있는 사람만 — 편집권한만으로 전체 파괴 방지
     if ((ev.items ?? []).length > 0 && d.items.length === 0 && !canDeleteEvent(user, String(ev.createdBy))) {
@@ -226,12 +228,16 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
         const team = teamOf(prev);
         if (!mayEdit(team)) { next.push(prev.toObject ? prev.toObject() : prev); continue; } // 다른 과 할 일 — 그대로
         const moveTo = allTeamsOk && it.teamId && evTeams.includes(String(it.teamId)) ? String(it.teamId) : team; // 과 옮기기는 부장단·관리자만
-        next.push({ _id: prev._id, title: it.title, status: it.status ?? "todo", teamId: moveTo, assigneeId: it.assigneeId || null, dueDate: it.dueDate ? new Date(it.dueDate) : null, note: it.note ?? "" });
+        // 점검 — 맡긴 사람이 따로 있으면, 다른 사람이 완료를 누를 때 '점검 대기'로
+        const owner = prev.ownerId ? String(prev.ownerId) : (it.assigneeId && it.assigneeId !== user.id ? user.id : null);
+        let status = it.status ?? "todo";
+        if (status === "done" && prev.status !== "done" && owner && owner !== user.id) { status = "review"; reviewFor.push({ owner, title: it.title }); }
+        next.push({ _id: prev._id, title: it.title, status, teamId: moveTo, assigneeId: it.assigneeId || null, ownerId: owner, dueDate: it.dueDate ? new Date(it.dueDate) : null, note: it.note ?? "" });
       } else {
         // 새 할 일 — 부장단·관리자는 고른 과, 그 외에는 우리 과 (합류하지 않은 과는 추가 불가)
         const team = allTeamsOk ? (it.teamId && evTeams.includes(String(it.teamId)) ? String(it.teamId) : firstTeam) : myTeam;
         if (!team) continue;
-        next.push({ title: it.title, status: it.status ?? "todo", teamId: team, assigneeId: it.assigneeId || null, dueDate: it.dueDate ? new Date(it.dueDate) : null, note: it.note ?? "" });
+        next.push({ title: it.title, status: it.status ?? "todo", teamId: team, assigneeId: it.assigneeId || null, ownerId: it.assigneeId && it.assigneeId !== user.id ? user.id : null, dueDate: it.dueDate ? new Date(it.dueDate) : null, note: it.note ?? "" });
       }
     }
     // 요청에서 빠진 할 일 — 내가 지울 수 있는 과의 것만 지워지고, 나머지는 남긴다
@@ -270,6 +276,14 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       type: "event_assigned",
       title: `🎯 행사 포지션이 정해졌어요 — ${names.join(", ")}`,
       body: `${ev.title}${dateLabel}`,
+      link: `/events/${String(ev._id)}`,
+    });
+  }
+  for (const r of reviewFor) {
+    await notify([r.owner], {
+      type: "event_assigned",
+      title: `🔎 점검해 주세요 — ${r.title}`,
+      body: `${ev.title} · ${user.name ?? ""}님이 완료했어요. 확인하면 완료돼요.`,
       link: `/events/${String(ev._id)}`,
     });
   }

@@ -7,6 +7,7 @@ import { logActivity } from "@/lib/activity";
 import { touchChanged } from "@/lib/changes";
 import { filterValidAssignees } from "@/lib/assignees";
 import { notify } from "@/lib/notify";
+import { sendReviewRequest, applyReview } from "@/lib/directiveReview";
 
 const MANAGE_KEYS = ["status", "assignments"]; // 팀장 권한
 const EDIT_KEYS = ["title", "body", "dueDate", "priority"]; // 발신자 권한
@@ -35,16 +36,21 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     mine.done = d.myDone;
     mine.doneAt = d.myDone ? new Date() : null;
     if (!mine.readAt) mine.readAt = new Date();
-    // 전체 상태 자동 반영 — 모두 완료면 완료, 한 명이라도 하면 진행중, 완료를 풀면 진행중으로
+    // 전체 상태 자동 반영 — 모두 완료면: 지시한 일은 '점검 대기'(지시한 사람이 확인), 직접 할 일은 완료.
+    // 한 명이라도 하면 진행중, 완료를 풀면 진행중으로
     const all = dir.assignments as any[];
+    const needsReview = dir.kind !== "self" && String(dir.createdBy) !== user.id;
     if (all.length > 0 && all.every((a) => a.done)) {
-      if (dir.status !== "done") { dir.status = "done"; dir.doneAt = new Date(); }
-    } else if (dir.status === "done" || (dir.status === "todo" && all.some((a) => a.done))) {
+      if (needsReview) { if (dir.status !== "review") { dir.status = "review"; dir.doneAt = null; } }
+      else if (dir.status !== "done") { dir.status = "done"; dir.doneAt = new Date(); }
+    } else if (dir.status === "done" || dir.status === "review" || (dir.status === "todo" && all.some((a) => a.done))) {
       dir.status = "in_progress"; dir.doneAt = null;
     }
     await dir.save();
     await touchChanged("directive");
-    if (d.myDone && String(dir.createdBy) !== user.id) {
+    if (d.myDone && dir.status === "review") {
+      await sendReviewRequest(dir, user.name ?? "");
+    } else if (d.myDone && String(dir.createdBy) !== user.id) {
       const left = all.filter((a) => !a.done).length;
       await notify([String(dir.createdBy)], {
         type: "directive",
@@ -54,6 +60,13 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       });
     }
     return json({ id: String(dir._id) });
+  }
+
+  // 점검 — 지시한 사람이 확인 완료 / 다시 요청
+  if (d.review) {
+    if (String(dir.createdBy) !== user.id && user.role !== "admin") return json({ error: "지시한 사람만 점검할 수 있어요." }, 403);
+    const r = await applyReview(dir, d.review, d.reviewNote ?? "", user.name ?? "");
+    return r ? json({ error: r }, 409) : json({ id: String(dir._id) });
   }
 
   const keys = Object.keys(d);
