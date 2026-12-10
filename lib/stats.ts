@@ -5,7 +5,7 @@ import { Resource } from "@/models/Resource";
 import { Category } from "@/models/Category";
 import { User } from "@/models/User";
 import "@/models/ResourceCategory";
-import { STEP_LABEL } from "./pipeline";
+import { STEP_LABEL, SHOOT_CAT_QUERY } from "./pipeline";
 import { pipeOf, pipeQuery, stepsOf } from "./pipelines";
 
 // 과별 촬영 통계 — 촬영 건수·사람별 촬영·장비 가동률·진행 단계 (그 과 일정·과원·장비 기준).
@@ -34,7 +34,7 @@ export async function computeStats(range: StatsRange, teamId: string) {
   const to = kstMonthStart(y, m + 1);
   const now = new Date();
 
-  const shootCats = (await Category.find({ name: /촬영/ }).select("_id").lean()).map((c: any) => c._id);
+  const shootCats = (await Category.find(SHOOT_CAT_QUERY).select("_id").lean()).map((c: any) => c._id);
   const shoots: any[] = await Task.find({
     teamIds: teamId,
     startDate: { $lt: to }, endDate: { $gte: from },

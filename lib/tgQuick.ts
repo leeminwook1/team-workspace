@@ -6,6 +6,7 @@ import { getDraft, setDraft, clearDraft } from "./tgDraft";
 import type { SessionUser } from "./permissions";
 import { featuresFor, deptByName, getDepts, BOARD_TEAM_NAME } from "./dept";
 import { ownOrSharedFilter } from "./scope";
+import { SHOOT_CAT_QUERY } from "./pipeline";
 import { handleWeeklyText } from "./tgWeekly";
 
 // "그냥 쓰기" 등록 — 1:1 대화방에 / 없이 "내일 오후 3시~5시 촬영 연습" 처럼 보내면
@@ -44,7 +45,7 @@ function label(p: QuickParsed) {
 /** 촬영 분류 버튼 — 우리 과 + 공통 분류 중 "촬영" (촬영 진행을 쓰지 않는 과는 없음) */
 async function shootCategories(user: SessionUser) {
   if (!(await featuresFor(user)).pipeline) return [];
-  const cats: any[] = await Category.find({ name: /촬영/, isActive: true, ...ownOrSharedFilter(user, "teamId") }).select("name").sort({ order: 1, name: 1 }).limit(3).lean();
+  const cats: any[] = await Category.find({ $and: [SHOOT_CAT_QUERY, ownOrSharedFilter(user, "teamId")], isActive: true }).select("name").sort({ order: 1, name: 1 }).limit(3).lean();
   return cats.map((c) => ({ id: String(c._id), name: c.name as string }));
 }
 

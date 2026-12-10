@@ -1,4 +1,5 @@
 import { connectDB } from "./mongodb";
+import { SHOOT_CAT_QUERY } from "./pipeline";
 import { Task } from "@/models/Task";
 import { Category } from "@/models/Category";
 import { User } from "@/models/User";
@@ -29,7 +30,7 @@ export function weekStart(now = new Date()) {
 type Shoot = { title: string; startDate: Date; endDate: Date; allDay: boolean; location: string; status: string; people: string[] };
 
 async function loadShoots(teamId: string, from: Date, to: Date): Promise<Shoot[]> {
-  const shootCats = (await Category.find({ name: /촬영/ }).select("_id").lean()).map((c: any) => c._id);
+  const shootCats = (await Category.find(SHOOT_CAT_QUERY).select("_id").lean()).map((c: any) => c._id);
   const list: any[] = await Task.find({
     teamIds: teamId,
     startDate: { $gte: from, $lt: to },

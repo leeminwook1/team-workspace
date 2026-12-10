@@ -5,6 +5,7 @@ import { canManageCategories, canManageCategory, isDeptHead } from "@/lib/permis
 import { categorySchema } from "@/lib/validations";
 import { ownOrSharedFilter } from "@/lib/scope";
 import { getDeptById } from "@/lib/dept";
+import { isShootCategory, guessShoot } from "@/lib/pipeline";
 
 // GET /api/categories — 활성 카테고리 목록: 우리 과 분류 + 전체 공통 (부장단·관리자는 전부)
 export async function GET() {
@@ -14,7 +15,7 @@ export async function GET() {
   await connectDB();
   const cats = await Category.find({ isActive: true, ...ownOrSharedFilter(user, "teamId") }).sort({ createdAt: 1 }).lean();
   return json({
-    categories: cats.map((c: any) => ({ id: String(c._id), name: c.name, color: c.color, teamId: c.teamId ? String(c.teamId) : null })),
+    categories: cats.map((c: any) => ({ id: String(c._id), name: c.name, color: c.color, teamId: c.teamId ? String(c.teamId) : null, isShoot: isShootCategory(c.name, c.isShoot) })),
   });
 }
 
@@ -33,6 +34,8 @@ export async function POST(req: Request) {
   const requested = isDeptHead(user.role) ? user.teamId : parsed.data.teamId;
   const teamId = requested && (await getDeptById(requested)) ? requested : null;
   if (!canManageCategory(user, teamId)) return json({ error: "그 과에 카테고리를 만들 권한이 없습니다." }, 403);
-  const c = await Category.create({ ...parsed.data, teamId, createdBy: user.id });
+  // 📸 촬영 분류 — 고르지 않았으면 이름으로 짐작 (촬영·중계·스케치·녹화)
+  const isShoot = parsed.data.isShoot ?? guessShoot(parsed.data.name);
+  const c = await Category.create({ ...parsed.data, isShoot, teamId, createdBy: user.id });
   return json({ id: String(c._id) }, 201);
 }

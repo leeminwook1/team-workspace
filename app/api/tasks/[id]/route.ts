@@ -1,4 +1,5 @@
 import { connectDB } from "@/lib/mongodb";
+import { isShootCategory } from "@/lib/pipeline";
 import { linksFor } from "@/lib/taskLinks";
 import mongoose from "mongoose";
 import { Task } from "@/models/Task";
@@ -37,7 +38,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   await connectDB();
   const t: any = await Task.findById(params.id)
     .populate("teamIds", "name color")
-    .populate("categoryId", "name color")
+    .populate("categoryId", "name color isShoot")
     .populate("assignees", "name")
     .populate("createdBy", "name")
     .lean();
@@ -66,7 +67,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       title: t.title,
       description: t.description,
       teams: (t.teamIds ?? []).filter(Boolean).map((tm: any) => ({ id: String(tm._id ?? tm), name: tm.name ?? "", color: tm.color ?? "#8b95a1" })),
-      category: t.categoryId ? { id: String(t.categoryId._id ?? t.categoryId), name: t.categoryId.name ?? "", color: t.categoryId.color ?? "#8b95a1" } : null,
+      category: t.categoryId ? { id: String(t.categoryId._id ?? t.categoryId), name: t.categoryId.name ?? "", color: t.categoryId.color ?? "#8b95a1", isShoot: isShootCategory(t.categoryId.name, t.categoryId.isShoot) } : null,
       assignees: (t.assignees ?? []).map((a: any) => ({ id: String(a._id ?? a), name: a.name ?? "" })),
       createdBy: t.createdBy?.name ? { id: String(t.createdBy._id ?? t.createdBy), name: t.createdBy.name } : null,
       startDate: t.startDate,

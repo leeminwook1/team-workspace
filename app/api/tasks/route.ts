@@ -36,7 +36,7 @@ function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: str
       .filter(Boolean)
       .map((tm: any) => ({ id: String(tm._id ?? tm), name: tm.name ?? "", color: tm.color ?? "#8b95a1" })),
     category: t.categoryId
-      ? { id: String(t.categoryId._id ?? t.categoryId), name: t.categoryId.name ?? "", color: t.categoryId.color ?? "#8b95a1" }
+      ? { id: String(t.categoryId._id ?? t.categoryId), name: t.categoryId.name ?? "", color: t.categoryId.color ?? "#8b95a1", isShoot: isShootCategory(t.categoryId.name, t.categoryId.isShoot) }
       : null,
     assignees: (t.assignees ?? []).map((a: any) => ({
       id: String(a._id ?? a),
@@ -92,7 +92,7 @@ export async function GET(req: Request) {
 
   const tasks = await Task.find(q)
     .populate("teamIds", "name color")
-    .populate("categoryId", "name color")
+    .populate("categoryId", "name color isShoot")
     .populate("assignees", "name")
     .populate("createdBy", "name")
     .sort({ startDate: 1 })
@@ -206,8 +206,8 @@ export async function POST(req: Request) {
   let pipelineOn = d.pipelineOn;
   let rsvpOn = d.rsvpOn;
   if ((pipelineOn === undefined || rsvpOn === undefined) && d.categoryId) {
-    const cat: any = await Category.findById(d.categoryId).select("name").lean();
-    if (pipelineOn === undefined) pipelineOn = isShootCategory(cat?.name);
+    const cat: any = await Category.findById(d.categoryId).select("name isShoot").lean();
+    if (pipelineOn === undefined) pipelineOn = isShootCategory(cat?.name, cat?.isShoot);
     if (rsvpOn === undefined) rsvpOn = isMeetingCategory(cat?.name);
   }
   if (pipelineOn && !(await deptHas(deptId, "pipeline"))) pipelineOn = false; // 촬영 진행을 쓰지 않는 과

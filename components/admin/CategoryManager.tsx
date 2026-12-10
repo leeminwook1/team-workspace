@@ -5,9 +5,25 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { ColorPicker, PRESET_COLORS } from "@/components/admin/ColorPicker";
+import { guessShoot } from "@/lib/pipeline";
 
-type CatRow = { id: string; name: string; color: string; isActive: boolean; teamId: string | null };
+type CatRow = { id: string; name: string; color: string; isActive: boolean; teamId: string | null; isShoot?: boolean };
 type Dept = { id: string; name: string; color: string };
+
+function ShootSwitch({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="field">
+      <div className="switch-row">
+        <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
+          📸 촬영 분류 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>켜면 촬영 진행 자동 켜기·담당자 없이 올릴 때 촬영 가능 여부 묻기·촬영 목록·통계에 들어가요 (예: 촬영·중계·스케치)</em>
+        </span>
+        <button type="button" role="switch" aria-checked={on} aria-label="촬영 분류" className={`toggle${on ? " on" : ""}`} onClick={() => onChange(!on)}>
+          <span className="toggle-knob" />
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /** 분류 대상 — 전체 공통 또는 과 전용 */
 function ScopeSelect({ value, onChange, depts }: { value: string; onChange: (v: string) => void; depts: Dept[] }) {
@@ -26,6 +42,9 @@ export default function CategoryManager({ initial, depts = [], lockedDept = null
   const router = useRouter();
   const confirm = useConfirm();
   const [form, setForm] = useState({ name: "", color: PRESET_COLORS[0], teamId: lockedDept ?? "" });
+  // 📸 촬영 분류 — 직접 고르기 전엔 이름으로 짐작 (촬영·중계·스케치·녹화)
+  const [shootPick, setShootPick] = useState<boolean | null>(null);
+  const shootOn = shootPick ?? guessShoot(form.name);
   const canEdit = (c: CatRow) => !lockedDept || c.teamId === lockedDept;
   const deptName = lockedDept ? depts.find((d) => d.id === lockedDept)?.name ?? "우리 과" : "";
   const [scope, setScope] = useState("all"); // all | common | 과 id
@@ -39,11 +58,12 @@ export default function CategoryManager({ initial, depts = [], lockedDept = null
     setErr(""); setLoading(true);
     try {
       const res = await fetch("/api/categories", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, teamId: lockedDept ?? (form.teamId || null) }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, isShoot: shootOn, teamId: lockedDept ?? (form.teamId || null) }),
       });
       const data = await res.json().catch(() => ({} as any));
       if (!res.ok) { setErr(data.error ?? "등록 실패"); return; }
       setForm({ ...form, name: "", color: PRESET_COLORS[0] });
+      setShootPick(null);
       router.refresh();
     } catch {
       setErr("네트워크 오류로 등록하지 못했어요.");
@@ -81,8 +101,9 @@ export default function CategoryManager({ initial, depts = [], lockedDept = null
         <form onSubmit={create}>
           <div className="field">
             <label>이름</label>
-            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="예: 회의 · 촬영 · 편집 · 행사" required />
+            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="예: 회의 · 촬영 · 중계 · 편집 · 행사" required />
           </div>
+          <ShootSwitch on={shootOn} onChange={setShootPick} />
           <div className="field">
             <label>색상</label>
             <ColorPicker value={form.color} onChange={(c) => setForm({ ...form, color: c })} />
@@ -112,6 +133,7 @@ export default function CategoryManager({ initial, depts = [], lockedDept = null
             <div className="admin-item-main">
               <span className="dot" style={{ background: c.color, width: 12, height: 12 }} />
               <span className="admin-item-title">{c.name}</span>
+              {c.isShoot && <span className="dept-badge" title="촬영 분류">📸 촬영</span>}
               {(depts.length > 1 || lockedDept) && (c.teamId
                 ? <span className="dept-badge">{depts.find((d) => d.id === c.teamId)?.name ?? "?"}</span>
                 : <span className="dept-badge">공통</span>)}
@@ -142,6 +164,7 @@ function EditModal({ cat, depts, onClose, onSaved }: { cat: CatRow; depts: Dept[
   const [name, setName] = useState(cat.name);
   const [color, setColor] = useState(cat.color);
   const [active, setActive] = useState(cat.isActive);
+  const [shoot, setShoot] = useState(!!cat.isShoot);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -151,7 +174,7 @@ function EditModal({ cat, depts, onClose, onSaved }: { cat: CatRow; depts: Dept[
     try {
       const res = await fetch(`/api/categories/${cat.id}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, color, isActive: active, teamId: teamId || null }),
+        body: JSON.stringify({ name, color, isActive: active, isShoot: shoot, teamId: teamId || null }),
       });
       const data = await res.json().catch(() => ({} as any));
       if (!res.ok) { setErr(data.error ?? "저장 실패"); return; }
@@ -183,6 +206,7 @@ function EditModal({ cat, depts, onClose, onSaved }: { cat: CatRow; depts: Dept[
               <ScopeSelect value={teamId} onChange={setTeamId} depts={depts} />
             </div>
           )}
+          <ShootSwitch on={shoot} onChange={setShoot} />
           <div className="field">
             <div className="switch-row">
               <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>활성 (달력·업무에서 선택 가능)</span>

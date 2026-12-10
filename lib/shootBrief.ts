@@ -1,4 +1,5 @@
 import { Task } from "@/models/Task";
+import { SHOOT_CAT_QUERY } from "./pipeline";
 import { Category } from "@/models/Category";
 import { Reservation } from "@/models/Reservation";
 import "@/models/Resource";
@@ -19,7 +20,7 @@ const hm = (d: Date) => {
 const md = (d: Date) => { const k = new Date(new Date(d).getTime() + KST); return `${k.getUTCMonth() + 1}/${k.getUTCDate()}`; };
 
 export async function shootCategoryIds() {
-  return (await Category.find({ name: /촬영/ }).select("_id").lean()).map((c: any) => c._id);
+  return (await Category.find(SHOOT_CAT_QUERY).select("_id").lean()).map((c: any) => c._id);
 }
 
 /** 한 촬영의 담당자들에게 안내 — 보낸 인원 수 */

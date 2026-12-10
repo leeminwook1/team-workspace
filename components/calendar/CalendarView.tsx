@@ -24,7 +24,7 @@ import { repeatLabel } from "@/lib/repeatRule";
 type TeamInfo = { id: string; name: string; slug: string; color: string; pipeline?: boolean; steps?: StepKey[] }; // pipeline: 촬영 진행 기능을 쓰는 과, steps: 그 과 단계
 type TeamRef = { id: string; name: string; color: string };
 type DeptInfo = { id: string; name: string; color: string; partners: string[] }; // 협력 과 (lib/partners.ts)
-type CategoryInfo = { id: string; name: string; color: string; teamId?: string | null }; // teamId null = 전체 공통 분류
+type CategoryInfo = { id: string; name: string; color: string; teamId?: string | null; isShoot?: boolean }; // teamId null = 전체 공통 분류, isShoot = 📸 촬영 분류
 type TaskItem = {
   id: string;
   title: string;
@@ -899,13 +899,16 @@ function TaskFormModal({
   const [rsvpTouched, setRsvpTouched] = useState(false);
   // 촬영 가능 여부 묻기 — 새 단건 촬영을 담당자 없이 올릴 때 (기본 켬). 과원 전체에게 가능·불가를 묻고 담당자를 고른다
   const [availOn, setAvailOn] = useState(true);
+  // 고른 분류가 📸 촬영 분류인가 (과장이 분류마다 체크 — 관리자 → 카테고리)
+  const selCat = categories.find((c) => c.id === categoryId);
+  const shootCat = isShootCategory(selCat?.name, selCat?.isShoot);
   useEffect(() => {
     if (task || rsvpTouched) return;
     setRsvpOn((categories.find((c) => c.id === categoryId)?.name ?? "").includes("모임"));
   }, [categoryId, categories, task, rsvpTouched]);
   useEffect(() => {
     if (task || pipelineTouched) return;
-    setPipelineOn(pipelineAllowed && isShootCategory(categories.find((c) => c.id === categoryId)?.name));
+    setPipelineOn(pipelineAllowed && shootCat);
   }, [categoryId, categories, task, pipelineTouched, pipelineAllowed]);
   const [location, setLocation] = useState(task?.location ?? "");
   const [repeat, setRepeat] = useState<RepeatMode>("none"); // 반복 — 생성 시에만
@@ -1235,7 +1238,7 @@ function TaskFormModal({
             repeatUntil: repeat !== "none" && repeat !== "dates" && repeatUntil ? repeatUntil : undefined,
             repeatDates: repeat === "dates" ? repeatDates.filter((x) => x > startDate) : undefined,
             pipelineOn: repeat === "none" ? pipelineOn : false, rsvpOn: repeat === "none" ? rsvpOn : false,
-            availOn: repeat === "none" && availOn && (pipelineOn || isShootCategory(categories.find((c) => c.id === categoryId)?.name)) && assignees.size === 0,
+            availOn: repeat === "none" && availOn && (pipelineOn || shootCat) && assignees.size === 0,
             // 다른 과의 같은 일정과 연결 — 지금도 비슷한 일정 목록에 있을 때만 (제목·시간을 바꿨으면 자동으로 풀린다)
             linkTo: repeat === "none" && linkTo && similar.some((x) => x.id === linkTo.id) ? linkTo.id : undefined,
           }),
@@ -1433,7 +1436,7 @@ function TaskFormModal({
             </div>
           )}
           {/* 촬영 가능 여부 묻기 — 촬영인데 담당자를 아직 안 골랐을 때만 */}
-          {!isEdit && repeat === "none" && (pipelineOn || isShootCategory(categories.find((c) => c.id === categoryId)?.name)) && assignees.size === 0 && (
+          {!isEdit && repeat === "none" && (pipelineOn || shootCat) && assignees.size === 0 && (
             <div className="field avail-ask">
               <div className="switch-row">
                 <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
@@ -2146,7 +2149,7 @@ function TaskDetailModal({
 
         {/* 모임 참석 확인 */}
         <RsvpPanel taskId={task.id} initialOn={!!task.rsvp} canEdit={canEdit} onChanged={onChanged}
-          askKind={(task.pipeline || isShootCategory(task.category?.name)) && task.assignees.length === 0 ? "shoot" : "meeting"} />
+          askKind={(task.pipeline || isShootCategory(task.category?.name, task.category?.isShoot)) && task.assignees.length === 0 ? "shoot" : "meeting"} />
 
         {/* 촬영 진행 단계 */}
         {pipes && pipes.length > 0 ? (

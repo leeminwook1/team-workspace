@@ -309,6 +309,7 @@ export const categorySchema = z.object({
   name: z.string().min(1, "카테고리 이름을 입력하세요").max(30),
   teamId: objectId.nullable().optional().default(null), // 과 전용 분류 (null = 전체 공통)
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "색상 형식: #RRGGBB"),
+  isShoot: z.boolean().optional(), // 📸 촬영 분류
 });
 
 export const reservationSchema = z.object({

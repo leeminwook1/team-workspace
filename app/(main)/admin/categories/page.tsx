@@ -5,6 +5,7 @@ import { canManageCategories, canViewAllTeams, type SessionUser } from "@/lib/pe
 import { connectDB } from "@/lib/mongodb";
 import { Category } from "@/models/Category";
 import CategoryManager from "@/components/admin/CategoryManager";
+import { isShootCategory } from "@/lib/pipeline";
 import { getDepts } from "@/lib/dept";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ export default async function AdminCategoriesPage() {
     <CategoryManager
       depts={depts.map((d) => ({ id: d.id, name: d.name, color: d.color }))}
       lockedDept={orgWide ? null : user.teamId}
-      initial={cats.map((c: any) => ({ id: String(c._id), name: c.name, color: c.color, isActive: c.isActive, teamId: c.teamId ? String(c.teamId) : null }))}
+      initial={cats.map((c: any) => ({ id: String(c._id), name: c.name, color: c.color, isActive: c.isActive, isShoot: isShootCategory(c.name, c.isShoot), teamId: c.teamId ? String(c.teamId) : null }))}
     />
   );
 }

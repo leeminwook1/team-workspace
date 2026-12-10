@@ -10,7 +10,7 @@ import { BOARD_ROLES, canViewAllTeams, type SessionUser } from "@/lib/permission
 import { teamFilter } from "@/lib/scope";
 import { getDepts } from "@/lib/dept";
 import { DeptTabs } from "@/components/DeptTabs";
-import { DEFAULT_STEPS as STEP_KEYS, STEP_LABEL } from "@/lib/pipeline";
+import { DEFAULT_STEPS as STEP_KEYS, STEP_LABEL, SHOOT_CAT_QUERY } from "@/lib/pipeline";
 import { pipeOf } from "@/lib/pipelines";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +55,7 @@ export default async function ShootsPage({ searchParams }: { searchParams: { q?:
   const period = PERIODS[searchParams.period ?? ""] ? searchParams.period! : "past"; // 기본: 지금까지 한 촬영
   const page = Math.max(1, Math.min(200, Number(searchParams.page) || 1));
 
-  const shootCats = (await Category.find({ name: /촬영/ }).select("_id").lean()).map((c: any) => c._id);
+  const shootCats = (await Category.find(SHOOT_CAT_QUERY).select("_id").lean()).map((c: any) => c._id);
   const and: any[] = [{ $or: [{ categoryId: { $in: shootCats } }, { "pipeline.on": true }, { "teamPipes.on": true }] }];
   if (scope) and.push(scope);
   else and.push({ _id: null }); // 볼 수 있는 과가 없음

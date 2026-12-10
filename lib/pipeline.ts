@@ -52,10 +52,19 @@ export function doneCount(p: PipelineState | null | undefined, keys?: StepKey[])
   return (keys ?? p.keys ?? DEFAULT_STEPS).filter((k) => !!p.steps?.[k]).length;
 }
 
-/** 촬영 카테고리면 진행 관리 자동 켜기 */
-export function isShootCategory(name?: string | null) {
+/**
+ * 촬영 분류인가 — 분류마다 과장이 정한 "📸 촬영 분류" 체크(isShoot)를 따른다.
+ * 체크 값이 아직 없는 예전 분류만 이름에 "촬영"이 들어가는지로 본다.
+ * 촬영 분류면: 촬영 진행 관리 자동 켜기 · 담당자 없이 올리면 촬영 가능 여부 묻기 · 촬영 목록·통계·주간 보고
+ */
+export function isShootCategory(name?: string | null, isShoot?: boolean | null) {
+  if (typeof isShoot === "boolean") return isShoot;
   return !!name && name.includes("촬영");
 }
+/** 새 분류의 촬영 체크 기본값 — 이름으로 짐작 (과장이 바꿀 수 있다) */
+export const guessShoot = (name: string) => /촬영|중계|스케치|녹화/.test(name);
+/** DB 조회 조건 — 촬영 분류 (체크했거나, 체크 값이 없는 예전 분류 중 이름에 "촬영") */
+export const SHOOT_CAT_QUERY = { $or: [{ isShoot: true }, { isShoot: { $exists: false }, name: /촬영/ }] };
 
 /** 보고 마감 기본값 — 일정 끝난 날로부터 7일 */
 export function defaultReportDue(endDate: Date) {
