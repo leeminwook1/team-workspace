@@ -64,6 +64,12 @@ function serializeFull(e: any, u?: SessionUser) {
     type: e.type ?? "",
     stage: e.stage ?? "plan",
     color: e.color ?? "", ongoing: !!e.ongoing, onHold: !!e.onHold,
+    // 문서(글·표)·자료(파일·링크)
+    docs: (e.docs ?? []).map((d: any) => ({ id: String(d._id), title: d.title, blocks: d.blocks ?? [], updatedAt: d.updatedAt, updatedBy: d.updatedBy?.name ?? "" })),
+    files: (e.files ?? []).map((f: any) => ({
+      id: String(f._id), kind: f.kind ?? "file", name: f.name, category: f.category ?? "etc", size: f.size ?? 0,
+      contentType: f.contentType ?? "", url: f.url ?? "", at: f.at, uploadedBy: f.uploadedBy?.name ? { id: String(f.uploadedBy._id), name: f.uploadedBy.name } : null,
+    })).sort((a: any, b: any) => String(b.at).localeCompare(String(a.at))),
     // 총괄 책임자 — 지정 안 했으면 만든 사람
     manager: e.managerId?.name ? { id: String(e.managerId._id), name: e.managerId.name } : e.createdBy?.name ? { id: String(e.createdBy._id), name: e.createdBy.name } : null,
     milestones: (e.milestones ?? []).filter(see).map((m: any) => ({
@@ -86,6 +92,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     .populate("items.assigneeId", "name")
     .populate("positions.userIds", "name")
     .populate("managerId", "name")
+    .populate("files.uploadedBy", "name")
+    .populate("docs.updatedBy", "name")
     .populate("createdBy", "name")
     .lean();
   if (!ev || ev.deletedAt) return json({ error: "행사를 찾을 수 없습니다." }, 404);

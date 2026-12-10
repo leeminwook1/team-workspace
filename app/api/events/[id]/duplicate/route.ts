@@ -46,6 +46,8 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
     type: src.type ?? "",
     milestones: (src.milestones ?? []).map((m: any) => ({ title: m.title, offset: m.offset ?? null, date: m.offset === null || m.offset === undefined ? m.date ?? null : null, time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "" })),
     color: src.color ?? "", ongoing: !!src.ongoing,
+    // 문서(마스터플랜·대본 일정표)는 틀로 복사, 자료 파일은 복사하지 않는다
+    docs: (src.docs ?? []).map((d: any) => ({ title: d.title, blocks: d.blocks ?? [], updatedBy: user.id, updatedAt: new Date() })),
     managerId: user.id,
     createdBy: user.id, // 복제한 사람이 소유자
   });

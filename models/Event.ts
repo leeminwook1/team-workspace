@@ -57,6 +57,33 @@ const EventMilestoneSchema = new Schema(
   { _id: true }
 );
 
+// 문서 — 마스터플랜·대본 일정표처럼 글과 표를 섞어 쓰는 칸 (blocks: text | table)
+const EventDocSchema = new Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 100 },
+    blocks: { type: Schema.Types.Mixed, default: [] }, // [{ type: "text", text } | { type: "table", rows: string[][] }]
+    updatedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    updatedAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
+);
+
+// 자료 — 파일(Vercel Blob, private) 또는 링크. 분류별로 모으고 이미지는 썸네일·PDF는 바로 열기
+const EventFileSchema = new Schema(
+  {
+    kind: { type: String, enum: ["file", "link"], default: "file" },
+    name: { type: String, required: true, trim: true, maxlength: 200 },
+    category: { type: String, default: "etc", maxlength: 20 }, // plan·cast·design·result·settle·etc
+    pathname: { type: String, default: "" }, // 파일 — events/<행사>/<…>
+    size: { type: Number, default: 0 },
+    contentType: { type: String, default: "" },
+    url: { type: String, default: "" }, // 링크
+    uploadedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    at: { type: Date, default: Date.now },
+  },
+  { _id: true }
+);
+
 const EventSchema = new Schema(
   {
     title: { type: String, required: true, trim: true, maxlength: 200 },
@@ -87,6 +114,8 @@ const EventSchema = new Schema(
     priority: { type: String, enum: ["low", "normal", "high", "urgent"], default: "normal" },
     items: { type: [EventItemSchema], default: [] }, // 행사 안의 투두(칸반 카드)
     program: { type: [EventProgramSchema], default: [] }, // 식순·타임테이블
+    docs: { type: [EventDocSchema], default: [] }, // 문서 (글·표)
+    files: { type: [EventFileSchema], default: [] }, // 자료 (파일·링크)
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
     closedAt: { type: Date, default: null }, // 행사 종료(보관) 시각 — null이면 진행 중
     editedBy: { type: Schema.Types.ObjectId, ref: "User", default: null }, // 마지막으로 할 일·식순·포지션·마일스톤을 고친 사람 (동시 편집 막기)

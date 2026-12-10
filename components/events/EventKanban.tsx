@@ -17,6 +17,7 @@ import { EventFormModal } from "@/components/events/EventList";
 import { ProgramModal, uid, type ProgramRow } from "@/components/ProgramModal";
 import { StageBar, TeamProgress, MilestonesCard, ManagerPicker, TeamItemsView, useTemplateConfirm, type Milestone } from "@/components/events/EventProject";
 import { EVENT_TEMPLATES, type EventStage, type EventType } from "@/lib/eventTemplates";
+import EventDocs, { type EvDoc, type EvFile } from "@/components/events/EventDocs";
 
 type Team = { id: string; name: string; color: string };
 type Person = { id: string; name: string } | null;
@@ -37,6 +38,7 @@ type EventFull = {
   myOnCalendar?: boolean; // 우리 과 달력에 이미 있음
   type?: string; stage?: EventStage; // 행사 유형·진행 단계
   color?: string; ongoing?: boolean; onHold?: boolean; // 프로젝트 색·상시·보류
+  docs?: EvDoc[]; files?: EvFile[]; // 문서·자료
   manager?: { id: string; name: string } | null; // 총괄 책임자
   milestones?: Milestone[];
 };
@@ -91,7 +93,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   const [teamF, setTeamF] = useState<string | null>(null);
   const [modalTeam, setModalTeam] = useState<string | null>(null); // 부장단·관리자가 할 일 창에서 고른 과
   const [view, setView] = useState<"team" | "board" | "calendar">("team"); // 할 일 보기 — 과별(기본)·보드·달력
-  const [tab, setTab] = useState<"overview" | "tasks" | "day">("overview"); // 개요 · 할 일 · 당일
+  const [tab, setTab] = useState<"overview" | "tasks" | "day" | "docs">("overview"); // 개요 · 할 일 · 당일 · 자료
   const [managerOpen, setManagerOpen] = useState(false);
   const askTemplate = useTemplateConfirm();
   const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
@@ -359,7 +361,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
       </div>
 
       <div className="seg evp-tabs" role="tablist" aria-label="행사 보기">
-        {([["overview", "개요"], ["tasks", `할 일${ev.items.length ? ` ${ev.items.filter((i) => i.status !== "done").length}` : ""}`], ["day", "당일"]] as const).map(([k, l]) => (
+        {([["overview", "개요"], ["tasks", `할 일${ev.items.length ? ` ${ev.items.filter((i) => i.status !== "done").length}` : ""}`], ["day", "당일"], ["docs", `자료${(ev.docs?.length ?? 0) + (ev.files?.length ?? 0) ? ` ${(ev.docs?.length ?? 0) + (ev.files?.length ?? 0)}` : ""}`]] as const).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
@@ -589,6 +591,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
         <EventItemCalendar items={filtered} eventDate={ev.eventDate} onOpen={(it) => canEditItem(it) && setItemModal({ status: it.status, item: it })} />
       )}
       </>}
+      {tab === "docs" && <EventDocs eventId={ev.id} docs={ev.docs ?? []} files={ev.files ?? []} canEdit={canManage} meId={myId} onChanged={load} />}
       {managerOpen && (
         <ManagerPicker current={ev.manager?.id ?? null} onClose={() => setManagerOpen(false)}
           onPick={(id) => { setManagerOpen(false); patchEvent({ managerId: id }); }} />

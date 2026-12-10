@@ -304,6 +304,13 @@ export async function GET(req: Request) {
 
   // 7) 소프트 삭제된 행사·업무 완전 삭제 (30일 경과분) + 고아 댓글·오래된 취소 예약 정리
   const softCut = new Date(Date.now() - 30 * 86_400_000);
+  // 완전 삭제하는 행사의 자료 파일도 저장소에서 지운다 (원본 + 썸네일)
+  const gone: any[] = await Event.find({ deletedAt: { $lt: softCut }, "files.pathname": { $nin: ["", null] } }).select("files.pathname").lean();
+  const paths = gone.flatMap((e) => (e.files ?? []).map((f: any) => f.pathname).filter(Boolean));
+  if (paths.length && process.env.BLOB_READ_WRITE_TOKEN) {
+    const { del } = await import("@vercel/blob");
+    await del([...paths, ...paths.map((p: string) => `thumbs/${p.replace(/\.(png|webp|jpe?g)$/i, "")}.jpg`)]).catch(() => {});
+  }
   const purge = await Event.deleteMany({ deletedAt: { $lt: softCut } });
   // 업무 완전삭제 전에 id를 모아 댓글까지 함께 정리 (고아 댓글 방지)
   const toPurge: any[] = await Task.find({ deletedAt: { $ne: null, $lt: softCut } }).select("_id").lean();
