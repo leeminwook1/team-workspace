@@ -1,5 +1,5 @@
 import { getServerSession } from "next-auth";
-import { getDepts } from "@/lib/dept";
+import { getDepts, visibleDepts } from "@/lib/dept";
 import { authOptions } from "@/lib/auth";
 import { canManageEvents, canViewAllTeams, type SessionUser } from "@/lib/permissions";
 import EventList from "@/components/events/EventList";
@@ -11,7 +11,7 @@ export default async function EventsPage() {
   const user = session!.user as SessionUser; // (main) 레이아웃에서 인증 보장
 
   // 행사를 만들 수 있는 과 — 부장단·관리자는 전체, 과장·부과장은 자기 과
-  const all = await getDepts();
+  const all = await visibleDepts(user);
   const teams = canViewAllTeams(user) ? all : all.filter((d) => d.id === user.teamId);
 
   return (

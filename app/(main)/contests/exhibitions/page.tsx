@@ -8,7 +8,7 @@ import { Klass } from "@/models/Klass";
 import { contestFieldsFor } from "@/lib/dept";
 import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
 import { Task } from "@/models/Task";
-import { getDepts } from "@/lib/dept";
+import { getDepts, visibleDepts } from "@/lib/dept";
 import { votersOf } from "@/lib/voters";
 import ExhibitionBoard, { type ExhibitionItem } from "@/components/contests/ExhibitionBoard";
 import { ContestSwitch } from "@/components/contests/ContestSwitch";
@@ -36,7 +36,7 @@ export default async function ExhibitionsPage() {
 
   // 같이 가기 — 아직 안 지난 모임만, 우리 과(부장단은 전체). 일정이 지워졌으면 숨김
   const org = canViewAllTeams(user);
-  const depts = (await getDepts()).filter((d) => d.features.contests);
+  const depts = (await visibleDepts(user)).filter((d) => d.features.contests);
   const deptName = new Map(depts.map((d) => [d.id, d.name]));
   const recent = (o: any) => new Date(o.date).getTime() >= now.getTime() - 3 * 3600_000 && (org || String(o.teamId) === user.teamId);
   const outingIds = rows.flatMap((e) => (e.outings ?? []).filter(recent).map((o: any) => o.taskId));

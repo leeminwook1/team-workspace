@@ -1,4 +1,6 @@
 import { connectDB } from "@/lib/mongodb";
+import { initWork } from "@/lib/workSteps";
+import { Category } from "@/models/Category";
 import { isShootCategory } from "@/lib/pipeline";
 import { linksFor } from "@/lib/taskLinks";
 import mongoose from "mongoose";
@@ -80,6 +82,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       links, // 다른 과의 같은 일정
       recurrenceId: t.recurrenceId ? String(t.recurrenceId) : null,
       program: (t.program ?? []).map((p: any) => ({ id: String(p._id), time: p.time ?? "", title: p.title, note: p.note ?? "", must: !!p.must })),
+      work: (t.work ?? []).map((w: any) => ({ name: w.name, doneAt: w.doneAt ?? null })), // 작업 단계
       pipeline: pipesView[0]?.state ?? serializePipeline(t.pipeline), // 주관 과 진행
       pipelines: pipesView, // 과별 진행 (공동 일정이면 협력 과 것도)
       rsvp: rsvpSummary(t.rsvp, user.id),
@@ -140,7 +143,14 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.title !== undefined) task.title = d.title;
   if (d.description !== undefined) task.description = d.description;
   if (d.teamIds !== undefined) task.teamIds = d.teamIds;
-  if (d.categoryId !== undefined) task.categoryId = d.categoryId || null;
+  if (d.categoryId !== undefined) {
+    task.categoryId = d.categoryId || null;
+    // 분류를 바꿨고 아직 작업 단계가 없으면 새 분류의 단계를 붙인다
+    if (d.categoryId && !(task.work ?? []).length) {
+      const c: any = await Category.findById(d.categoryId).select("steps").lean();
+      if (c?.steps?.length) task.work = initWork(c.steps);
+    }
+  }
   // 담당자 지정 시 관여 팀(수정 후 팀 기준)의 활성 소속자만 허용 — 임의 userId 주입 차단
   let addedAssignees: string[] = [];
   const effectiveTeams: string[] = (task.teamIds ?? []).map(String); // 협력 과를 바꿨으면 바뀐 뒤 기준

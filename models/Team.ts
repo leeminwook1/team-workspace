@@ -11,6 +11,8 @@ const TeamSchema = new Schema(
     // 팀 텔레그램 그룹방 챗 ID — 등록하면 매일 아침 팀 브리핑 발송 (봇을 그룹에 초대 후 /챗아이디로 확인)
     telegramChatId: { type: String, default: "" },
     isActive: { type: Boolean, default: true },
+    // 테스트과 — 직급별 화면 점검용. 관리자·그 과 사람에게만 목록에 보인다 (lib/dept.ts visibleDepts)
+    isTest: { type: Boolean, default: false },
     // 과별 기능 — 사진과 맞춤 기능을 다른 과에서는 끌 수 있다
     features: {
       type: {

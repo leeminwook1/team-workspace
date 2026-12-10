@@ -9,7 +9,7 @@ import { ContestSwitch } from "@/components/contests/ContestSwitch";
 import { contestFieldsFor } from "@/lib/dept";
 import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
 import { Task } from "@/models/Task";
-import { getDepts } from "@/lib/dept";
+import { getDepts, visibleDepts } from "@/lib/dept";
 import { votersOf } from "@/lib/voters";
 import ContestBoard, { type ContestItem } from "@/components/contests/ContestBoard";
 
@@ -39,7 +39,7 @@ export default async function ContestsPage() {
 
   // 출품 — 과원은 우리 과 것만, 부장단·관리자는 모든 과. 일정이 지워졌으면 출품 기록도 없는 것으로
   const org = canViewAllTeams(user);
-  const depts = (await getDepts()).filter((d) => d.features.contests);
+  const depts = (await visibleDepts(user)).filter((d) => d.features.contests);
   const deptName = new Map(depts.map((d) => [d.id, d.name]));
   const entryTaskIds = rows.flatMap((c) => (c.entries ?? []).filter((e: any) => e.taskId && (org || String(e.teamId) === user.teamId)).map((e: any) => e.taskId));
   const entryTasks: any[] = entryTaskIds.length ? await Task.find({ _id: { $in: entryTaskIds } }).select("assignees endDate status").populate("assignees", "name").lean() : [];

@@ -22,6 +22,7 @@ import { resolveDeptId, deptHas, PICK_DEPT_MSG, getDepts, getDeptById } from "@/
 import type { StepKey } from "@/lib/pipeline";
 import { rsvpTargetsWithTeam, rsvpSummary, rsvpTargetIds, defaultRsvpDeadline, sendRsvpRequest, isMeetingCategory } from "@/lib/rsvp";
 import { serializePipeline, isShootCategory, defaultReportDue } from "@/lib/pipeline";
+import { initWork } from "@/lib/workSteps";
 import { Category } from "@/models/Category";
 import { linksFor, resolveLink, notifyLinked } from "@/lib/taskLinks";
 
@@ -38,6 +39,7 @@ function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: str
     category: t.categoryId
       ? { id: String(t.categoryId._id ?? t.categoryId), name: t.categoryId.name ?? "", color: t.categoryId.color ?? "#8b95a1", isShoot: isShootCategory(t.categoryId.name, t.categoryId.isShoot) }
       : null,
+    work: (t.work ?? []).map((w: any) => ({ name: w.name, doneAt: w.doneAt ?? null })), // 작업 단계
     assignees: (t.assignees ?? []).map((a: any) => ({
       id: String(a._id ?? a),
       name: a.name ?? "",
@@ -203,13 +205,16 @@ export async function POST(req: Request) {
 
   // 촬영 진행 관리 — 명시값 우선, 없으면 촬영 카테고리일 때 자동 (반복 일정은 제외)
   // 참석 확인 — 명시값 우선, 없으면 "모임" 카테고리일 때 자동 (반복 일정은 제외)
+  let workSteps: ReturnType<typeof initWork> | null = null; // 분류 작업 단계
   let pipelineOn = d.pipelineOn;
   let rsvpOn = d.rsvpOn;
-  if ((pipelineOn === undefined || rsvpOn === undefined) && d.categoryId) {
-    const cat: any = await Category.findById(d.categoryId).select("name isShoot").lean();
+  if (d.categoryId) {
+    const cat: any = await Category.findById(d.categoryId).select("name isShoot steps").lean();
+    if (cat?.steps?.length) workSteps = initWork(cat.steps);
     if (pipelineOn === undefined) pipelineOn = isShootCategory(cat?.name, cat?.isShoot);
     if (rsvpOn === undefined) rsvpOn = isMeetingCategory(cat?.name);
   }
+  if (workSteps) (base as any).work = workSteps; // 반복 일정도 회차마다 단계
   if (pipelineOn && !(await deptHas(deptId, "pipeline"))) pipelineOn = false; // 촬영 진행을 쓰지 않는 과
   const pipeline = pipelineOn ? { on: true, reportDue: defaultReportDue(end) } : undefined;
 

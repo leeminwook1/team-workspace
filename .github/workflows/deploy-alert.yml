@@ -1,0 +1,29 @@
+# 배포 실패 알림 — Vercel 배포가 실패(커밋 상태 failure)하면 운영 사이트의 /api/cron/deploy-alert 를 불러
+# 관리자 텔레그램으로 알린다. 실패해도 운영 사이트는 이전 버전이라 이 주소는 살아 있다.
+# 필요한 Secrets: APP_URL, CRON_SECRET (cron-frequent.yml 과 같은 값)
+name: deploy-alert
+
+on:
+  status:
+
+jobs:
+  alert:
+    if: github.event.state == 'failure' || github.event.state == 'error'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Notify admins
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CONTEXT: ${{ github.event.context }}
+          SHA: ${{ github.event.sha }}
+          DESC: ${{ github.event.description }}
+          TARGET: ${{ github.event.target_url }}
+          MSG: ${{ github.event.commit.commit.message }}
+        run: |
+          case "$CONTEXT" in Vercel*) ;; *) echo "not vercel: $CONTEXT"; exit 0;; esac
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then echo "secrets missing"; exit 0; fi
+          BODY=$(jq -n --arg sha "$SHA" --arg d "$DESC" --arg u "$TARGET" --arg m "$(echo "$MSG" | head -1)" '{sha:$sha, description:$d, url:$u, message:$m}')
+          curl -sS -m 60 -X POST -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" \
+            -d "$BODY" "${APP_URL%/}/api/cron/deploy-alert" || true

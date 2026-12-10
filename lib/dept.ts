@@ -25,7 +25,7 @@ export const FEATURE_LABEL: Record<FeatureKey, { label: string; desc: string }> 
 };
 const ALL_OFF: DeptFeatures = { pipeline: false, assignments: false, eventPositions: false, stats: false, contests: false };
 
-export type Dept = { id: string; name: string; color: string; features: DeptFeatures; telegramChatId: string; contestFields: FieldKey[]; hiddenNav: string[]; partners: string[]; pipelineSteps: StepKey[] };
+export type Dept = { id: string; name: string; color: string; features: DeptFeatures; telegramChatId: string; contestFields: FieldKey[]; hiddenNav: string[]; partners: string[]; pipelineSteps: StepKey[]; isTest: boolean };
 
 /** features 필드가 없는 과 = 기본 기능만 (사진과는 scripts/migrate-multi-dept.ts 로 명시적으로 켠다) */
 export function normalizeFeatures(f: any): DeptFeatures {
@@ -47,6 +47,7 @@ export async function getDepts(): Promise<Dept[]> {
     hiddenNav: cleanHiddenNav(t.hiddenNav),
     partners: (t.partners ?? []).map(String) as string[],
     pipelineSteps: normalizeSteps(t.pipelineSteps, t.name),
+    isTest: !!t.isTest,
   }));
   // 협력 과는 활성 과만 남긴다 (비활성·삭제된 과 제외)
   const active = new Set(list.map((d) => d.id));
@@ -54,6 +55,21 @@ export async function getDepts(): Promise<Dept[]> {
   cache = { at: Date.now(), list };
   return list;
 }
+/**
+ * 화면 목록용 과 — 테스트과는 관리자와 그 과 사람에게만 보인다.
+ * (일정 저장·권한 판단 같은 내부 처리는 getDepts 전체를 그대로 쓴다)
+ */
+export async function visibleDepts(user: Pick<SessionUser, "role" | "teamId">): Promise<Dept[]> {
+  return hideTest(await getDepts(), user);
+}
+export function hideTest<T extends { id: string; isTest?: boolean }>(list: T[], user: Pick<SessionUser, "role" | "teamId">): T[] {
+  return list.filter((d) => !d.isTest || user.role === "admin" || String(user.teamId) === d.id);
+}
+/** 테스트과 id들 — 사람 목록(미제출자·열람 대상)에서 테스트 계정을 빼는 데 쓴다 */
+export async function testDeptIds(): Promise<string[]> {
+  return (await getDepts()).filter((d) => d.isTest).map((d) => d.id);
+}
+
 export function invalidateDepts() {
   cache = null;
 }
@@ -127,8 +143,9 @@ export async function pickDept(user: Pick<SessionUser, "role" | "teamId">, reque
     const mine = usable.find((d) => d.id === String(user.teamId)) ?? null;
     return { depts: mine ? [mine] : [], current: mine, isOrg: false };
   }
-  const current = usable.find((d) => d.id === requested) ?? usable.find((d) => d.id === String(user.teamId)) ?? usable[0] ?? null;
-  return { depts: usable, current, isOrg: true };
+  const shown = hideTest(usable, user); // 부장단에게 테스트과는 숨김 (관리자는 보임)
+  const current = shown.find((d) => d.id === requested) ?? shown.find((d) => d.id === String(user.teamId)) ?? shown[0] ?? null;
+  return { depts: shown, current, isOrg: true };
 }
 
 /** 과 이름으로 찾기 (텔레그램 @과명) — "사진", "사진과" 모두 매칭 */

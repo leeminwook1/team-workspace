@@ -2,7 +2,7 @@ import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
-import { getDepts } from "@/lib/dept";
+import { getDepts, visibleDepts } from "@/lib/dept";
 import CollabBoard from "@/components/collab/CollabBoard";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +12,6 @@ export default async function CollabPage() {
   const session = await getServerSession(authOptions);
   if (!session) redirect("/login");
   const user = session.user as SessionUser;
-  const depts = (await getDepts()).map((d) => ({ id: d.id, name: d.name, color: d.color }));
+  const depts = (await visibleDepts(user)).map((d) => ({ id: d.id, name: d.name, color: d.color }));
   return <CollabBoard depts={depts} myTeamId={user.teamId} isOrg={canViewAllTeams(user)} />;
 }

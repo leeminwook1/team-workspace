@@ -111,6 +111,12 @@ const TaskSchema = new Schema(
     },
     teamPipes: { type: [TeamPipeSchema], default: [] },
 
+    // 작업 단계 — 분류에 정한 단계를 일정마다 체크 (촬영 진행과 별개, 모든 과)
+    work: {
+      type: [{ _id: false, name: { type: String, required: true, maxlength: 20 }, doneAt: { type: Date, default: null }, doneBy: { type: Schema.Types.ObjectId, ref: "User", default: null } }],
+      default: undefined,
+    },
+
     // 시간 맞춤 알림 보낸 표시 (중복 방지) — lib/timedNotices.ts
     notice: {
       eveAt: { type: Date, default: null }, // 오전 촬영 전날 저녁 안내

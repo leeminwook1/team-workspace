@@ -4,6 +4,7 @@ import { Task } from "@/models/Task";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { canManageCategory } from "@/lib/permissions";
 import { getDeptById } from "@/lib/dept";
+import { cleanSteps } from "@/lib/workSteps";
 
 // PATCH /api/categories/:id — 이름·색상·활성·쓰는 과·촬영 분류 수정
 // admin·부장단: 모든 분류 / 과장·부과장: 자기 과 분류만 (다른 과·공통으로 옮길 수 없음)
@@ -24,6 +25,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (typeof body.color === "string" && /^#[0-9a-fA-F]{6}$/.test(body.color)) c.color = body.color;
   if (typeof body.isActive === "boolean") c.isActive = body.isActive;
   if (typeof body.isShoot === "boolean") c.isShoot = body.isShoot; // 📸 촬영 분류
+  if (body.steps !== undefined) c.steps = cleanSteps(body.steps); // 작업 단계
   if (body.teamId !== undefined) {
     // 과 전용 / 전체 공통 — 옮길 곳에도 권한이 있어야 한다
     const next = typeof body.teamId === "string" && (await getDeptById(body.teamId)) ? body.teamId : null;

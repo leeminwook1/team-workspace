@@ -22,6 +22,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     canManageTeams(user) && { href: "/admin/users", label: "사용자 관리" },
     canManageTeams(user) && { href: "/admin/telegram", label: "텔레그램" },
     canManageTeams(user) && { href: "/admin/activity", label: "활동 로그" },
+    user.role === "admin" && { href: "/admin/usage", label: "사용량" }, // DB·사진 저장 용량 (시스템 관리자)
   ].filter(Boolean) as { href: string; label: string }[];
 
   if (tabs.length === 0) redirect("/calendar");

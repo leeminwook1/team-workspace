@@ -2,7 +2,7 @@
 import { DateField, TimeField } from "@/components/DateTimePicker";
 import { ModalClose } from "@/components/ModalClose";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -29,6 +29,7 @@ type EventFull = {
   meetTime: string; meetPlace: string; brief: Brief; positions: Position[];
   program: ProgramRow[];
   closedAt: string | null;
+  updatedAt?: string;
   parent?: { id: string; title: string; eventDate: string | null } | null;
   children?: { id: string; title: string; eventDate: string | null; location: string; meetTime: string; teams: Team[]; itemsTotal: number; itemsDone: number }[];
   joined?: boolean;
@@ -100,11 +101,16 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   const [dragOver, setDragOver] = useState<string | null>(null);
 
   const [loadErr, setLoadErr] = useState(false);
+  // 동시 편집 막기 — 마지막으로 불러온(또는 내가 저장한) 시점. 저장할 때 함께 보낸다
+  const baseRef = useRef<string | undefined>(undefined);
+  const [conflict, setConflict] = useState("");
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/events/${eventId}`);
       if (!res.ok) throw new Error(String(res.status));
-      setEv((await res.json()).event);
+      const e = (await res.json()).event;
+      baseRef.current = e?.updatedAt;
+      setEv(e);
       setLoadErr(false);
     } catch {
       setLoadErr(true);
@@ -154,42 +160,50 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
     return m;
   }, [filtered]);
 
+  // 행사 저장 — 불러온 시점을 함께 보내고, 다른 사람이 먼저 고쳤으면(409) 알리고 최신으로 다시 불러온다
+  const saveEvent = useCallback(async (body: any): Promise<Response | null> => {
+    const res = await fetch(`/api/events/${eventId}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, baseUpdatedAt: baseRef.current }),
+    }).catch(() => null);
+    if (res?.status === 409) {
+      const d = await res.clone().json().catch(() => ({}));
+      if (d?.conflict) setConflict(d.error);
+    } else if (res?.ok) {
+      setConflict("");
+      const d = await res.clone().json().catch(() => ({}));
+      if (d?.updatedAt) baseRef.current = d.updatedAt;
+    }
+    return res;
+  }, [eventId]);
+
   const persist = useCallback(async (items: Item[]) => {
     setEv((prev) => (prev ? { ...prev, items } : prev));
-    await fetch(`/api/events/${eventId}`, {
-      method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items: toPayload(items) }),
-    });
+    await saveEvent({ items: toPayload(items) });
     load();
-  }, [eventId, load]);
+  }, [saveEvent, load]);
 
   const persistProgram = useCallback(async (program: ProgramRow[]) => {
     setEv((prev) => (prev ? { ...prev, program } : prev));
-    await fetch(`/api/events/${eventId}`, {
-      method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ program: program.map((p) => ({ id: p.id, time: p.time, title: p.title, note: p.note, must: !!p.must })) }),
-    });
+    await saveEvent({ program: program.map((p) => ({ id: p.id, time: p.time, title: p.title, note: p.note, must: !!p.must })) });
     load();
-  }, [eventId, load]);
+  }, [saveEvent, load]);
 
   const [posErr, setPosErr] = useState("");
   const persistPositions = useCallback(async (positions: Position[]) => {
     setPosErr("");
     setEv((prev) => (prev ? { ...prev, positions } : prev));
-    const res = await fetch(`/api/events/${eventId}`, {
-      method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ positions: positions.map((p) => ({ id: p.id, name: p.name, note: p.note, userIds: p.people.map((x) => x.id) })) }),
-    }).catch(() => null);
-    if (!res?.ok) setPosErr((await res?.json().catch(() => null))?.error ?? "포지션을 저장하지 못했어요.");
+    const res = await saveEvent({ positions: positions.map((p) => ({ id: p.id, name: p.name, note: p.note, userIds: p.people.map((x) => x.id) })) });
+    if (!res?.ok && res?.status !== 409) setPosErr((await res?.json().catch(() => null))?.error ?? "포지션을 저장하지 못했어요.");
     load();
-  }, [eventId, load]);
+  }, [saveEvent, load]);
 
   // 행사 필드 하나 바꾸기 (단계·총괄·마일스톤·템플릿)
   const patchEvent = useCallback(async (body: any) => {
-    const res = await fetch(`/api/events/${eventId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
-    if (!res?.ok) setPosErr((await res?.json().catch(() => null))?.error ?? "저장하지 못했어요.");
+    const res = await saveEvent(body);
+    if (!res?.ok && res?.status !== 409) setPosErr((await res?.json().catch(() => null))?.error ?? "저장하지 못했어요.");
     load();
-  }, [eventId, load]);
+  }, [saveEvent, load]);
   async function applyTemplate(t: EventType) {
     if (await askTemplate(t)) patchEvent({ applyTemplate: t });
   }
@@ -328,6 +342,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
         )}
       </div>
 
+      {conflict && <p className="err-msg evp-conflict" role="alert">⚠ {conflict}</p>}
       {/* 프로젝트 요약 — 단계 + 전체·과별 진행 (과를 누르면 그 과 할 일로) */}
       <div className="card evp-summary">
         <StageBar stage={ev.stage ?? "plan"} closed={!!ev.closedAt} canEdit={canManage && !ev.closedAt}

@@ -3949,3 +3949,27 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .mn-todo-list li.done { color: var(--ink-faint); text-decoration: line-through; }
 .mn-todo-list label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
 .mn-todo-hint { font-size: 12.5px; color: var(--ink-soft); margin: 4px 0; }
+
+/* 관리자 > 사용량 */
+.usage-h { font-size: 15px; font-weight: 800; margin: 0 0 8px; }
+.usage-big { font-size: 22px; font-weight: 800; margin: 0 0 8px; }
+.usage-big span { font-size: 13px; font-weight: 600; color: var(--ink-faint); }
+.usage-bar { height: 10px; border-radius: 99px; background: var(--surface-2); overflow: hidden; margin-bottom: 8px; }
+.usage-bar span { display: block; height: 100%; border-radius: 99px; }
+.usage-sub { font-size: 12.5px; color: var(--ink-soft); margin: 0 0 8px; }
+.usage-tbl { width: 100%; font-size: 13px; border-collapse: collapse; }
+.usage-tbl td { padding: 5px 0; border-top: 1px solid var(--line); }
+.usage-tbl td:last-child { text-align: right; color: var(--ink-soft); }
+
+/* 분류 작업 단계 (lib/workSteps.ts) */
+.wk-box { margin: 10px 0; }
+.wk-count { font-style: normal; color: var(--ink-faint); font-weight: 600; margin-left: 4px; }
+.wk-steps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.wk-step { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 11px 5px 5px; font-size: 13px; font-weight: 600; color: var(--ink-soft); cursor: pointer; }
+.wk-step:disabled { cursor: default; }
+.wk-dot { width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--surface-2); font-size: 11px; font-weight: 800; }
+.wk-step.done { background: color-mix(in srgb, var(--st-done) 12%, transparent); border-color: transparent; color: var(--ink); }
+.wk-step.done .wk-dot { background: var(--st-done); color: #fff; }
+.wk-step.next { border-color: var(--primary); color: var(--primary); }
+.wk-sub { color: var(--ink-soft); }
+.wk-preview { font-size: 12.5px; color: var(--ink-soft); margin: 6px 0 0; }

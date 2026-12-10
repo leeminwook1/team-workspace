@@ -24,7 +24,7 @@ export default async function ResourcesPage() {
       .populate("managerId", "name")
       .sort({ name: 1 })
       .lean(),
-    Team.find({ isActive: true }).sort({ order: 1, createdAt: 1 }).lean(),
+    Team.find({ isActive: true, ...(["admin"].includes((session.user as any).role) ? {} : { $or: [{ isTest: { $ne: true } }, { _id: (session.user as any).teamId ?? null }] }) }).sort({ order: 1, createdAt: 1 }).lean(),
     User.findById((session.user as any).id).select("favResources").lean(),
   ]);
 

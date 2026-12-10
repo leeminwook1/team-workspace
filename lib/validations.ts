@@ -143,6 +143,7 @@ export const eventUpdateSchema = z.object({
   stage: z.enum(["plan", "prep", "rehearsal", "day", "wrap"]).optional(),
   milestones: z.array(eventMilestoneSchema).max(40, "마일스톤은 40개까지예요").optional(),
   applyTemplate: z.enum(["seminar", "gathering", "exhibition", "concert", "class"]).optional(), // 템플릿 마일스톤·할 일 더하기
+  baseUpdatedAt: z.string().optional(), // 화면이 불러온 시점 — 그 뒤에 다른 사람이 목록을 고쳤으면 덮어쓰지 않는다
 });
 
 const directiveTargetSchema = z.object({
@@ -310,6 +311,7 @@ export const categorySchema = z.object({
   teamId: objectId.nullable().optional().default(null), // 과 전용 분류 (null = 전체 공통)
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "색상 형식: #RRGGBB"),
   isShoot: z.boolean().optional(), // 📸 촬영 분류
+  steps: z.array(z.string().max(20)).max(8).optional(), // 작업 단계 (lib/workSteps.ts)
 });
 
 export const reservationSchema = z.object({

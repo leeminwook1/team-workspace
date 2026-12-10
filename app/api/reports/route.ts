@@ -7,6 +7,7 @@ import { json, limitWrites, requireActiveUser } from "@/lib/api";
 import { canSeeReport, filledSectionsSchema, periodOf, seesAllDocs, validPeriod, type ReportKind } from "@/lib/docs";
 import { isDeptLead } from "@/lib/permissions";
 import { touchChanged } from "@/lib/changes";
+import { testDeptIds } from "@/lib/dept";
 
 const KINDS = ["daily", "weekly", "monthly"] as const;
 const saveSchema = z.object({ kind: z.enum(KINDS), period: z.string(), sections: filledSectionsSchema.min(1) });
@@ -45,6 +46,8 @@ export async function GET(req: Request) {
 
   // 아직 안 낸 사람 — 부장단은 과장·부과장, 과장은 우리 과 사람
   const who: any = { status: "active", ...(team ? { teamId: team } : {}), role: all && !team ? { $in: ["leader", "vice_leader"] } : { $in: ["leader", "vice_leader", "member"] } };
+  const tests = (await testDeptIds()).filter((t) => t !== String(user.teamId));
+  if (tests.length && user.role !== "admin" && !team) who.teamId = { $nin: tests };
   const people: any[] = await User.find(who).select("name role teamId").populate("teamId", "name").lean();
   const done = new Set(visible.map((r: any) => String(r.userId?._id)));
   const missing = people.filter((p) => !done.has(String(p._id)) && String(p._id) !== user.id).map((p) => ({ id: String(p._id), name: p.name, role: p.role, team: p.teamId?.name ?? "" }));

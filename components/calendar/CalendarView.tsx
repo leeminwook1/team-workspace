@@ -43,6 +43,7 @@ type TaskItem = {
   resources?: { id: string; name: string; ownerId?: string; ownerName?: string }[]; // 연동된 대여 장비 (+장비별 담당자)
   program?: ProgramRow[]; // 식순·타임테이블 (촬영 등)
   pipeline?: PipelineState | null; // 촬영 진행 관리 (촬영→백업→셀렉→보정→보고)
+  work?: { name: string; doneAt: string | null }[]; // 분류 작업 단계 (예: 시안→검토→확정)
   linkGroup?: string | null; // 다른 과와 연결된 같은 일정 묶음
   links?: TaskLink[]; // 연결된 다른 과 일정
   merged?: TaskItem[]; // 부장단 화면 — 하나로 묶어 보여준 다른 과 일정
@@ -656,6 +657,44 @@ function namesLabel(names: string[]) {
   return names.length > 4 ? `${names.slice(0, 4).join("·")} 외 ${names.length - 4}명` : names.join("·");
 }
 
+/** 작업 단계 한 줄 — "검토 중 · 2/5" (다 하면 "완료 5/5") */
+function workLine(w: { name: string; doneAt: string | null }[]) {
+  const done = w.filter((x) => x.doneAt).length;
+  const next = w.find((x) => !x.doneAt);
+  return next ? `${next.name} 차례 · ${done}/${w.length}` : `완료 ${done}/${w.length}`;
+}
+
+/* ── 분류 작업 단계 — 앞에서부터 차례로 체크 (뒤를 누르면 앞도 함께, 완료를 누르면 그 뒤까지 풀림) ── */
+function WorkStepper({ taskId, initial, canStep, onChanged }: { taskId: string; initial: { name: string; doneAt: string | null }[]; canStep: boolean; onChanged: () => void }) {
+  const [w, setW] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  async function toggle(i: number) {
+    if (!canStep || busy) return;
+    setBusy(true); setErr("");
+    const res = await fetch(`/api/tasks/${taskId}/work`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ index: i, done: !w[i].doneAt }) }).catch(() => null);
+    const d = await res?.json().catch(() => ({}));
+    setBusy(false);
+    if (!res?.ok) { setErr(d?.error ?? "저장하지 못했어요."); return; }
+    setW(d.work); onChanged();
+  }
+  const done = w.filter((x) => x.doneAt).length;
+  return (
+    <div className="wk-box">
+      <div className="ps-head"><div className="detail-status-label" style={{ margin: 0 }}>작업 단계 <em className="wk-count">{done}/{w.length}</em></div></div>
+      <div className="wk-steps">
+        {w.map((s, i) => (
+          <button key={i} type="button" className={`wk-step${s.doneAt ? " done" : ""}${!s.doneAt && i === done ? " next" : ""}`} disabled={!canStep || busy}
+            onClick={() => toggle(i)} title={s.doneAt ? `${new Date(s.doneAt).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })} 완료 — 누르면 취소` : "누르면 완료"}>
+            <span className="wk-dot">{s.doneAt ? "✓" : i + 1}</span>{s.name}
+          </button>
+        ))}
+      </div>
+      {err && <p className="err-msg">{err}</p>}
+    </div>
+  );
+}
+
 /** 응답 현황 한 줄 — "✅ 가능 이정민 · ❌ 불가 3" (가능·참석한 사람은 이름, 나머지는 수) */
 function rsvpLine(t: TaskItem): string | null {
   const r = t.rsvp;
@@ -767,6 +806,7 @@ function MobileMonthCal({ monthDate, tasks, selected, onSelect, onTaskClick, onA
                   {(!t.rsvp || t.rsvp.kind === "shoot") && t.assignees.length > 0 && ` · ${namesLabel(t.assignees.map((a) => a.name))}`}
                 </span>
                 {rsvpLine(t) && <span className="mc-item-sub mc-item-att">{rsvpLine(t)}</span>}
+                    {(t.work?.length ?? 0) > 0 && <span className="mc-item-sub wk-sub">🧩 {workLine(t.work!)}</span>}
               </span>
               <span className={`wbadge${t.status === "in_progress" ? " prog" : t.status === "done" ? " done" : ""}`}>{stLabel}</span>
             </button>
@@ -822,6 +862,7 @@ function MobileWeekList({ weekStart, tasks, onTaskClick, onAddAt }: {
                       {t.assignees.length > 0 && ` · ${t.assignees.map((a) => a.name).join(", ")}`}
                     </span>
                     {rsvpLine(t) && <span className="mc-item-sub mc-item-att">{rsvpLine(t)}</span>}
+                    {(t.work?.length ?? 0) > 0 && <span className="mc-item-sub wk-sub">🧩 {workLine(t.work!)}</span>}
                   </span>
                   <span className={`wbadge${t.status === "in_progress" ? " prog" : t.status === "done" ? " done" : ""}`}>{stLabel}</span>
                 </button>
@@ -2150,6 +2191,9 @@ function TaskDetailModal({
         {/* 모임 참석 확인 */}
         <RsvpPanel taskId={task.id} initialOn={!!task.rsvp} canEdit={canEdit} onChanged={onChanged}
           askKind={(task.pipeline || isShootCategory(task.category?.name, task.category?.isShoot)) && task.assignees.length === 0 ? "shoot" : "meeting"} />
+
+        {/* 분류 작업 단계 — 담당자·수정 권한자가 체크 */}
+        {(task.work?.length ?? 0) > 0 && <WorkStepper taskId={task.id} initial={task.work!} canStep={canStatus || isAssignee} onChanged={onChanged} />}
 
         {/* 회의·모임 일정 — 회의록 쓰기/보기 (제목·날짜·장소·참석자가 채워진 채로) */}
         {(/회의|모임/.test(task.category?.name ?? "") || task.rsvp?.kind === "meeting") && (

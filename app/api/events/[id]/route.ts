@@ -54,6 +54,7 @@ function serializeFull(e: any) {
       must: !!p.must,
     })),
     createdAt: e.createdAt,
+    updatedAt: e.updatedAt,
     closedAt: e.closedAt ?? null,
     type: e.type ?? "",
     stage: e.stage ?? "plan",
@@ -123,6 +124,14 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (!canManageEventDoc(user, (ev.teamIds ?? []).map(String))) return json({ error: "행사를 수정할 권한이 없습니다." }, 403);
 
   const d = parsed.data;
+  // 동시 편집 — 화면을 불러온 뒤 다른 사람이 할 일·식순·포지션·마일스톤을 고쳤으면 통째 저장으로 덮어쓰지 않는다
+  // (내가 연달아 고친 것은 괜찮다 — 마지막으로 고친 사람이 나면 통과)
+  const listEdit = d.items !== undefined || d.program !== undefined || d.positions !== undefined || d.milestones !== undefined;
+  if (listEdit && d.baseUpdatedAt && ev.updatedAt && ev.updatedAt.getTime() > Date.parse(d.baseUpdatedAt) + 500
+      && ev.editedBy && String(ev.editedBy) !== user.id) {
+    return json({ error: "그 사이 다른 사람이 이 행사를 고쳤어요. 최신 내용으로 다시 불러왔으니 다시 한번 해 주세요.", conflict: true }, 409);
+  }
+  if (listEdit) ev.editedBy = user.id;
   // 행사 종료(보관) / 재개
   if (d.closed !== undefined) {
     ev.closedAt = d.closed ? new Date() : null;
@@ -281,7 +290,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   } else {
     await touchChanged("event"); // 투두 이동도 다른 사람 화면에 즉시 반영
   }
-  return json({ id: String(ev._id) });
+  return json({ id: String(ev._id), updatedAt: ev.updatedAt });
 }
 
 // DELETE /api/events/:id — admin·과장·부과장 또는 등록자 본인

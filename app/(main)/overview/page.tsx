@@ -9,7 +9,7 @@ import { Reservation } from "@/models/Reservation";
 import { CollabRequest } from "@/models/CollabRequest";
 import { User } from "@/models/User";
 import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
-import { getDepts } from "@/lib/dept";
+import { getDepts, visibleDepts } from "@/lib/dept";
 import { weekStart } from "@/lib/weeklyReport";
 import { pipeOf, pipeQuery } from "@/lib/pipelines";
 
@@ -27,7 +27,7 @@ export default async function OverviewPage() {
   await connectDB();
   const now = new Date();
   const mon = weekStart(now), sun = new Date(mon.getTime() + 7 * DAY);
-  const depts = await getDepts();
+  const depts = await visibleDepts(user);
 
   const cards = await Promise.all(depts.map(async (d) => {
     const team = d.id;

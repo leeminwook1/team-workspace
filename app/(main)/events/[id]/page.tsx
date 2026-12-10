@@ -21,7 +21,7 @@ export default async function EventDetailPage({ params }: { params: { id: string
   // 행사 존재 확인 + 팀 목록 — 독립 쿼리라 병렬로 (수정 모달에서 팀 추가용 전체 활성 팀 전달)
   const [ev, allTeams] = await Promise.all([
     Event.findById(params.id).lean() as Promise<any>,
-    Team.find({ isActive: true }).sort({ order: 1, createdAt: 1 }).lean(),
+    Team.find({ isActive: true, ...(user.role === "admin" ? {} : { $or: [{ isTest: { $ne: true } }, { _id: user.teamId ?? null }] }) }).sort({ order: 1, createdAt: 1 }).lean(),
   ]);
   if (!ev) redirect("/events");
   const teamIds = (ev.teamIds ?? []).map(String);

@@ -2,7 +2,7 @@ import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import type { SessionUser } from "@/lib/permissions";
-import { featuresFor, getDepts } from "@/lib/dept";
+import { featuresFor, getDepts, visibleDepts } from "@/lib/dept";
 import AssignmentBoard from "@/components/assignments/AssignmentBoard";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export default async function AssignmentsPage() {
   if (!(await featuresFor(user)).assignments) redirect("/home");
 
   // 출제 가능한 과 — admin: 과제를 쓰는 전체 과 / 과장·부과장: 소속 과
-  const depts = (await getDepts()).filter((d) => d.features.assignments);
+  const depts = (await visibleDepts(user)).filter((d) => d.features.assignments);
   let manageTeams: { id: string; name: string; color: string }[] = [];
   if (user.role === "admin") {
     manageTeams = depts.map((d) => ({ id: d.id, name: d.name, color: d.color }));

@@ -8,7 +8,7 @@ import { Category } from "@/models/Category";
 import { User } from "@/models/User";
 import { BOARD_ROLES, canViewAllTeams, type SessionUser } from "@/lib/permissions";
 import { teamFilter } from "@/lib/scope";
-import { getDepts } from "@/lib/dept";
+import { getDepts, visibleDepts } from "@/lib/dept";
 import { DeptTabs } from "@/components/DeptTabs";
 import { DEFAULT_STEPS as STEP_KEYS, STEP_LABEL, SHOOT_CAT_QUERY } from "@/lib/pipeline";
 import { pipeOf } from "@/lib/pipelines";
@@ -41,7 +41,7 @@ export default async function ShootsPage({ searchParams }: { searchParams: { q?:
   await connectDB();
   // 촬영 목록은 촬영 진행을 쓰는 과(사진과)만 — 다른 과 일정·사람은 나오지 않는다
   const isOrg = canViewAllTeams(user);
-  const pipeDepts = (await getDepts()).filter((d) => d.features.pipeline);
+  const pipeDepts = (await visibleDepts(user)).filter((d) => d.features.pipeline);
   const depts = pipeDepts.map((d) => ({ id: d.id, name: d.name, color: d.color }));
   const stepsBy = new Map(pipeDepts.map((d) => [d.id, d.pipelineSteps]));
   const deptIds = depts.map((d) => d.id);

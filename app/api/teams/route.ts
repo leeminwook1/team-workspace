@@ -11,7 +11,9 @@ export async function GET() {
   if (error) return error;
 
   await connectDB();
-  const teams = await Team.find({ isActive: true }).sort({ order: 1, createdAt: 1 }).lean();
+  // 테스트과는 관리자·그 과 사람에게만
+  const teams = (await Team.find({ isActive: true }).sort({ order: 1, createdAt: 1 }).lean() as any[])
+    .filter((t) => !t.isTest || user.role === "admin" || String(user.teamId) === String(t._id));
   return json({
     teams: teams.map((t: any) => ({
       id: String(t._id),

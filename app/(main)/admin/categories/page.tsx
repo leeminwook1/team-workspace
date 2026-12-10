@@ -28,7 +28,7 @@ export default async function AdminCategoriesPage() {
     <CategoryManager
       depts={depts.map((d) => ({ id: d.id, name: d.name, color: d.color }))}
       lockedDept={orgWide ? null : user.teamId}
-      initial={cats.map((c: any) => ({ id: String(c._id), name: c.name, color: c.color, isActive: c.isActive, isShoot: isShootCategory(c.name, c.isShoot), teamId: c.teamId ? String(c.teamId) : null }))}
+      initial={cats.map((c: any) => ({ id: String(c._id), name: c.name, color: c.color, isActive: c.isActive, isShoot: isShootCategory(c.name, c.isShoot), steps: c.steps ?? [], teamId: c.teamId ? String(c.teamId) : null }))}
     />
   );
 }

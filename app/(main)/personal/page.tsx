@@ -6,6 +6,7 @@ import { User } from "@/models/User";
 import "@/models/Team";
 import { isDeptLead, DEPT_LEADS, type SessionUser } from "@/lib/permissions";
 import { LazyPersonalCalendar as PersonalCalendar } from "@/components/LazyLoad";
+import { testDeptIds } from "@/lib/dept";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ export default async function PersonalPage() {
       .populate("teamId", "name").select("name teamId").sort({ name: 1 }).lean();
     viewables = members.map((m) => ({ id: String(m._id), name: m.name, teamName: m.teamId?.name ?? "" }));
   } else if (["manager", "deputy", "secretary"].includes(user.role)) {
-    const leaders: any[] = await User.find({ role: "leader", status: "active", _id: { $ne: user.id } })
+    const leaders: any[] = await User.find({ role: "leader", status: "active", _id: { $ne: user.id }, teamId: { $nin: await testDeptIds() } })
       .populate("teamId", "name").select("name teamId").sort({ name: 1 }).lean();
     viewables = leaders.map((m) => ({ id: String(m._id), name: m.name, teamName: m.teamId?.name ?? "" }));
   }

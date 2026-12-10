@@ -5,7 +5,7 @@ import { Category } from "@/models/Category";
 import { authOptions } from "@/lib/auth";
 import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
 import { ownOrSharedFilter } from "@/lib/scope";
-import { featuresFor } from "@/lib/dept";
+import { featuresFor, hideTest } from "@/lib/dept";
 import { normalizeSteps, isShootCategory } from "@/lib/pipeline";
 import { LazyCalendarView as CalendarView } from "@/components/LazyLoad";
 
@@ -24,7 +24,7 @@ export default async function CalendarPage() {
 
   // 조회 권한: 부장단·관리자 → 전체 과 / 그 외 → 소속 과만
   const visible = canViewAllTeams(user)
-    ? all
+    ? hideTest(all.map((t: any) => ({ ...t, id: String(t._id) })), user)
     : all.filter((t: any) => user.teamId && String(t._id) === user.teamId);
 
   return (
