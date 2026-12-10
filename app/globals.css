@@ -4043,3 +4043,38 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .pj-teams em { font-style: normal; color: var(--ink-faint); }
 .pj-ms { font-size: 12px; color: #7c5cff; font-weight: 600; }
 .pj-done .dash-row-title { color: var(--ink-faint); text-decoration: line-through; }
+
+/* 행사 — 마일스톤 회차·유형, 프로젝트 색, 상시 */
+.evp-ms-round { margin-right: 4px; color: #7c5cff; }
+.evp-ms-type { font-style: normal; font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; margin-left: 6px; }
+.evp-ms-extra { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; margin-top: -2px; }
+.evp-ms-extra input { width: 130px; }
+.evf-colors { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.evf-color { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.evf-color.on { outline: 2px solid var(--ink); outline-offset: 2px; }
+.evf-color.none { width: auto; padding: 0 10px; border-radius: 999px; background: var(--surface-2); border-color: var(--line); font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+.evf-check { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink-soft); margin-top: 8px; font-weight: 500; }
+
+/* 행사 간트 — 일 단위·마일스톤·겹침 (components/events/EventTimeline.tsx) */
+.tl-head.tl-track.daily { height: 48px; align-items: stretch; }
+.tl-head.tl-track.daily .tl-month { height: 22px; bottom: auto; justify-content: flex-start; padding-left: 6px; font-size: 12px; background: var(--surface-2); z-index: 1; }
+.tl-day { position: absolute; top: 22px; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--ink-soft); border-left: 1px solid color-mix(in srgb, var(--line) 60%, transparent); line-height: 1.1; }
+.tl-day em { font-style: normal; font-size: 10px; font-weight: 600; color: var(--ink-faint); }
+.tl-day.sun { color: #e5484d; background: color-mix(in srgb, #e5484d 5%, transparent); }
+.tl-day.sat { color: #3b82f6; background: color-mix(in srgb, #3b82f6 5%, transparent); }
+.tl-day.today { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+.tl-day.over { background: color-mix(in srgb, var(--danger) 22%, transparent); color: var(--danger); box-shadow: inset 0 -3px 0 var(--danger); }
+.tl-overband { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--danger) 7%, transparent); pointer-events: none; }
+.tl-dot.star { width: auto; height: auto; margin-left: -7px; top: 8px; background: none !important; box-shadow: none; font-size: 16px; line-height: 1; }
+.tl-ms { position: absolute; top: 9px; margin-left: -6px; font-size: 13px; line-height: 1; text-shadow: 0 0 2px var(--surface), 0 0 2px var(--surface); white-space: nowrap; z-index: 1; }
+.tl-ms em { font-style: normal; font-size: 10.5px; font-weight: 700; margin-left: 2px; }
+.tl-ms.done { opacity: .45; }
+.tl-row.held > .tl-name { color: var(--ink-faint); }
+.tl-row.held .tl-ev, .tl-row.held .tl-dot { filter: grayscale(1); opacity: .5; }
+.tl-section { grid-column: 1 / -1; padding: 8px 12px; font-size: 12px; font-weight: 800; color: var(--ink-soft); background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.tl-always { position: absolute; left: 0; right: 0; top: 14px; height: 8px; border-radius: 4px; opacity: .25; background-image: repeating-linear-gradient(90deg, transparent 0 8px, rgba(255,255,255,.6) 8px 12px); }
+.tl-always.held { filter: grayscale(1); }
+.tl-lg-ms { color: #7c5cff; margin-left: 6px; }
+.tl-lg-over { background: color-mix(in srgb, var(--danger) 30%, transparent); }
+.tl-over-note { font-size: 12.5px; color: var(--danger); background: var(--danger-soft); border-radius: 10px; padding: 8px 12px; margin: 0 0 10px; }
+.evf-overlap { font-size: 12.5px; color: var(--danger); background: var(--danger-soft); border-radius: 10px; padding: 8px 10px; margin: -4px 0 12px; }

@@ -46,6 +46,9 @@ const EventMilestoneSchema = new Schema(
     date: { type: Date, default: null },
     done: { type: Boolean, default: false },
     doneAt: { type: Date, default: null },
+    time: { type: String, default: "", maxlength: 20 }, // 시간 (예: "14-18", "19:00")
+    round: { type: String, default: "", maxlength: 6 }, // 회차 (예: "①", "2차")
+    mtype: { type: String, enum: ["", "check", "rehearsal", "meeting", "deadline"], default: "" }, // 점검·리허설·회의·마감
   },
   { _id: true }
 );
@@ -59,6 +62,9 @@ const EventSchema = new Schema(
     managerId: { type: Schema.Types.ObjectId, ref: "User", default: null }, // 총괄 책임자 (없으면 만든 사람으로 본다)
     type: { type: String, enum: ["", "seminar", "gathering", "exhibition", "concert", "class"], default: "" }, // 행사 유형 (lib/eventTemplates.ts)
     stage: { type: String, enum: ["plan", "prep", "rehearsal", "day", "wrap"], default: "plan" }, // 진행 단계
+    color: { type: String, default: "" }, // 프로젝트 색 (#RRGGBB, 비면 과 색) — 간트·카드
+    ongoing: { type: Boolean, default: false }, // 상시 프로젝트 — 행사일 없이 계속
+    onHold: { type: Boolean, default: false }, // 보류
     milestones: { type: [EventMilestoneSchema], default: [] },
     eventDate: { type: Date, default: null }, // 행사일 → D-day (여러 날 행사면 첫날)
     endDate: { type: Date, default: null }, // 여러 날 행사의 마지막 날 (연간 흐름 차트)

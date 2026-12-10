@@ -10,7 +10,12 @@ import { EVENT_STAGES, EVENT_TEMPLATES, EVENT_TYPES, offsetLabel, type EventStag
 
 type Team = { id: string; name: string; color: string };
 type Item = { id: string; title: string; status: "todo" | "doing" | "hold" | "review" | "done"; teamId?: string | null; assignee: { id: string; name: string } | null; dueDate: string | null; note: string; ownerId?: string | null };
-export type Milestone = { id: string; title: string; offset: number | null; date: string | null; done: boolean };
+export type Milestone = { id: string; title: string; offset: number | null; date: string | null; done: boolean; time?: string; round?: string; mtype?: "" | "check" | "rehearsal" | "meeting" | "deadline" };
+export const MTYPE: Record<string, { label: string; color: string }> = {
+  check: { label: "점검", color: "#f0466e" }, rehearsal: { label: "리허설", color: "#7c5cff" },
+  meeting: { label: "회의", color: "#12b3a6" }, deadline: { label: "마감", color: "#e8951b" },
+};
+const ROUNDS = ["", "①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧"];
 
 const KST = 9 * 3600_000;
 const ymd = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() + KST).toISOString().slice(0, 10) : "");
@@ -112,9 +117,12 @@ export function MilestonesCard({ milestones, eventDate, type, canEdit, onSave, o
               <li key={m.id} className={`evp-ms-row${m.done ? " done" : ""}${late ? " late" : ""}${next?.id === m.id ? " next" : ""}`}>
                 <button type="button" className="evp-ms-check" disabled={!canEdit} aria-pressed={m.done} title={m.done ? "완료 취소" : "완료"}
                   onClick={() => canEdit && onSave(milestones.map((x) => (x.id === m.id ? { ...x, done: !x.done } : x)))}>{m.done ? "✓" : "◆"}</button>
-                <span className="evp-ms-title">{m.title}</span>
+                <span className="evp-ms-title">
+                  {m.round && <b className="evp-ms-round">{m.round}</b>}{m.title}
+                  {m.mtype && MTYPE[m.mtype] && <em className="evp-ms-type" style={{ color: MTYPE[m.mtype].color, background: `color-mix(in srgb, ${MTYPE[m.mtype].color} 12%, transparent)` }}>{MTYPE[m.mtype].label}</em>}
+                </span>
                 <span className="evp-ms-when">
-                  {m.date ? md(m.date) : "날짜 미정"}
+                  {m.date ? md(m.date) : "날짜 미정"}{m.time ? ` ${m.time}` : ""}
                   {m.offset !== null && <em>{offsetLabel(m.offset)}</em>}
                   {late && <b className="evp-late"> 지남</b>}
                 </span>
@@ -165,6 +173,16 @@ function MilestonesModal({ initial, eventDate, onClose, onSave }: { initial: Mil
               <DateField value={ymd(r.date)} onChange={(v) => set(i, { date: v ? new Date(`${v}T00:00:00+09:00`).toISOString() : null })} />
             )}
             <button type="button" className="wb-del" aria-label="지우기" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>✕</button>
+            <div className="evp-ms-extra">
+              <select value={r.round ?? ""} onChange={(e) => set(i, { round: e.target.value })} aria-label="회차">
+                {ROUNDS.map((x) => <option key={x} value={x}>{x || "회차 없음"}</option>)}
+              </select>
+              <input value={r.time ?? ""} onChange={(e) => set(i, { time: e.target.value })} placeholder="시간 (예: 14-18)" maxLength={20} />
+              <select value={r.mtype ?? ""} onChange={(e) => set(i, { mtype: e.target.value as Milestone["mtype"] })} aria-label="유형">
+                <option value="">유형 없음</option>
+                {Object.entries(MTYPE).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+              </select>
+            </div>
           </div>
         ))}
         {rows.length < 40 && <button type="button" className="pe-more" onClick={() => setRows((rs) => [...rs, { id: "", title: "", offset: eventDate ? -7 : null, date: eventDate ? null : new Date().toISOString(), done: false }])}>+ 마일스톤 추가</button>}

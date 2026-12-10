@@ -19,6 +19,7 @@ function serializeSummary(e: any, meId: string, childCount = 0, myTeam: string |
     title: e.title,
     type: e.type ?? "",
     stage: e.stage ?? "plan",
+    color: e.color ?? "", ongoing: !!e.ongoing, onHold: !!e.onHold,
     milestonesTotal: (e.milestones ?? []).length,
     milestonesDone: (e.milestones ?? []).filter((m: any) => m.done).length,
     teams: (e.teamIds ?? []).filter(Boolean).map((tm: any) => ({ id: String(tm._id ?? tm), name: tm.name ?? "", color: tm.color ?? "#8b95a1" })),
@@ -121,6 +122,8 @@ export async function POST(req: Request) {
     ...(d.brief ? { brief: d.brief } : {}),
     // 행사 유형 템플릿 — 마일스톤(행사일 기준)과 기본 할 일(만든 과)을 깐다
     type: d.type ?? "",
+    color: d.color ?? "",
+    ongoing: !!d.ongoing,
     managerId: user.id, // 총괄 책임자 — 처음엔 만든 사람
     milestones: isEventType(d.type) ? EVENT_TEMPLATES[d.type].milestones.map(([title, offset]) => ({ title, offset })) : [],
     items: isEventType(d.type) ? EVENT_TEMPLATES[d.type].items.map((title) => ({ title, status: "todo", teamId: deptId })) : [],

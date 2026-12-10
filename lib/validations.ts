@@ -107,6 +107,8 @@ export const eventCreateSchema = z.object({
   parentId: objectId.nullable().optional(), // 세부 행사로 만들 때 큰 행사
   force: z.boolean().optional(), // 비슷한 행사가 있어도 새로 만들기
   type: z.enum(["", "seminar", "gathering", "exhibition", "concert", "class"]).optional().default(""), // 행사 유형 — 고르면 템플릿(마일스톤·할 일)
+  color: z.string().regex(/^(#[0-9a-fA-F]{6})?$/).optional().default(""),
+  ongoing: z.boolean().optional().default(false), // 상시 프로젝트 (행사일 없음)
 });
 const eventMilestoneSchema = z.object({
   id: z.string().optional(),
@@ -114,6 +116,9 @@ const eventMilestoneSchema = z.object({
   offset: z.number().int().min(-365).max(365).nullable().optional(), // 행사일 기준 D-n
   date: z.string().nullable().optional(),
   done: z.boolean().optional().default(false),
+  time: z.string().max(20).optional().default(""),
+  round: z.string().max(6).optional().default(""),
+  mtype: z.enum(["", "check", "rehearsal", "meeting", "deadline"]).optional().default(""),
 });
 const eventItemSchema = z.object({
   id: z.string().optional(), // 기존 항목이면 _id 유지
@@ -145,6 +150,9 @@ export const eventUpdateSchema = z.object({
   stage: z.enum(["plan", "prep", "rehearsal", "day", "wrap"]).optional(),
   milestones: z.array(eventMilestoneSchema).max(40, "마일스톤은 40개까지예요").optional(),
   applyTemplate: z.enum(["seminar", "gathering", "exhibition", "concert", "class"]).optional(), // 템플릿 마일스톤·할 일 더하기
+  color: z.string().regex(/^(#[0-9a-fA-F]{6})?$/).optional(),
+  ongoing: z.boolean().optional(),
+  onHold: z.boolean().optional(),
   baseUpdatedAt: z.string().optional(), // 화면이 불러온 시점 — 그 뒤에 다른 사람이 목록을 고쳤으면 덮어쓰지 않는다
 });
 

@@ -26,6 +26,7 @@ type EventSummary = {
   childCount?: number;
   joined?: boolean;
   type?: string; stage?: string; milestonesTotal?: number; milestonesDone?: number;
+  color?: string; ongoing?: boolean; onHold?: boolean;
 };
 type Dup = { id: string; title: string; eventDate: string | null; teams: Team[]; joined: boolean };
 
@@ -81,7 +82,7 @@ export default function EventList({ teams, canManage, multiDept = false, allTeam
 
       <div className="seg" style={{ marginBottom: 14 }}>
         <button className={view === "list" ? "on" : ""} onClick={() => setView("list")}>목록</button>
-        <button className={view === "year" ? "on" : ""} onClick={() => setView("year")}>연간 흐름</button>
+        <button className={view === "year" ? "on" : ""} onClick={() => setView("year")}>간트</button>
       </div>
 
       {view === "year" ? (
@@ -99,7 +100,9 @@ export default function EventList({ teams, canManage, multiDept = false, allTeam
           const isPast = (ev: EventSummary) => !!ev.eventDate && new Date(ev.eventDate).getTime() < t0.getTime();
           const shown = mineOnly ? events.filter((e) => e.joined) : events;
           const closed = shown.filter((e) => e.closedAt);
-          const active = shown.filter((e) => !e.closedAt);
+          const held = shown.filter((e) => !e.closedAt && e.onHold);
+          const always = shown.filter((e) => !e.closedAt && !e.onHold && e.ongoing && !e.eventDate);
+          const active = shown.filter((e) => !e.closedAt && !e.onHold && !(e.ongoing && !e.eventDate));
           const ongoing = active.filter((e) => !isPast(e));
           const past = active.filter(isPast);
           const renderCard = (ev: EventSummary) => {
@@ -107,7 +110,7 @@ export default function EventList({ teams, canManage, multiDept = false, allTeam
             const pct = ev.itemsTotal ? Math.round((ev.itemsDone / ev.itemsTotal) * 100) : 0;
             const allDone = ev.itemsTotal > 0 && ev.itemsDone === ev.itemsTotal;
             return (
-              <Link href={`/events/${ev.id}`} key={ev.id} className="ev-item">
+              <Link href={`/events/${ev.id}`} key={ev.id} className="ev-item" style={ev.color ? { borderTop: `4px solid ${ev.color}` } : undefined}>
                 <div className="ev-item-top">
                   {multiDept && ev.teams.map((t) => <span key={t.id} className="dept-badge"><span className="dot" style={{ background: t.color }} />{t.name}</span>)}
                   {dday && <span className={`kb-dday ${dday.tone}`}>{dday.label}</span>}
@@ -146,6 +149,18 @@ export default function EventList({ teams, canManage, multiDept = false, allTeam
               )}
               <div className="ev-grid">{ongoing.map(renderCard)}</div>
               {ongoing.length === 0 && <p className="muted-note">진행 중인 행사가 없습니다.</p>}
+              {always.length > 0 && (
+                <>
+                  <div className="admin-section-title" style={{ marginTop: 28 }}>상시 프로젝트 {always.length}</div>
+                  <div className="ev-grid">{always.map(renderCard)}</div>
+                </>
+              )}
+              {held.length > 0 && (
+                <>
+                  <div className="admin-section-title" style={{ marginTop: 28 }}>⏸ 보류 {held.length}</div>
+                  <div className="ev-grid ev-grid-past">{held.map(renderCard)}</div>
+                </>
+              )}
               {past.length > 0 && (
                 <>
                   <div className="admin-section-title" style={{ marginTop: 28 }}>지난 행사 {past.length}</div>
@@ -196,6 +211,18 @@ export function EventFormModal({
   // 행사 과 — 새 행사만 고른다 (과장·부과장은 자기 과 하나)
   const [teamId, setTeamId] = useState(teams.length === 1 ? teams[0].id : "");
   const [type, setType] = useState<EventType | "">(""); // 새 행사 — 유형을 고르면 마일스톤·기본 할 일이 깔린다
+  const [color, setColor] = useState<string>(ev?.color ?? ""); // 프로젝트 색 (비면 과 색)
+  const [ongoing, setOngoing] = useState<boolean>(!!ev?.ongoing); // 상시 프로젝트 — 행사일 없이
+  // 날짜 겹침 경고 — 같은 기간 다른 행사 (막지는 않는다)
+  const [overlaps, setOverlaps] = useState<{ id: string; title: string; eventDate: string; teams: string[] }[]>([]);
+  useEffect(() => {
+    if (!eventDate) { setOverlaps([]); return; }
+    const t = setTimeout(() => {
+      fetch(`/api/events/overlap?date=${eventDate}${endDate ? `&end=${endDate}` : ""}${ev?.id ? `&exclude=${ev.id}` : ""}`)
+        .then((r) => (r.ok ? r.json() : { overlaps: [] })).then((d) => setOverlaps(d.overlaps ?? [])).catch(() => {});
+    }, 300);
+    return () => clearTimeout(t);
+  }, [eventDate, endDate, ev?.id]);
 
   // 비슷한 행사에 합류 — 새로 만들지 않는다
   async function joinDup(d: Dup) {
@@ -220,6 +247,7 @@ export function EventFormModal({
         body: JSON.stringify({
           title, eventDate: eventDate || null, endDate: endDate || null, prepStart: prepStart || null, location, meetTime, meetPlace, description,
           brief: { dress, caution, delivery, contact },
+          color, ongoing,
           ...(isEdit ? {} : { teamIds: teamId ? [teamId] : [], parentId: parent?.id ?? null, force, type }),
         }),
       });
@@ -271,6 +299,16 @@ export function EventFormModal({
             <label>행사명</label>
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 2026 연말 행사" required />
           </div>
+          <div className="field">
+            <label>프로젝트 색 <em className="evf-opt">간트·카드에 쓰여요 (비우면 과 색)</em></label>
+            <div className="evf-colors">
+              <button type="button" className={`evf-color none${!color ? " on" : ""}`} onClick={() => setColor("")} aria-label="과 색">과 색</button>
+              {["#3182f6", "#7c5cff", "#f0466e", "#e8951b", "#12b3a6", "#22c55e", "#0ea5e9", "#64748b"].map((c) => (
+                <button type="button" key={c} className={`evf-color${color === c ? " on" : ""}`} style={{ background: c }} onClick={() => setColor(c)} aria-label={c} />
+              ))}
+            </div>
+            <label className="evf-check"><input type="checkbox" checked={ongoing} onChange={(e) => setOngoing(e.target.checked)} /> 상시 프로젝트 (행사일 없이 계속 진행 — 목록·간트에 &lsquo;상시&rsquo;로 따로 보여요)</label>
+          </div>
           <div className="form-grid-2">
             <div className="field">
               <label>행사일</label>
@@ -281,6 +319,9 @@ export function EventFormModal({
               <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="예: 6층 대강당" />
             </div>
           </div>
+          {overlaps.length > 0 && (
+            <p className="evf-overlap">⚠ 같은 날 다른 행사가 있어요: {overlaps.map((o) => `${o.title}${o.teams.length ? `(${o.teams.join("·")})` : ""} ${new Date(o.eventDate).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })}`).join(", ")} — 사람·장비가 겹치지 않는지 확인하세요.</p>
+          )}
           {eventDate && (
             <div className="form-grid-2">
               <div className="field">

@@ -36,6 +36,7 @@ type EventFull = {
   onCalendar?: string[]; // 이 행사가 달력에 올라간 과
   myOnCalendar?: boolean; // 우리 과 달력에 이미 있음
   type?: string; stage?: EventStage; // 행사 유형·진행 단계
+  color?: string; ongoing?: boolean; onHold?: boolean; // 프로젝트 색·상시·보류
   manager?: { id: string; name: string } | null; // 총괄 책임자
   milestones?: Milestone[];
 };
@@ -215,7 +216,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   }
   function saveMilestones(rows: Milestone[]) {
     setEv((prev) => (prev ? { ...prev, milestones: rows } : prev));
-    patchEvent({ milestones: rows.map((m) => ({ id: m.id || undefined, title: m.title, offset: m.offset, date: m.offset === null ? m.date : null, done: m.done })) });
+    patchEvent({ milestones: rows.map((m) => ({ id: m.id || undefined, title: m.title, offset: m.offset, date: m.offset === null ? m.date : null, done: m.done, time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "" })) });
   }
 
   function setStatus(item: Item, status: Item["status"]) {
@@ -325,7 +326,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
         <div className="evd-head-main">
           <div className="evd-title-row">
             <h1 className="page-title evd-title">{ev.title}</h1>
-            {dday && <span className={`kb-dday ${dday.tone}`}>{dday.label}</span>}
+            {ev.onHold ? <span className="kb-dday past">⏸ 보류</span> : ev.ongoing && !ev.eventDate ? <span className="kb-dday far">상시</span> : dday && <span className={`kb-dday ${dday.tone}`}>{dday.label}</span>}
           </div>
           <div className="evd-meta">
             {ev.eventDate && <span className="evd-chip"><Icon name="calendar" size={14} />{new Date(ev.eventDate).toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" })}</span>}
@@ -342,6 +343,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
           <div className="evd-actions">
             <button className="btn btn-line btn-sm" onClick={() => setEditEvent(true)}>수정</button>
             <button className="btn btn-line btn-sm" disabled={actBusy} onClick={duplicateEvent}>복제</button>
+            <button className="btn btn-line btn-sm" onClick={() => patchEvent({ onHold: !ev.onHold })}>{ev.onHold ? "보류 풀기" : "보류"}</button>
             <button className="btn btn-line btn-sm" disabled={actBusy} onClick={toggleClosed}>{ev.closedAt ? "재개" : "종료"}</button>
             <button className="btn btn-danger btn-sm" disabled={actBusy} onClick={deleteEvent}>삭제</button>
           </div>

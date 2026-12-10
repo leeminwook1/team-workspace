@@ -59,10 +59,12 @@ function serializeFull(e: any) {
     closedAt: e.closedAt ?? null,
     type: e.type ?? "",
     stage: e.stage ?? "plan",
+    color: e.color ?? "", ongoing: !!e.ongoing, onHold: !!e.onHold,
     // 총괄 책임자 — 지정 안 했으면 만든 사람
     manager: e.managerId?.name ? { id: String(e.managerId._id), name: e.managerId.name } : e.createdBy?.name ? { id: String(e.createdBy._id), name: e.createdBy.name } : null,
     milestones: (e.milestones ?? []).map((m: any) => ({
       id: String(m._id), title: m.title, offset: m.offset ?? null, done: !!m.done,
+      time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "",
       date: milestoneDate(m, e.eventDate)?.toISOString() ?? null,
     })).sort((a: any, b: any) => (a.date ?? "9").localeCompare(b.date ?? "9")),
   };
@@ -155,6 +157,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.meetPlace !== undefined) ev.meetPlace = d.meetPlace;
   if (d.brief !== undefined) ev.brief = d.brief;
   if (d.type !== undefined) ev.type = d.type;
+  if (d.color !== undefined) ev.color = d.color;
+  if (d.ongoing !== undefined) ev.ongoing = d.ongoing;
+  if (d.onHold !== undefined) ev.onHold = d.onHold;
   if (d.stage !== undefined) ev.stage = d.stage;
   if (d.managerId !== undefined) ev.managerId = d.managerId || null; // 총괄 책임자
   // 마일스톤 — 통째로 갱신 (_id 유지). 행사일 기준(offset)이 아니면 날짜를 직접
@@ -166,6 +171,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       offset: m.offset ?? null,
       date: m.offset === null || m.offset === undefined ? (m.date ? new Date(m.date) : null) : null,
       done: !!m.done,
+      time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "",
       doneAt: m.done ? (m.id ? prevDone.get(m.id) ?? new Date() : new Date()) : null,
     }));
   }
