@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { LoadError } from "@/components/LoadError";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useAutoRefresh } from "@/components/useAutoRefresh";
+import { formSlotOf, formText, isFormTemplate } from "@/lib/reportFormText";
 
 // 업무 보고 — 일간·주간·월간. 양식은 관리자 > 양식 관리의 기본 양식.
 //  · 내 보고: 이번 기간(또는 지난 기간)을 쓰고 고친다
@@ -42,7 +43,7 @@ function periodLabel(kind: Kind, p: string) {
   return `${md(d)} ~ ${md(new Date(d.getTime() + 6 * 86400_000))} 주`;
 }
 
-export default function ReportBoard({ canReview, seesAll, teams }: { canReview: boolean; seesAll: boolean; teams: Team[] }) {
+export default function ReportBoard({ canReview, seesAll, teams, myTeam }: { canReview: boolean; seesAll: boolean; teams: Team[]; myTeam: string }) {
   const [kind, setKind] = useState<Kind>("weekly");
   const [tab, setTab] = useState<"mine" | "review">("mine");
   return (
@@ -66,9 +67,23 @@ export default function ReportBoard({ canReview, seesAll, teams }: { canReview: 
           </div>
         )}
       </div>
-      {tab === "mine" || !canReview ? <MyReports kind={kind} key={`m-${kind}`} /> : <ReviewReports kind={kind} seesAll={seesAll} teams={teams} key={`r-${kind}`} />}
+      {tab === "mine" || !canReview ? <MyReports kind={kind} myTeam={myTeam} key={`m-${kind}`} /> : <ReviewReports kind={kind} seesAll={seesAll} teams={teams} key={`r-${kind}`} />}
     </div>
   );
+}
+
+/** 월요일 키 기준 a~b일 → "11/29~12/5" */
+function formWeek(p: string, a: number, b: number) {
+  const d = (n: number) => { const x = new Date(Date.parse(`${p}T00:00:00Z`) + n * 86400_000); return `${x.getUTCMonth() + 1}/${x.getUTCDate()}`; };
+  return `${d(a)}~${d(b)}`;
+}
+
+/** 클립보드 복사 — 텔레그램·카톡에 그대로 붙여 넣기 */
+async function copyText(text: string) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {
+    const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand("copy"); ta.remove(); return ok;
+  }
 }
 
 /** 양식 칸 이름으로 달력 일정을 어디에 넣을지 — 이번 기간(한 일) / 다음 기간(할 일) / 넣지 않음 */
@@ -78,11 +93,15 @@ function slotOf(title: string): "done" | "next" | null {
   return null;
 }
 
-function MyReports({ kind }: { kind: Kind }) {
+function MyReports({ kind, myTeam }: { kind: Kind; myTeam: string }) {
   const confirm = useConfirm();
   const [period, setPeriod] = useState(currentPeriod(kind));
   const [mine, setMine] = useState<Report[]>([]);
-  const [tpl, setTpl] = useState<{ title: string; hint: string }[]>([]);
+  const [tpls, setTpls] = useState<{ id: string; name: string; isDefault: boolean; sections: { title: string; hint: string }[] }[]>([]);
+  const [tplId, setTplId] = useState(""); // 고른 양식 (여러 개일 때) — 브라우저에 기억
+  const chosen = tpls.find((t) => t.id === tplId) ?? tpls.find((t) => t.isDefault) ?? tpls[0];
+  const tpl = useMemo(() => chosen?.sections ?? [], [chosen]);
+  const isForm = isFormTemplate(tpl.map((t) => t.title));
   const [sections, setSections] = useState<Section[]>([]);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -96,8 +115,8 @@ function MyReports({ kind }: { kind: Kind }) {
         fetch(`/api/templates?kind=${kind}`).then((x) => x.json()),
       ]);
       setMine(r.reports ?? []);
-      const def = (t.templates ?? []).find((x: any) => x.isDefault) ?? t.templates?.[0];
-      setTpl(def?.sections ?? []);
+      setTpls(t.templates ?? []);
+      try { setTplId(localStorage.getItem(`rp-tpl-${kind}`) ?? ""); } catch { /* 저장소 없음 */ }
       setLoadErr(false);
     } catch { setLoadErr(true); }
   }, [kind]);
@@ -105,8 +124,21 @@ function MyReports({ kind }: { kind: Kind }) {
 
   // 달력 일정으로 채우기 — 칸 이름에 맞춰 이번 기간(한 일)·다음 기간(할 일)
   const fillFrom = useCallback(async (base: Section[], overwrite: boolean) => {
-    const d = await fetch(`/api/reports/autofill?kind=${kind}&period=${period}`).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    const form = isFormTemplate(base.map((s) => s.title));
+    const d = await fetch(`/api/reports/autofill?kind=${kind}&period=${period}${form ? "&form=1" : ""}`).then((x) => (x.ok ? x.json() : null)).catch(() => null);
     if (!d) return base;
+    if (form) {
+      let used = false;
+      const out = base.map((s) => {
+        const slot = formSlotOf(s.title);
+        const text = slot ? (d[slot] as string) : "";
+        if (!text || (!overwrite && s.body.trim())) return s;
+        used = true;
+        return { ...s, body: text };
+      });
+      setFillNote(used ? `📅 달력·행사 할 일·TODO로 채웠어요 (지난주 ${d.counts.last}건 · 금주 ${d.counts.this}건). 고쳐서 제출하세요.` : "채울 일정이 없어요.");
+      return out;
+    }
     let used = false;
     const out = base.map((s) => {
       const slot = slotOf(s.title);
@@ -138,8 +170,8 @@ function MyReports({ kind }: { kind: Kind }) {
   }, [existing?.id, existing?.updatedAt, period, tpl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function refill() {
-    const touched = sections.some((s) => slotOf(s.title) && s.body.trim());
-    if (touched && !(await confirm({ title: "달력에서 다시 불러오기", message: "한 일·할 일 칸을 달력 일정으로 바꿔 쓸까요? 지금 적은 내용은 지워져요. (다른 칸은 그대로)", confirmText: "다시 불러오기" }))) return;
+    const touched = sections.some((s) => (isForm ? formSlotOf(s.title) : slotOf(s.title)) && s.body.trim());
+    if (touched && !(await confirm({ title: "달력에서 다시 불러오기", message: isForm ? "지난주·금주·업무분장·인원 특이사항 칸을 다시 채울까요? 지금 적은 내용은 지워져요. (과장님 FB 등 다른 칸은 그대로)" : "한 일·할 일 칸을 달력 일정으로 바꿔 쓸까요? 지금 적은 내용은 지워져요. (다른 칸은 그대로)", confirmText: "다시 불러오기" }))) return;
     setSections(await fillFrom(sections, true));
   }
 
@@ -169,6 +201,15 @@ function MyReports({ kind }: { kind: Kind }) {
           {existing ? <span className="rp-state done">제출함</span> : <span className="rp-state">아직 안 씀</span>}
           <button type="button" className="btn btn-line btn-xs rp-fill" onClick={refill}>📅 달력에서 다시 불러오기</button>
         </div>
+        {tpls.length > 1 && (
+          <div className="rp-tpl">
+            <label>양식</label>
+            <select value={chosen?.id ?? ""} onChange={(e) => { setTplId(e.target.value); try { localStorage.setItem(`rp-tpl-${kind}`, e.target.value); } catch { /* 저장소 없음 */ } }}>
+              {tpls.map((t) => <option key={t.id} value={t.id}>{t.name}{t.isDefault ? " (기본)" : ""}</option>)}
+            </select>
+          </div>
+        )}
+        {isForm && <p className="rp-fill-note">🗓 양식지는 일~토로 끊어요 — 지난주 {formWeek(period, -8, -2)} · 금주 {formWeek(period, -1, 5)}</p>}
         {fillNote && <p className="rp-fill-note">{fillNote}</p>}
         {sections.map((s, i) => (
           <div className="field" key={s.title}>
@@ -177,9 +218,10 @@ function MyReports({ kind }: { kind: Kind }) {
               onChange={(e) => setSections(sections.map((x, j) => (j === i ? { ...x, body: e.target.value } : x)))} />
           </div>
         ))}
-        {msg && <p className={msg === "저장했어요." ? "ok-msg" : "err-msg"}>{msg}</p>}
+        {msg && <p className={msg.endsWith("못했어요.") || !msg.includes("했어요") ? "err-msg" : "ok-msg"}>{msg}</p>}
         <div className="modal-actions">
           {existing && <button className="btn btn-ghost" onClick={del}>삭제</button>}
+          {isForm && <button className="btn btn-line" onClick={async () => setMsg((await copyText(formText(myTeam, period, sections))) ? "양식지 모양으로 복사했어요. 텔레그램·카톡에 붙여 넣으세요." : "복사하지 못했어요.")}>📋 양식지로 복사</button>}
           <button className="btn btn-primary" disabled={busy} onClick={save}>{busy ? "저장 중…" : existing ? "고쳐서 저장" : "제출"}</button>
         </div>
       </div>
@@ -242,6 +284,9 @@ function ReviewReports({ kind, seesAll, teams }: { kind: Kind; seesAll: boolean;
                     {r.team && <span className="dept-badge"><span className="dot" style={{ background: r.team.color }} />{r.team.name}</span>}
                     <b>{r.user?.name}</b><span className="rp-role">{ROLE[r.role] ?? r.role}</span>
                     <span className="rp-time">{new Date(r.updatedAt).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                    {kind === "weekly" && isFormTemplate(r.sections.map((s) => s.title)) && (
+                      <button className="btn btn-ghost btn-xs" onClick={(e) => { const b = e.currentTarget; copyText(formText(r.team?.name ?? "", r.period, r.sections)).then((ok) => { b.textContent = ok ? "복사됨 ✓" : "복사 실패"; }); }}>📋 복사</button>
+                    )}
                   </div>
                   {r.sections.filter((s) => s.body.trim()).map((s) => (
                     <div key={s.title} className="rp-sec"><h4>{s.title}</h4><p>{s.body}</p></div>

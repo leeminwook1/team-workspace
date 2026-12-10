@@ -11,5 +11,6 @@ export default async function ReportsPage() {
   const user = (await getServerSession(authOptions))!.user as SessionUser;
   const all = seesAllDocs(user);
   const teams = all ? (await visibleDepts(user)).map((d) => ({ id: d.id, name: d.name, color: d.color })) : [];
-  return <ReportBoard canReview={all || isDeptLead(user.role)} seesAll={all} teams={teams} />;
+  const myTeam = user.teamId ? (await getDepts()).find((d) => d.id === String(user.teamId))?.name ?? "" : "";
+  return <ReportBoard canReview={all || isDeptLead(user.role)} seesAll={all} teams={teams} myTeam={myTeam} />;
 }
