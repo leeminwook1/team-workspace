@@ -29,7 +29,9 @@ export async function connectDB(): Promise<typeof mongoose> {
     cached.promise = mongoose.connect(MONGODB_URI, {
       bufferCommands: false,
       serverSelectionTimeoutMS: 8000, // 콜드스타트 시 무한 대기 방지 (기본 30s → 8s)
-      maxPoolSize: 5, // 서버리스: 함수당 커넥션 풀을 작게
+      // 한 인스턴스가 여러 요청을 같이 받는다(Fluid) — 5면 70명이 몰릴 때 쿼리가 줄을 선다 (부하 테스트 12/11).
+      // Atlas 연결 한도(500) 안에서 넉넉히
+      maxPoolSize: 20,
     });
   }
 

@@ -133,11 +133,15 @@ export default async function HomePage() {
   const savedLayout: WidgetSlot[] | null = meDoc?.homeLayout?.length ? meDoc.homeLayout.map((w: any) => ({ id: w.id, size: w.size === 2 ? 2 : 1 })) : null;
   // 부장단은 기본이 부장 홈 (프로젝트 D-day 카드·점검 대기·확인 필요·이번 주 마일스톤·밀린 일)
   const layout = (savedLayout ?? (isBoardRole(user.role) ? BOARD_LAYOUT : DEFAULT_LAYOUT)).filter((w) => (w.id === "todo" ? canUseDirectives(user) : true));
-  const board = await boardHomeData(user);
-
-  // 행사 할 일 중 내 담당 — 내 담당 업무에 함께 (부장단도 행사 할 일 담당자가 될 수 있다)
-  const myEventItems: WTask[] = (await Event.find({ deletedAt: null, closedAt: null, items: { $elemMatch: { assigneeId: user.id, status: { $ne: "done" } } } })
-    .select("title eventDate items").lean() as any[])
+  // 부장 홈 위젯(프로젝트·점검·확인 필요·마일스톤·밀린 일)을 놓은 사람만 계산 — 70명이 동시에 열 때 쿼리 줄이기
+  const BOARD_W = ["projects", "review", "memos", "weekms", "overdue"];
+  const needBoard = layout.some((w) => BOARD_W.includes(w.id));
+  // 행사 할 일 중 내 담당 — 내 담당 업무에 함께 (부장단도 행사 할 일 담당자가 될 수 있다). 부장 홈과 동시에
+  const [board, myEvents] = await Promise.all([
+    needBoard ? boardHomeData(user) : Promise.resolve({ projects: [], review: [], memos: [], weekMs: [], late: [] } as Awaited<ReturnType<typeof boardHomeData>>),
+    Event.find({ deletedAt: null, closedAt: null, items: { $elemMatch: { assigneeId: user.id, status: { $ne: "done" } } } }).select("title eventDate items").lean() as Promise<any[]>,
+  ]);
+  const myEventItems: WTask[] = myEvents
     .flatMap((e) => (e.items ?? []).filter((it: any) => String(it.assigneeId) === user.id && it.status !== "done").map((it: any) => {
       const due = new Date(it.dueDate ?? e.eventDate ?? Date.now()).toISOString();
       return { id: `ev-${String(it._id)}`, title: it.title, startDate: due, endDate: due, allDay: true, status: it.status === "doing" ? "in_progress" : "todo", priority: "normal", location: "", teams: [], category: null, href: `/events/${String(e._id)}`, sub: e.title };
