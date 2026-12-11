@@ -354,13 +354,13 @@ export default function AccountSettings({
             <ul className="tg-guide-cmds">
               <li><span className="tg-inline-code">/오늘</span> <span className="tg-inline-code">/내일</span> 오늘·내일 일정 확인 <em>(누구나)</em></li>
               <li><span className="tg-inline-code">/예약현황</span> 장비 예약 현황 <em>(누구나)</em></li>
-              <li><span className="tg-inline-code">/일정 제목 날짜 시간 담당:이름 장비:이름</span> 일정 등록 <em>(권한 필요)</em></li>
-              <li><span className="tg-inline-code">/예약 장비명 날짜 시간</span> 장비 예약 <em>(권한 필요)</em></li>
+              <li><span className="tg-inline-code">/일정 제목 날짜 시간 담당:이름 장비:이름</span> 일정 등록 <em style={{ whiteSpace: "nowrap" }}>(권한 필요)</em></li>
+              <li><span className="tg-inline-code">/예약 장비명 날짜 시간</span> 장비 예약 <em style={{ whiteSpace: "nowrap" }}>(권한 필요)</em></li>
               <li><span className="tg-inline-code">/도움말</span> 전체 명령 안내</li>
             </ul>
 
             <p className="tg-guide-note">
-              💡 알림이 오지 않으면 봇 대화방에서 <b>시작(Start)</b> 을 눌렀는지, 발급한 코드가 <b>10분</b> 안에 지났는지 확인해 보세요.
+              💡 알림이 오지 않으면 봇 대화방에서 <b>시작(Start)</b> 을 눌렀는지, 발급한 코드를 <b>10분</b>이 지나기 전에 보냈는지 확인해 보세요.
             </p>
 
             <div className="modal-actions">

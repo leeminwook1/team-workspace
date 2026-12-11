@@ -67,7 +67,7 @@ export default function ReportBoard({ canReview, seesAll, teams, myTeam }: { can
           </div>
         )}
       </div>
-      {tab === "mine" || !canReview ? <MyReports kind={kind} myTeam={myTeam} key={`m-${kind}`} /> : <ReviewReports kind={kind} seesAll={seesAll} teams={teams} key={`r-${kind}`} />}
+      {tab === "mine" || !canReview ? <MyReports kind={kind} myTeam={myTeam} lead={canReview} key={`m-${kind}`} /> : <ReviewReports kind={kind} seesAll={seesAll} teams={teams} key={`r-${kind}`} />}
     </div>
   );
 }
@@ -93,7 +93,9 @@ function slotOf(title: string): "done" | "next" | null {
   return null;
 }
 
-function MyReports({ kind, myTeam }: { kind: Kind; myTeam: string }) {
+const isFbTitle = (t: string) => /FB|피드백/i.test(t); // 과장님 FB 칸 — 과장·부과장·부장단만 쓴다
+
+function MyReports({ kind, myTeam, lead }: { kind: Kind; myTeam: string; lead: boolean }) {
   const confirm = useConfirm();
   const [period, setPeriod] = useState(currentPeriod(kind));
   const [mine, setMine] = useState<Report[]>([]);
@@ -196,7 +198,8 @@ function MyReports({ kind, myTeam }: { kind: Kind; myTeam: string }) {
       <div className="card rp-editor">
         <div className="rp-period">
           <button className="btn btn-ghost btn-xs" onClick={() => setPeriod(shift(kind, period, -1))}>‹ 이전</button>
-          <b>{periodLabel(kind, period)}</b>
+          {/* 양식지는 일~토 기준이라 제목도 금주 범위로 (위아래 주 범위가 달라 보이던 것) */}
+          <b>{isForm ? `금주 ${formWeek(period, -1, 5)}` : periodLabel(kind, period)}</b>
           <button className="btn btn-ghost btn-xs" disabled={period >= cur} onClick={() => setPeriod(shift(kind, period, 1))}>다음 ›</button>
           {existing ? <span className="rp-state done">제출함</span> : <span className="rp-state">아직 안 씀</span>}
           <button type="button" className="btn btn-line btn-xs rp-fill" onClick={refill}>📅 달력에서 다시 불러오기</button>
@@ -211,7 +214,7 @@ function MyReports({ kind, myTeam }: { kind: Kind; myTeam: string }) {
         )}
         {isForm && <p className="rp-fill-note">🗓 양식지는 일~토로 끊어요 — 지난주 {formWeek(period, -8, -2)} · 금주 {formWeek(period, -1, 5)}</p>}
         {fillNote && <p className="rp-fill-note">{fillNote}</p>}
-        {sections.map((s, i) => (
+        {sections.map((s, i) => (lead || !isFbTitle(s.title)) && (
           <div className="field" key={s.title}>
             <label>{s.title}</label>
             <textarea rows={Math.min(12, Math.max(3, s.body.split("\n").length + 1))} value={s.body} maxLength={8000} placeholder={tpl.find((t) => t.title === s.title)?.hint ?? ""}
@@ -221,7 +224,7 @@ function MyReports({ kind, myTeam }: { kind: Kind; myTeam: string }) {
         {msg && <p className={msg.endsWith("못했어요.") || !msg.includes("했어요") ? "err-msg" : "ok-msg"}>{msg}</p>}
         <div className="modal-actions">
           {existing && <button className="btn btn-ghost" onClick={del}>삭제</button>}
-          {isForm && <button className="btn btn-line" onClick={async () => setMsg((await copyText(formText(myTeam, period, sections))) ? "양식지 모양으로 복사했어요. 텔레그램·카톡에 붙여 넣으세요." : "복사하지 못했어요.")}>📋 양식지로 복사</button>}
+          {isForm && <button className="btn btn-line" onClick={async () => setMsg((await copyText(formText(myTeam, period, lead ? sections : sections.filter((x) => !isFbTitle(x.title))))) ? "양식지 모양으로 복사했어요. 텔레그램·카톡에 붙여 넣으세요." : "복사하지 못했어요.")}>📋 양식지로 복사</button>}
           <button className="btn btn-primary" disabled={busy} onClick={save}>{busy ? "저장 중…" : existing ? "고쳐서 저장" : "제출"}</button>
         </div>
       </div>
@@ -230,7 +233,7 @@ function MyReports({ kind, myTeam }: { kind: Kind; myTeam: string }) {
         {mine.length === 0 ? <p className="muted-note">아직 없어요.</p> : (
           <ul>
             {mine.map((r) => (
-              <li key={r.id}><button className={r.period === period ? "on" : ""} onClick={() => setPeriod(r.period)}>{periodLabel(kind, r.period)}</button></li>
+              <li key={r.id}><button className={r.period === period ? "on" : ""} onClick={() => setPeriod(r.period)}>{isForm ? `금주 ${formWeek(r.period, -1, 5)}` : periodLabel(kind, r.period)}</button></li>
             ))}
           </ul>
         )}

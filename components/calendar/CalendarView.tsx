@@ -1323,7 +1323,7 @@ function TaskFormModal({
           </div>
           <div className="field">
             <label>제목</label>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 홍보영상 본 촬영" required />
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 정기 회의, 행사 준비" required />
             {!isEdit && similar.length > 0 && (
               <div className="dup-warn">
                 <p className="dup-warn-head">⚠️ 비슷한 일정이 이미 있어요 — 중복 등록이 아닌지 확인하세요</p>
@@ -1819,13 +1819,13 @@ function TaskFormModal({
 
           <div className="field">
             <label>장소 (선택)</label>
-            <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="예: 성수 스튜디오 B" />
+            <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="예: 6층 대성전" />
           </div>
           {isMeetingLike(selCat?.name) && (
             <div className="field">
               <label>📋 회의 안건 (선택)</label>
               <textarea value={agenda} onChange={(e) => setAgenda(e.target.value)} rows={3} maxLength={2000}
-                placeholder={"한 줄에 하나씩\n예) 연말 행사 역할 분담\n예) 1월 촬영 일정"} />
+                placeholder={"한 줄에 하나씩\n예) 연말 행사 역할 분담\n예) 1월 일정 정리"} />
               <p className="pe-hint">참석 확인·담당자 알림에 같이 가고, 회의록 &lsquo;안건&rsquo; 칸에 미리 채워져요.</p>
             </div>
           )}
@@ -2234,7 +2234,7 @@ function TaskDetailModal({
         ) : (
           canEdit && (
             <button type="button" className="task-prog-add" onClick={() => setProgEdit(true)}>
-              <Icon name="plus" size={14} strokeWidth={2.4} /> 식순 추가 <em>(촬영 등 진행 순서)</em>
+              <Icon name="plus" size={14} strokeWidth={2.4} /> 식순 추가 <em>(행사·촬영·회의 진행 순서)</em>
             </button>
           )
         ))}

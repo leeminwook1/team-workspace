@@ -34,7 +34,7 @@ async function teamTasks(teamId: string, from: Date, to: Date, onlyUser: string 
     .select("title startDate endDate allDay status categoryId origin").populate("categoryId", "name").sort({ startDate: 1 }).limit(150).lean() as Promise<any[]>;
 }
 
-/** 양식지 칸 내용 — 과장·부과장은 과 전체, 과원(onlyUser)은 지난주·금주를 내 일정만 */
+/** 양식지 칸 내용 — 과장·부과장은 과 전체, 과원(onlyUser)은 모든 칸을 내 것만 (지난주·금주·업무분장·인원 특이사항) */
 export async function formAutofill(teamId: string, period: string, onlyUser: string | null = null) {
   const r = formRange(period);
   const dept = await getDeptById(teamId);
@@ -64,6 +64,7 @@ export async function formAutofill(teamId: string, period: string, onlyUser: str
   for (const e of events) {
     for (const it of e.items ?? []) {
       if (String(it.teamId ?? "") !== teamId || it.status === "done" || (it.visibility && it.visibility !== "all")) continue;
+      if (onlyUser && String(it.assigneeId ?? "") !== onlyUser) continue; // 과원은 내가 맡은 할 일만
       if (it.dueDate && new Date(it.dueDate) > new Date(r.thisTo.getTime() + 21 * DAY)) continue; // 3주 넘게 남은 건 빼기
       if (!it.dueDate && it.status === "todo") continue; // 마감 없고 아직 시작 안 한 건 빼기 (템플릿으로 깔린 할 일)
       push(e.title, `- ${it.title}${it.dueDate ? ` ${mdShort(it.dueDate)}까지` : ""}${it.status === "review" ? " (점검 대기)" : it.status === "hold" ? " (보류)" : ""}`);
@@ -76,7 +77,7 @@ export async function formAutofill(teamId: string, period: string, onlyUser: str
 
   // 업무분장 — 과장 → 부과장 → 과원, 사람마다 맡은 일
   const rank: Record<string, number> = { leader: 0, vice_leader: 1, member: 2 };
-  const people = members.filter((m) => m.role in rank).sort((a, b) => rank[a.role] - rank[b.role] || a.name.localeCompare(b.name, "ko"));
+  const people = members.filter((m) => m.role in rank && (!onlyUser || String(m._id) === onlyUser)).sort((a, b) => rank[a.role] - rank[b.role] || a.name.localeCompare(b.name, "ko"));
   const jobs = new Map<string, string[]>(people.map((m) => [String(m._id), []]));
   for (const e of events) for (const it of e.items ?? []) {
     if (it.status === "done" || !it.assigneeId || (it.visibility && it.visibility !== "all")) continue;
@@ -89,7 +90,7 @@ export async function formAutofill(teamId: string, period: string, onlyUser: str
   const rolesText = people.map((m, i) => `${i + 1}) ${m.name}\n${(jobs.get(String(m._id)) ?? []).join("\n") || "- "}`).join("\n");
 
   // 인원 특이사항 — 연차·출장 등 (지난주부터 3주 뒤까지)
-  const peopleText = absences.map((a) => {
+  const peopleText = absences.filter((a) => !onlyUser || String(a.userId?._id ?? a.userId) === onlyUser).map((a) => {
     const same = md(a.startDate, true) === md(a.endDate, true);
     return `- ${a.userId?.name ?? ""} ${ABSENCE_LABEL[a.type as AbsenceType] ?? a.type} ${md(a.startDate, true)}${same ? "" : `~${md(a.endDate, true)}`}${a.note ? ` (${a.note})` : ""}`;
   }).join("\n");
