@@ -97,19 +97,39 @@ export async function GET(req: Request) {
   }
 
   Object.assign(q, certaintyScope(user)); // 제안 일정은 부장단·과장만
-  const tasks = await Task.find(q)
-    .populate("teamIds", "name color")
-    .populate("categoryId", "name color isShoot")
-    .populate("assignees", "name")
-    .populate("createdBy", "name")
-    .sort({ startDate: 1 })
-    .lean();
+  // 성능 (200명 부하 테스트) — 텔레그램 메시지 번호·알림 기록처럼 목록에 안 쓰는 큰 필드는 빼고,
+  // 과 이름·색은 캐시(getDepts)에서, 담당자·등록자·참석자 이름은 한 번에 조회한다
+  const [tasks, depts] = await Promise.all([
+    Task.find(q)
+      .select("-rsvp.tgMessages -notice")
+      .populate("categoryId", "name color isShoot")
+      .sort({ startDate: 1 })
+      .lean() as Promise<any[]>,
+    getDepts(),
+  ]);
+  const deptById = new Map(depts.map((d) => [d.id, d]));
+  const userIds = new Set<string>();
+  for (const t of tasks) {
+    for (const a of t.assignees ?? []) userIds.add(String(a));
+    if (t.createdBy) userIds.add(String(t.createdBy));
+    for (const r of t.rsvp?.responses ?? []) if (r.status === "yes") userIds.add(String(r.userId)); // 참석자 이름 (달력 칸)
+  }
 
-  // 연동 장비 — 일괄 조회로 taskId → 자원 목록 매핑 (장비별 담당자 포함)
-  const linked: any[] = await Reservation.find({
-    relatedTaskId: { $in: tasks.map((t: any) => t._id) },
-    status: { $in: ["booked", "pending"] }, // 협력 과 장비 대여 요청(승인 대기)도 이 일정 장비로
-  }).populate("resourceId", "name").populate("reservedBy", "name").select("relatedTaskId resourceId reservedBy status").lean();
+  // 연동 장비·사람 이름·연결된 같은 일정 — 서로 독립이라 동시에
+  const [linked, people, links]: [any[], any[], Map<string, any[]>] = await Promise.all([
+    Reservation.find({
+      relatedTaskId: { $in: tasks.map((t: any) => t._id) },
+      status: { $in: ["booked", "pending"] }, // 협력 과 장비 대여 요청(승인 대기)도 이 일정 장비로
+    }).populate("resourceId", "name").populate("reservedBy", "name").select("relatedTaskId resourceId reservedBy status").lean() as Promise<any[]>,
+    userIds.size ? User.find({ _id: { $in: Array.from(userIds) } }).select("name").lean() as Promise<any[]> : Promise.resolve([]),
+    linksFor(tasks, user),
+  ]);
+  const nameById = new Map<string, string>(people.map((u: any) => [String(u._id), u.name]));
+  for (const t of tasks) {
+    t.teamIds = (t.teamIds ?? []).map((id: any) => { const d = deptById.get(String(id)); return d ? { _id: id, name: d.name, color: d.color } : id; });
+    t.assignees = (t.assignees ?? []).map((id: any) => ({ _id: id, name: nameById.get(String(id)) ?? "" }));
+    if (t.createdBy) t.createdBy = { _id: t.createdBy, name: nameById.get(String(t.createdBy)) ?? "" };
+  }
   const resourcesByTask = new Map<string, { id: string; name: string; ownerId?: string; ownerName?: string }[]>();
   for (const r of linked) {
     if (!r.resourceId) continue;
@@ -123,17 +143,7 @@ export async function GET(req: Request) {
     });
   }
 
-  // 모임 참석자 이름 — 참석(yes) 응답한 사람들을 한 번에 조회 (달력 칸에 이름 표시)
-  const yesIds = new Set<string>();
-  for (const t of tasks as any[]) for (const r of t.rsvp?.responses ?? []) if (r.status === "yes") yesIds.add(String(r.userId));
-  const nameById = new Map<string, string>();
-  if (yesIds.size > 0) {
-    const us: any[] = await User.find({ _id: { $in: Array.from(yesIds) } }).select("name").lean();
-    for (const u of us) nameById.set(String(u._id), u.name);
-  }
-
-  const stepsByTeam = new Map((await getDepts()).map((d) => [d.id, d.pipelineSteps]));
-  const links = await linksFor(tasks as any[], user);
+  const stepsByTeam = new Map(depts.map((d) => [d.id, d.pipelineSteps]));
   return json({ tasks: tasks.map((t: any) => serialize(t, resourcesByTask, user.id, nameById, stepsByTeam, links)) });
 }
 

@@ -1,3 +1,4 @@
+import { getDepts } from "@/lib/dept";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -78,7 +79,8 @@ export default async function HomePage() {
     canApproveUsers(user) ? User.countDocuments({ status: "pending", ...(isDeptHead(user.role) ? { teamId: user.teamId } : {}) }) : 0,
     // 6) 이번 달 업무 — 미니 달력 + 진행 현황
     noScope ? [] : Task.find(scoped({ startDate: { $lt: monthEnd }, endDate: { $gt: monthStart } }))
-      .populate("teamIds", "name color").populate("categoryId", "name color").sort({ startDate: 1 }).limit(300).lean(),
+      .select("title startDate endDate allDay status priority location teamIds categoryId") // 미니 달력에 쓰는 것만 (참석 확인·진행 기록 등 큰 필드 제외)
+      .populate("categoryId", "name color").sort({ startDate: 1 }).limit(300).lean(),
     // 7) 다가오는 일정 — 지금 이후 시작, 완료 제외
     noScope ? [] : Task.find(scoped({ startDate: { $gt: new Date() }, status: { $ne: "done" } }))
       .populate("teamIds", "name color").populate("categoryId", "name color").sort({ startDate: 1 }).limit(5).lean(),
@@ -116,6 +118,7 @@ export default async function HomePage() {
     .slice(0, 5);
 
   // ── 위젯 데이터 ──
+  const deptMap = new Map((await getDepts()).map((d) => [d.id, d]));
   const mapTask = (t: any): WTask => ({
     id: String(t._id),
     title: t.title,
@@ -125,7 +128,8 @@ export default async function HomePage() {
     status: t.status,
     priority: t.priority,
     location: t.location ?? "",
-    teams: (t.teamIds ?? []).filter(Boolean).map((tm: any) => ({ id: String(tm._id), name: tm.name, color: tm.color })),
+    // 과는 populate된 것이면 그대로, id만 있으면 캐시(getDepts)에서
+    teams: (t.teamIds ?? []).filter(Boolean).map((tm: any) => tm.name ? { id: String(tm._id), name: tm.name, color: tm.color } : { id: String(tm), name: deptMap.get(String(tm))?.name ?? "", color: deptMap.get(String(tm))?.color ?? "#8b95a1" }),
     category: t.categoryId ? { name: t.categoryId.name ?? "", color: t.categoryId.color ?? "#8b95a1" } : null,
   });
 

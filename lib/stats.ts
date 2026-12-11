@@ -25,7 +25,19 @@ function kstMonthStart(y: number, m: number) {
   return new Date(Date.UTC(y, m, 1) - KST);
 }
 
+// 통계는 무거운 집계라 5분 동안 같은 결과를 다시 쓴다 (서버 인스턴스 메모리, 200명 부하 테스트에서 가장 느렸음)
+const statsCache = new Map<string, { at: number; v: Awaited<ReturnType<typeof computeStatsRaw>> }>();
 export async function computeStats(range: StatsRange, teamId: string) {
+  const key = `${range}:${teamId}`;
+  const hit = statsCache.get(key);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.v;
+  const v = await computeStatsRaw(range, teamId);
+  statsCache.set(key, { at: Date.now(), v });
+  if (statsCache.size > 100) statsCache.delete(statsCache.keys().next().value as string);
+  return v;
+}
+
+async function computeStatsRaw(range: StatsRange, teamId: string) {
   await connectDB();
   const months = range === "3m" ? 3 : range === "6m" ? 6 : 12;
   const kst = new Date(Date.now() + KST);

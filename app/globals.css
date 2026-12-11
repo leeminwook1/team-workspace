@@ -4181,3 +4181,14 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .rsvp-all-tbl th { text-align: left; font-weight: 700; padding: 3px 4px; white-space: nowrap; }
 .rsvp-all-tbl td { padding: 3px 4px; text-align: right; white-space: nowrap; color: var(--ink-soft); }
 .rsvp-all-tbl td.wait { color: var(--danger); font-weight: 700; }
+
+/* 관리자 장비 — 세트 줄이 좁은 폰에서 글자 단위로 꺾이던 것 (본문이 줄어들지 않던 flex) · 분류 추가 버튼 화면 밖으로 */
+.set-item-main { flex: 1 1 auto; }
+.set-item-res { word-break: keep-all; overflow-wrap: anywhere; }
+.set-item .admin-item-actions { flex: none; }
+.rc-add input { min-width: 0; flex: 1 1 auto; }
+.rc-add .btn { flex: none; white-space: nowrap; }
+@media (max-width: 560px) {
+  .set-item { flex-direction: column; align-items: stretch; }
+  .set-item .admin-item-actions { justify-content: flex-end; }
+}
