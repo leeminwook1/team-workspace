@@ -422,7 +422,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
             ["📞", "연락처", ev.brief.contact],
             ["📝", "메모", ev.description],
           ];
-          const filled = rows.filter((r) => r[2].trim());
+          const filled = rows.filter((r) => (r[2] ?? "").trim());
           if (filled.length === 0 && !canManage) return null;
           return (
             <section className={`card evd-card${filled.length ? "" : " empty"}`}>

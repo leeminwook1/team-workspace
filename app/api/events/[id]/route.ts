@@ -21,12 +21,12 @@ function serializeFull(e: any, u?: SessionUser) {
   return {
     id: String(e._id),
     title: e.title,
-    description: e.description,
+    description: e.description ?? "", // 스크립트로 넣은 행사 등 칸이 없는 경우
     teams: (e.teamIds ?? []).filter(Boolean).map((tm: any) => ({ id: String(tm._id ?? tm), name: tm.name ?? "", color: tm.color ?? "#8b95a1" })),
     eventDate: e.eventDate,
     endDate: e.endDate ?? null,
     prepStart: e.prepStart ?? null,
-    location: e.location,
+    location: e.location ?? "",
     meetTime: e.meetTime ?? "",
     meetPlace: e.meetPlace ?? "",
     brief: {
