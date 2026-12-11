@@ -897,6 +897,8 @@ function TaskFormModal({
     task ? (task.teams[0] ? [task.teams[0].id] : []) : (teams.length === 1 ? [teams[0].id] : pickMyTeam(teams, myTid, false) ? [pickMyTeam(teams, myTid, false)] : [])
   );
   const curTeam = teams.find((t) => t.id === teamIds[0]);
+  // 전체 과 일정 — 부장단·관리자(과를 여럿 고를 수 있는 사람). 일정은 하나, 모든 과 달력에, 참석 확인은 과별로
+  const [allDepts, setAllDepts] = useState(false);
   // 협력 과 — 「○○과와 같이」로 공동 일정을 만든다 (두 과 달력에 함께, 두 과 사람을 담당자로)
   const partnerOpts = useMemo(() => {
     const me = depts.find((d) => d.id === teamIds[0]);
@@ -1284,6 +1286,7 @@ function TaskFormModal({
             Object.entries(resourceOwners).filter(([rid, uid]) => resourceIds.includes(rid) && assignees.has(uid))
           ),
           ...(isEdit ? {} : {
+            allDepts: allDepts || undefined,
             repeat: encodeRepeat(repeat, everyN, everyUnit),
             repeatUntil: repeat !== "none" && repeat !== "dates" && repeatUntil ? repeatUntil : undefined,
             repeatDates: repeat === "dates" ? repeatDates.filter((x) => x > startDate) : undefined,
@@ -1353,16 +1356,23 @@ function TaskFormModal({
             <div className="field">
               <label>과</label>
               <div className="tf-chips" role="radiogroup" aria-label="과">
+                {!isEdit && teams.length > 2 && (
+                  <button type="button" role="radio" aria-checked={allDepts} className={`chip chip-btn${allDepts ? " sel" : ""}`}
+                    onClick={() => { setAllDepts(true); setTeamIds([pickMyTeam(teams, myTid, false) || teams[0].id]); setPartnerIds([]); setAssignees(new Set()); setResourceIds([]); }}>
+                    🏢 전체 과
+                  </button>
+                )}
                 {(isEdit ? teams.filter((t) => teamIds.includes(t.id)) : teams).map((t) => (
                   <button
-                    type="button" role="radio" key={t.id} aria-checked={teamIds.includes(t.id)} disabled={isEdit}
-                    className={`chip chip-btn${teamIds.includes(t.id) ? " sel" : ""}`}
-                    onClick={() => { setTeamIds([t.id]); setPartnerIds([]); setAssignees(new Set()); setResourceIds([]); }}
+                    type="button" role="radio" key={t.id} aria-checked={!allDepts && teamIds.includes(t.id)} disabled={isEdit}
+                    className={`chip chip-btn${!allDepts && teamIds.includes(t.id) ? " sel" : ""}`}
+                    onClick={() => { setAllDepts(false); setTeamIds([t.id]); setPartnerIds([]); setAssignees(new Set()); setResourceIds([]); }}
                   >
                     <span className="dot" style={{ background: t.color }} />{t.name}
                   </button>
                 ))}
               </div>
+              {allDepts && <p className="pe-hint">모든 과 달력에 이 일정 하나가 올라가요(부장단 달력엔 하나로). 참석 확인을 켜면 과원 전체에게 묻고, 응답은 과마다 따로 모여요.</p>}
             </div>
           )}
 

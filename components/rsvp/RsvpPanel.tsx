@@ -29,6 +29,7 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged, askKi
   const [sum, setSum] = useState<Summary | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
   const [teams, setTeams] = useState<TeamPart[] | null>(null); // 과별 묻기
+  const [total, setTotal] = useState<{ yes: number; no: number; maybe: number; none: number; total: number } | null>(null); // 과별 응답 합계
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -40,6 +41,7 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged, askKi
     setSum(d.summary ?? null);
     setPeople(d.people ?? []);
     setTeams(d.split ? d.teams ?? [] : null);
+    setTotal(d.split ? d.total ?? null : null);
   };
   const load = useCallback(async () => {
     const res = await fetch(`/api/tasks/${taskId}/rsvp`).catch(() => null);
@@ -78,7 +80,21 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged, askKi
   if (teams) {
     return (
       <div className="rsvp-split">
-        {teams.map((t) => (
+        {/* 여러 과에 물은 일정(전체 과 일정) — 맨 위에 전체 합계와 과별 한 줄 */}
+        {total && teams.filter((t) => t.asked).length > 2 && (
+          <div className="rsvp-all">
+            <div className="rsvp-all-head">
+              <b>{teams[0]?.summary?.kind === "shoot" ? "촬영 가능 여부" : "참석 확인"} 전체</b>
+              <span>✅ {total.yes} · ❌ {total.no}{total.maybe ? ` · 🤔 ${total.maybe}` : ""} · ⏳ 미응답 {total.none} <em>(총 {total.total}명)</em></span>
+            </div>
+            <table className="rsvp-all-tbl"><tbody>
+              {teams.filter((t) => t.asked && t.summary && t.summary.total > 0).map((t) => (
+                <tr key={t.id}><th>{t.name}</th><td>✅ {t.summary!.yes}</td><td>❌ {t.summary!.no}</td><td>🤔 {t.summary!.maybe}</td><td className={t.summary!.none ? "wait" : ""}>⏳ {t.summary!.none}</td></tr>
+              ))}
+            </tbody></table>
+          </div>
+        )}
+        {teams.filter((t) => !(t.asked && t.summary && t.summary.total === 0)).map((t) => ( // 물을 사람이 없는 과(부장단 등)는 숨김
           <div key={t.id} className="rsvp-team">
             {t.asked && t.summary ? (
               <Body sum={t.summary} people={t.people} teamName={t.name} canEdit={canEdit && t.canManage} busy={busy}

@@ -20,6 +20,8 @@ const UserSchema = new Schema(
       default: "pending", // 가입 = 승인 대기
       index: true,
     },
+    // 모바일 하단 메뉴 — 고른 메뉴 주소(최대 5개, 순서대로). 비어 있으면 기본 (components/NavLinks.tsx)
+    mobileNav: { type: [String], default: undefined },
     // 홈 위젯 배치 — 순서대로 렌더, size: 1(반폭)|2(전폭). 비어 있으면 기본 배치 사용
     homeLayout: {
       type: [{ _id: false, id: { type: String, required: true }, size: { type: Number, default: 1 } }],

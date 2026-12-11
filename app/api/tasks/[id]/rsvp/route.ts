@@ -65,7 +65,9 @@ async function detail(task: any, user: SessionUser) {
     summary: asked.has(tid) ? rsvpSummary(task.rsvp, user.id, undefined, tid) : null,
     people: asked.has(tid) ? await people(task, tid) : [],
   })));
-  return { split: true, summary: rsvpSummary(task.rsvp, user.id), teams };
+  // 전체 취합 — 과별 응답을 더한 값 (부장단이 한눈에)
+  const total = teams.reduce((a, t: any) => (t.summary ? { yes: a.yes + t.summary.yes, no: a.no + t.summary.no, maybe: a.maybe + t.summary.maybe, none: a.none + t.summary.none, total: a.total + t.summary.total } : a), { yes: 0, no: 0, maybe: 0, none: 0, total: 0 });
+  return { split: true, summary: rsvpSummary(task.rsvp, user.id), teams, total };
 }
 
 export async function GET(_req: Request, { params }: { params: { id: string } }) {

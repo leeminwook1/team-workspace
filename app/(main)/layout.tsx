@@ -55,11 +55,12 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   if (session.user.status !== "active") redirect("/pending");
 
   const user = session.user as SessionUser & { name: string };
-  const [todoBadge, noticeBadge, myDept, collabBadge] = await Promise.all([
+  const [todoBadge, noticeBadge, myDept, collabBadge, meNav] = await Promise.all([
     pendingDirectiveCount(user),
     unreadNoticeCount(user),
     getDeptById(user.teamId),
     pendingCollabCount(user).catch(() => 0),
+    User.findById(user.id).select("mobileNav").lean().catch(() => null) as Promise<any>,
   ]);
   // 브랜드 — 소속 과 이름 (부장단·관리자는 앱 이름)
   const brandName = myDept?.name ?? APP_NAME;
@@ -135,7 +136,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
       <ErrorReporter />
 
       {/* ── 모바일 하단 탭바 ── */}
-      <BottomNav items={navItems} />
+      <BottomNav items={navItems} mine={meNav?.mobileNav ?? []} />
       <InstallBanner />
     </div>
   );

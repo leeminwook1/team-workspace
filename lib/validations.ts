@@ -55,6 +55,7 @@ export const taskCreateSchema = z.object({
   rsvpOn: z.boolean().optional(), // 참석 확인 (모임) — 단건 일정만
   availOn: z.boolean().optional(), // 촬영 가능 여부 묻기 — 담당자 없이 올린 촬영, 단건 일정만
   linkTo: objectId.optional(), // 다른 과의 같은 일정과 연결해서 등록 (중복 감지에서 고른 일정)
+  allDepts: z.boolean().optional(), // 부장단·관리자 — 전체 과 일정 하나로 (모든 과 달력에, 참석 확인은 과별로 모아 보기)
 });
 
 export const taskUpdateSchema = z.object({
@@ -231,6 +232,8 @@ export const meUpdateSchema = z.object({
   newPassword: z.string().min(8, "새 비밀번호는 8자 이상").max(100).optional(),
   // 텔레그램 챗 ID — 숫자(그룹은 음수 허용), 빈 문자열 = 연동 해제
   telegramChatId: z.string().max(32).regex(/^-?\d*$/, "챗 ID는 숫자만 입력하세요").optional(),
+  // 모바일 하단 메뉴 (빈 배열 = 기본으로)
+  mobileNav: z.array(z.string().regex(/^\/[a-z/-]{1,40}$/)).max(5).optional(),
   // 즐겨찾기 장비 (자원 타임라인)
   favResources: z.array(z.string().regex(/^[0-9a-fA-F]{24}$/)).max(100).optional(),
   // 텔레그램 알림 수신 설정 — 항목별 on/off (앱 내 알림은 항상 생성)

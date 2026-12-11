@@ -36,21 +36,29 @@ export default function NavLinks({ items }: { items: NavItem[] }) {
   );
 }
 
-/** 모바일 하단 탭바 (Toss 스타일) — 핵심 5개 + 더보기 시트 */
-export function BottomNav({ items }: { items: NavItem[] }) {
+/** 모바일 하단 탭바 (Toss 스타일) — 핵심 5개 + 더보기 시트. 사람마다 더보기 → ✏️ 하단 메뉴 바꾸기로 고른다 */
+export function BottomNav({ items, mine = [] }: { items: NavItem[]; mine?: string[] }) {
   const pathname = usePathname();
   const router = useRouter();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [editing, setEditing] = useState<string[] | null>(null); // 고르는 중인 메뉴 (순서대로)
+  const [saving, setSaving] = useState(false);
   const goSheet = (href: string) => { setSheetOpen(false); router.push(href); };
 
-  const primaryHrefs = [...PRIMARY_HREFS, ...FALLBACK_HREFS].filter((h) => items.some((i) => i.href === h)).slice(0, PRIMARY_HREFS.length);
+  const own = mine.filter((h) => items.some((i) => i.href === h)).slice(0, 5); // 지금 쓸 수 없는 메뉴는 빼고
+  const primaryHrefs = own.length ? own : [...PRIMARY_HREFS, ...FALLBACK_HREFS].filter((h) => items.some((i) => i.href === h)).slice(0, PRIMARY_HREFS.length);
+  async function saveNav(next: string[]) {
+    setSaving(true);
+    await fetch("/api/me", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mobileNav: next }) }).catch(() => {});
+    setSaving(false); setEditing(null); setSheetOpen(false); router.refresh();
+  }
   const primary = primaryHrefs.map((h) => items.find((i) => i.href === h)!) as NavItem[];
   const more = items.filter((i) => !primaryHrefs.includes(i.href));
   const moreBadge = more.reduce((sum, i) => sum + (i.badge ?? 0), 0);
   const moreActive = more.some((i) => isActive(pathname, i.href));
 
   // 라우트 이동 시 시트 닫기 + 열렸을 때 배경 스크롤 잠금
-  useEffect(() => { setSheetOpen(false); }, [pathname]);
+  useEffect(() => { setSheetOpen(false); setEditing(null); }, [pathname]);
   useEffect(() => {
     if (!sheetOpen) return;
     const prev = document.body.style.overflow;
@@ -89,6 +97,34 @@ export function BottomNav({ items }: { items: NavItem[] }) {
         <div className="bn-sheet-overlay" onClick={() => setSheetOpen(false)}>
           <div className="bn-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="bn-sheet-grab" aria-hidden />
+            {editing ? (
+              <div className="bn-edit">
+                <div className="bn-edit-head">
+                  <b>하단 메뉴 고르기</b>
+                  <span>{editing.length}/5 · 누른 순서대로 놓여요</span>
+                </div>
+                <div className="bn-sheet-grid">
+                  {items.map((item) => {
+                    const n = editing.indexOf(item.href);
+                    return (
+                      <button type="button" key={item.href} className={`bn-sheet-item${n >= 0 ? " on" : ""}`}
+                        onClick={() => setEditing((cur) => cur!.includes(item.href) ? cur!.filter((h) => h !== item.href) : cur!.length >= 5 ? cur! : [...cur!, item.href])}>
+                        <span className="bn-sheet-ico">
+                          <Icon name={item.icon} size={22} />
+                          {n >= 0 && <span className="bn-edit-no">{n + 1}</span>}
+                        </span>
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="bn-edit-actions">
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={saving} onClick={() => saveNav([])}>기본으로</button>
+                  <button type="button" className="btn btn-line btn-sm" onClick={() => setEditing(null)}>취소</button>
+                  <button type="button" className="btn btn-primary btn-sm" disabled={saving || editing.length === 0} onClick={() => saveNav(editing)}>{saving ? "저장 중…" : "저장"}</button>
+                </div>
+              </div>
+            ) : (
             <div className="bn-sheet-grid">
               {more.map((item, i) => (
                 <Fragment key={item.href}>
@@ -111,7 +147,12 @@ export function BottomNav({ items }: { items: NavItem[] }) {
                 <span className="bn-sheet-ico"><Icon name="gear" size={22} /></span>
                 <span>내 계정</span>
               </button>
+              <button type="button" className="bn-sheet-item" onClick={() => setEditing(primaryHrefs)}>
+                <span className="bn-sheet-ico"><Icon name="menu" size={22} /></span>
+                <span>하단 메뉴 바꾸기</span>
+              </button>
             </div>
+            )}
           </div>
         </div>
       )}

@@ -90,7 +90,7 @@ export async function orgTeamFor(role: string): Promise<string | null> {
 }
 
 /** 조직 역할(부장단·관리자) — 소속 과 없이 전체를 본다 */
-function isOrgUser(user: Pick<SessionUser, "role">) {
+export function isOrgUser(user: Pick<SessionUser, "role">) {
   return ["admin", "manager", "deputy", "secretary"].includes(user.role);
 }
 

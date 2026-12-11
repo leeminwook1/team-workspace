@@ -4164,3 +4164,20 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .rp-tpl select { flex: 1; max-width: 280px; height: 34px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); padding: 0 8px; font: inherit; color: var(--ink); }
 
 .detail-agenda { margin: 4px 0 12px; padding-left: 20px; font-size: 14px; line-height: 1.6; color: var(--ink); }
+
+/* 모바일 하단 메뉴 고르기 */
+.bn-edit-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 4px 6px 10px; }
+.bn-edit-head b { font-size: 15px; }
+.bn-edit-head span { font-size: 12px; color: var(--ink-faint); }
+.bn-edit .bn-sheet-ico { position: relative; }
+.bn-edit-no { position: absolute; top: -6px; right: -8px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--primary); color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; padding: 0 4px; }
+.bn-edit-actions { display: flex; justify-content: flex-end; gap: 6px; padding: 12px 6px 4px; }
+
+/* 전체 과 참석 확인 — 합계 */
+.rsvp-all { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; background: var(--surface-2); }
+.rsvp-all-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: 13.5px; margin-bottom: 6px; }
+.rsvp-all-head em { font-style: normal; color: var(--ink-faint); }
+.rsvp-all-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.rsvp-all-tbl th { text-align: left; font-weight: 700; padding: 3px 4px; white-space: nowrap; }
+.rsvp-all-tbl td { padding: 3px 4px; text-align: right; white-space: nowrap; color: var(--ink-soft); }
+.rsvp-all-tbl td.wait { color: var(--danger); font-weight: 700; }

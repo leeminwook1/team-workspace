@@ -19,7 +19,7 @@ import { dateOccurrences } from "@/lib/repeatRule";
 import { foreignMessage } from "@/lib/resourceAccess";
 import { validPartners, splitEquipment, notifyBorrowRequests } from "@/lib/partners";
 import { syncTeamPipes } from "@/lib/pipelines";
-import { resolveDeptId, deptHas, PICK_DEPT_MSG, getDepts, getDeptById } from "@/lib/dept";
+import { resolveDeptId, deptHas, PICK_DEPT_MSG, getDepts, getDeptById, isOrgUser } from "@/lib/dept";
 import type { StepKey } from "@/lib/pipeline";
 import { rsvpTargetsWithTeam, rsvpSummary, rsvpTargetIds, defaultRsvpDeadline, sendRsvpRequest, isMeetingCategory } from "@/lib/rsvp";
 import { serializePipeline, isShootCategory, defaultReportDue } from "@/lib/pipeline";
@@ -156,9 +156,15 @@ export async function POST(req: Request) {
   if (!canCreateTaskInAll(user, [deptId])) {
     return json({ error: "일정을 등록할 권한이 없습니다." }, 403);
   }
-  // 공동 일정 — 주관 과의 협력 과만 함께 붙일 수 있다 (협력 과에 등록 권한이 없어도 된다)
-  const partnerIds = await validPartners(deptId, d.partnerTeamIds);
-  d.teamIds = [deptId, ...partnerIds];
+  // 전체 과 일정 — 부장단·관리자. 일정은 하나(부장단 달력에 하나로), 모든 과 달력에 보이고 참석 확인은 과마다 따로 모은다
+  const allDepts = !!d.allDepts && isOrgUser(user);
+  if (allDepts) {
+    d.teamIds = [deptId, ...(await getDepts()).filter((x) => !x.isTest && x.id !== deptId).map((x) => x.id)];
+  } else {
+    // 공동 일정 — 주관 과의 협력 과만 함께 붙일 수 있다 (협력 과에 등록 권한이 없어도 된다)
+    const partnerIds = await validPartners(deptId, d.partnerTeamIds);
+    d.teamIds = [deptId, ...partnerIds];
+  }
   if (new Date(d.endDate) < new Date(d.startDate)) {
     return json({ error: "종료가 시작보다 빠를 수 없습니다." }, 400);
   }
@@ -166,8 +172,8 @@ export async function POST(req: Request) {
   await connectDB();
   // 담당자는 관여 팀의 활성 소속자만 — 임의 userId 주입·알림 스팸 차단 (join과 동일 정책)
   const validAssignees = await filterValidAssignees(d.assignees ?? [], d.teamIds, { board: true });
-  const { repeat, repeatUntil, repeatDates, resourceIds, resourceOwners, pipelineOn: _pipelineOn, rsvpOn: _rsvpOn, availOn: _availOn, partnerTeamIds: _partners, linkTo, ...fields } = d;
-  void _pipelineOn; void _rsvpOn; void _availOn; void _partners;
+  const { repeat, repeatUntil, repeatDates, resourceIds, resourceOwners, pipelineOn: _pipelineOn, rsvpOn: _rsvpOn, availOn: _availOn, partnerTeamIds: _partners, linkTo, allDepts: _all, ...fields } = d;
+  void _pipelineOn; void _rsvpOn; void _availOn; void _partners; void _all;
   // 장비별 담당자 — 이 일정의 담당자(또는 등록자)만 허용, 그 외 값은 무시(등록자로 대체)
   const ownerAllowed = new Set([...validAssignees, user.id]);
   const owners: Record<string, string> = {};
@@ -224,6 +230,7 @@ export async function POST(req: Request) {
   }
   if (workSteps) (base as any).work = workSteps; // 반복 일정도 회차마다 단계
   if (pipelineOn && !(await deptHas(deptId, "pipeline"))) pipelineOn = false; // 촬영 진행을 쓰지 않는 과
+  if (allDepts) pipelineOn = false; // 전체 과 일정에는 촬영 진행을 붙이지 않는다
   const pipeline = pipelineOn ? { on: true, reportDue: defaultReportDue(end) } : undefined;
 
   // 다른 과의 같은 일정과 연결 — 단건만 (제목이 비슷하고 시간이 겹쳐야)
@@ -241,13 +248,14 @@ export async function POST(req: Request) {
     const availOn = !!d.availOn && validAssignees.length === 0;
     const askOn = availOn || rsvpOn;
     // 공동 촬영의 촬영 가능 여부는 과별로 — 올린 과에만 먼저 묻고, 협력 과는 그 과 과장이 일정 상세에서 [우리 과에 묻기]
-    const split = availOn && (d.teamIds ?? []).length > 1;
-    const askTeams = split ? [deptId] : d.teamIds; // 모임 참석 확인은 공동 일정이면 두 과 모두
+    // 전체 과 일정은 모든 과에 한 번에 묻고, 응답은 과마다 따로 모은다
+    const split = (availOn && (d.teamIds ?? []).length > 1) || (allDepts && askOn);
+    const askTeams = split && !allDepts ? [deptId] : d.teamIds; // 모임 참석 확인은 공동 일정이면 두 과 모두
     const withTeam = askOn ? await rsvpTargetsWithTeam(askTeams.map(String)) : [];
     const rsvpTargets = withTeam.map((x) => x.id);
     const rsvp = askOn ? {
       on: true, kind: availOn ? "shoot" : "meeting", targets: rsvpTargets, deadline: defaultRsvpDeadline(start), responses: [],
-      ...(split ? { split: true, askedTeams: [deptId], closedTeams: [], teamOf: Object.fromEntries(withTeam.map((x) => [x.id, x.teamId])) } : {}),
+      ...(split ? { split: true, askedTeams: allDepts ? d.teamIds.map(String) : [deptId], closedTeams: [], teamOf: Object.fromEntries(withTeam.map((x) => [x.id, x.teamId])) } : {}),
     } : undefined;
     const doc: any = { ...base, startDate: start, endDate: end, ...(pipeline ? { pipeline } : {}), ...(rsvp ? { rsvp } : {}), ...(link ? { linkGroup: link.group } : {}) };
     await syncTeamPipes(doc); // 공동 일정 — 촬영 진행을 쓰는 협력 과에도 진행을 따로 만든다
@@ -262,7 +270,7 @@ export async function POST(req: Request) {
     await notifyAssignees(String(task._id));
     // 미정·제안 일정은 참석 확인·가능 여부를 아직 보내지 않는다 — 확정하면 그때 보낸다
     if (rsvp && !quiet) await sendRsvpRequest(task, rsvpTargets); // 등록한 사람도 같은 메시지를 받는다 (텔레그램에서 바로 응답·현황 확인)
-    if (split && !quiet) await notifyPartnerAsk(task, String(deptId), user.id);
+    if (split && !allDepts && !quiet) await notifyPartnerAsk(task, String(deptId), user.id);
     if (link) await notifyLinked(link.target, task.title, (await getDeptById(deptId))?.name ?? "다른 과", user.id);
     // 동시 예약으로 일부 장비 연동이 밀렸으면 성공(201)이되 경고를 함께 반환
     const warning = raced.length > 0 ? `동시 예약으로 일부 장비 연동에 실패했어요: ${raced.join(", ")}` : undefined;

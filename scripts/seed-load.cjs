@@ -17,6 +17,10 @@ const PW = process.env.SEED_PW;
 if (!CLEAN && !PW) { console.error("SEED_PW 환경변수에 테스트 계정 비밀번호를 넣어 주세요."); process.exit(1); }
 
 const SEED = { _seed: "load" };
+// 규모 — MEMBERS(과당 과원 수, 기본 5 → 약 70명) · MEMBERS=16이면 과당 19명·약 200명. 일정·예약 등도 사람 수에 맞춰 늘린다
+const MEMBERS = Math.max(1, Number(process.env.MEMBERS || 5));
+const VICES = MEMBERS >= 10 ? 2 : 1;
+const K = (MEMBERS + 2) / 7; // 70명 기준 배수
 const COLS = ["users", "categories", "resources", "tasks", "personalevents", "reservations", "directives", "memos", "absences", "events", "minutes", "workreports", "notifications", "notices"];
 
 // 결정적 난수 — 다시 돌려도 같은 데이터
@@ -84,15 +88,15 @@ const EQUIP = {
   for (const t of depts) {
     const have = await db.collection("users").find({ teamId: t._id, status: "active" }).project({ name: 1, role: 1 }).toArray();
     people[String(t._id)] = [...have];
-    const need = { leader: 1, vice_leader: 1, member: 5 };
+    const need = { leader: 1, vice_leader: VICES, member: MEMBERS };
     for (const h of have) if (need[h.role]) need[h.role]--;
     for (const [role, n] of Object.entries(need)) for (let i = 0; i < n; i++) {
       const u = { _id: new ObjectId(), ...SEED, email: `load-${t.slug}-${role}-${i}@load.test`, passwordHash: hash, name: newName(), role, teamId: t._id, status: "active", telegramChatId: "", createdAt: now, updatedAt: now };
       users.push(u); people[String(t._id)].push(u);
     }
   }
-  const boardRoles = ["manager", "deputy", "secretary"];
-  for (let i = 0; i < 3; i++) users.push({ _id: new ObjectId(), ...SEED, email: `load-board-${i}@load.test`, passwordHash: hash, name: newName(), role: boardRoles[i], teamId: board._id, status: "active", telegramChatId: "", createdAt: now, updatedAt: now });
+  const boardRoles = ["manager", "deputy", "secretary", "manager", "deputy", "secretary"];
+  for (let i = 0; i < (MEMBERS >= 10 ? 6 : 3); i++) users.push({ _id: new ObjectId(), ...SEED, email: `load-board-${i}@load.test`, passwordHash: hash, name: newName(), role: boardRoles[i], teamId: board._id, status: "active", telegramChatId: "", createdAt: now, updatedAt: now });
   await db.collection("users").insertMany(users);
   const allActive = await db.collection("users").countDocuments({ status: "active" });
   console.log(`사람 +${users.length} (전체 활성 ${allActive}명)`);
@@ -128,7 +132,7 @@ const EQUIP = {
     const leaders = ps.filter((p) => p.role === "leader" || p.role === "vice_leader");
     for (let day = from; day < to; day = new Date(day.getTime() + DAY)) {
       const dow = utcDay(day).getUTCDay();
-      const n = dow === 0 ? int(1, 3) : dow === 6 ? int(0, 2) : int(0, 2);
+      const n = Math.round((dow === 0 ? int(1, 3) : int(0, 2)) * Math.sqrt(K)); // 사람이 늘면 일정도 (과모임 등은 그대로라 제곱근)
       for (let i = 0; i < n; i++) {
         const cat = pick(cats[String(t._id)]);
         const allDay = rnd() < 0.25;
@@ -168,7 +172,7 @@ const EQUIP = {
 
   // ── 장비 예약: 과마다 80건
   const resv = [];
-  for (const t of depts) for (let i = 0; i < 80; i++) {
+  for (const t of depts) for (let i = 0; i < Math.round(80 * K); i++) {
     const day = new Date(from.getTime() + int(0, 150) * DAY), h = int(8, 18), startAt = at(day, h), endAt = at(day, h + int(2, 8));
     resv.push({ ...SEED, resourceId: pick(res[String(t._id)]), reservedBy: pick(people[String(t._id)])._id, teamId: t._id, startAt, endAt, status: endAt < now ? (rnd() < 0.9 ? "returned" : "cancelled") : "booked", purpose: "", createdAt: now, updatedAt: now });
   }
@@ -178,7 +182,7 @@ const EQUIP = {
   const dirs = [];
   for (const t of depts) {
     const ps = people[String(t._id)], lead = ps.find((p) => p.role === "leader") ?? ps[0];
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < Math.round(12 * K); i++) {
       const to2 = pickN(ps.filter((p) => p !== lead), int(1, 4));
       const done = rnd() < 0.5;
       dirs.push({ ...SEED, title: pick(["자료 정리", "SNS 업로드", "장비 점검", "보고서 작성", "섭외 연락", "결과물 납품", "매뉴얼 작성"]), body: "", teamId: t._id, createdBy: lead._id, dueDate: new Date(now.getTime() + int(-20, 30) * DAY), priority: pick(["normal", "high", "low"]), status: done ? "done" : pick(["todo", "in_progress", "review"]), kind: "delegate", assignments: to2.map((p) => ({ _id: new ObjectId(), userId: p._id, note: "", done, doneAt: done ? now : null, readAt: rnd() < 0.7 ? now : null })), createdAt: new Date(now.getTime() - int(0, 40) * DAY), updatedAt: now });
@@ -193,9 +197,9 @@ const EQUIP = {
 
   // ── 확인 필요 메모·부재
   const allP = Object.values(people).flat();
-  const memos = Array.from({ length: 60 }, () => { const a = pick(allP); return { ...SEED, kind: pick(["check", "discuss", "decide"]), text: pick(["대관 시간 확인 필요", "예산 초과 여부 논의", "MC 섭외 결정", "장비 대여 가능 여부", "리허설 일정 조율"]), askUserId: rnd() < 0.6 ? pick(allP)._id : null, createdBy: a._id, eventId: null, dueDate: rnd() < 0.5 ? new Date(now.getTime() + int(-3, 14) * DAY) : null, visibility: pick(["me", "leads", "all"]), status: rnd() < 0.4 ? "resolved" : "open", createdAt: now, updatedAt: now }; });
+  const memos = Array.from({ length: Math.round(60 * K) }, () => { const a = pick(allP); return { ...SEED, kind: pick(["check", "discuss", "decide"]), text: pick(["대관 시간 확인 필요", "예산 초과 여부 논의", "MC 섭외 결정", "장비 대여 가능 여부", "리허설 일정 조율"]), askUserId: rnd() < 0.6 ? pick(allP)._id : null, createdBy: a._id, eventId: null, dueDate: rnd() < 0.5 ? new Date(now.getTime() + int(-3, 14) * DAY) : null, visibility: pick(["me", "leads", "all"]), status: rnd() < 0.4 ? "resolved" : "open", createdAt: now, updatedAt: now }; });
   await db.collection("memos").insertMany(memos);
-  const abs = Array.from({ length: 50 }, () => { const u = pick(allP); const d = utcDay(new Date(from.getTime() + int(0, 150) * DAY)); return { ...SEED, userId: u._id, teamId: u.teamId, type: pick(["vacation", "half_am", "business", "training"]), startDate: d, endDate: new Date(d.getTime() + int(0, 3) * DAY), note: "", createdBy: u._id, createdAt: now, updatedAt: now }; });
+  const abs = Array.from({ length: Math.round(50 * K) }, () => { const u = pick(allP); const d = utcDay(new Date(from.getTime() + int(0, 150) * DAY)); return { ...SEED, userId: u._id, teamId: u.teamId, type: pick(["vacation", "half_am", "business", "training"]), startDate: d, endDate: new Date(d.getTime() + int(0, 3) * DAY), note: "", createdBy: u._id, createdAt: now, updatedAt: now }; });
   await db.collection("absences").insertMany(abs);
 
   // ── 행사: 전 과 합류 큰 행사 4개 + 과별 작은 행사 9개, 과마다 할 일
@@ -215,7 +219,7 @@ const EQUIP = {
   await db.collection("events").insertMany(evs);
 
   // ── 회의록·주간 보고·알림
-  const mins = Array.from({ length: 40 }, () => { const t = pick(depts), u = pick(people[String(t._id)]); return { ...SEED, title: `${t.name} 정기 회의`, date: new Date(from.getTime() + int(0, 70) * DAY), teamId: t._id, attendeeIds: pickN(people[String(t._id)], 4).map((p) => p._id), sections: [{ title: "안건", body: "· 연말 행사 준비\n· 장비 점검" }, { title: "결정 사항", body: "· 다음 주까지 시안" }], todos: [], createdBy: u._id, createdAt: now, updatedAt: now }; });
+  const mins = Array.from({ length: Math.round(40 * K) }, () => { const t = pick(depts), u = pick(people[String(t._id)]); return { ...SEED, title: `${t.name} 정기 회의`, date: new Date(from.getTime() + int(0, 70) * DAY), teamId: t._id, attendeeIds: pickN(people[String(t._id)], 4).map((p) => p._id), sections: [{ title: "안건", body: "· 연말 행사 준비\n· 장비 점검" }, { title: "결정 사항", body: "· 다음 주까지 시안" }], todos: [], createdBy: u._id, createdAt: now, updatedAt: now }; });
   await db.collection("minutes").insertMany(mins);
   const reps = [];
   for (const u of allP) for (const p of ["2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07"]) if (rnd() < 0.7) reps.push({ ...SEED, kind: "weekly", period: p, userId: u._id, teamId: u.teamId, role: u.role, sections: [{ title: "지난주 진행사항", body: "- 촬영 2건\n- 회의 1건" }, { title: "금주 진행예정사항", body: "1. 연말 행사\n- 리허설" }], createdAt: now, updatedAt: now });
