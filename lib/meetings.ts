@@ -227,6 +227,7 @@ export async function confirmMeeting(m: any, start: Date, actor: SessionUser) {
   const byGuest = String(m.guestId) === actor.id;
   m.status = "confirmed";
   m.startAt = start;
+  m.dayCheckAt = null; m.dayOkAt = null; m.dayChangeAt = null; // 시간이 바뀌면 당일 확인도 처음부터
   m.endAt = new Date(start.getTime() + (m.durationMin ?? 60) * 60_000);
   m.wantsOther = false;
   m.remindedDayAt = null;
@@ -308,6 +309,30 @@ export async function sendMeetingReminders(now = new Date()) {
       }
     }
   }
+  // 당일 아침 (8시 이후 첫 실행) — 면담받는 사람에게 "오늘 일정 변동 없나요?" 버튼. 누르면 면담하는 사람에게 알린다
+  if (k.getUTCHours() >= 8) {
+    const today: any[] = await Meeting.find({
+      status: "confirmed", dayCheckAt: null,
+      startAt: { $gt: now, $lt: new Date(todayStart + DAY) },
+      $or: [{ confirmedAt: { $lt: new Date(todayStart) } }, { confirmedAt: null }], // 오늘 잡은 면담은 묻지 않는다
+    }).populate("hostId", "name").populate("guestId", "name telegramChatId").lean();
+    for (const m of today) {
+      const claim = await Meeting.updateOne({ _id: m._id, dayCheckAt: null }, { $set: { dayCheckAt: now } });
+      if (claim.modifiedCount === 0) continue;
+      const when = `${whenLabel(m.startAt, m.durationMin)}${placeLine(m) ? ` · ${placeLine(m)}` : ""}`;
+      const buttons: TgButton[][] = [[{ text: "✅ 변동 없어요", data: `mt:${String(m._id)}:day` }, { text: "🔁 바꿔야 해요", data: `mt:${String(m._id)}:chg` }]];
+      await notify([String(m.guestId._id)], { type: "meeting", title: `🗣 오늘 면담 — ${m.hostId?.name ?? ""}`, body: `${when}\n일정 변동이 없는지 확인해 주세요.`, link: "/meetings" }, { skipTelegram: true });
+      if (telegramEnabled() && m.guestId?.telegramChatId) {
+        await sendTelegramWithId(m.guestId.telegramChatId, card({
+          head: "🗣 오늘 면담 — 일정 확인",
+          title: esc(`${m.hostId?.name ?? ""} 님과 면담`),
+          info: [`🗓 ${esc(when)}`],
+          lines: ["오늘 일정 그대로 괜찮은지 알려 주세요. 누르면 면담하는 분께 바로 알려 드려요."],
+        }), { html: true, buttons });
+      }
+      sent++;
+    }
+  }
   // 1시간 전
   const soon: any[] = await Meeting.find({
     status: "confirmed", remindedHourAt: null,
@@ -329,4 +354,17 @@ export async function resyncMeeting(m: any) {
   if (m.startAt) m.endAt = new Date(new Date(m.startAt).getTime() + (m.durationMin ?? 60) * 60_000);
   await syncPersonalEvents(m);
   await m.save();
+}
+
+/** 당일 확인 — 면담받는 사람이 "변동 없어요"(ok) / "바꿔야 해요"(change)를 누름 → 면담하는 사람에게 알림 */
+export async function dayCheckMeeting(m: any, actor: SessionUser, ok: boolean) {
+  const first = ok ? !m.dayOkAt : !m.dayChangeAt;
+  if (ok) { m.dayOkAt = new Date(); m.dayChangeAt = null; } else { m.dayChangeAt = new Date(); m.dayOkAt = null; }
+  await m.save();
+  if (!first) return false;
+  const when = m.startAt ? `${whenLabel(m.startAt, m.durationMin)}${placeLine(m) ? ` · ${placeLine(m)}` : ""}` : "";
+  await notify([String(m.hostId)], ok
+    ? { type: "meeting", title: `✅ ${actor.name ?? ""} 님이 오늘 면담 일정 변동 없다고 확인했어요`, body: when, link: "/meetings" }
+    : { type: "meeting", title: `🔁 ${actor.name ?? ""} 님이 오늘 면담 일정을 바꿔야 한대요`, body: `${when}\n연락해서 시간을 다시 정해 주세요 (면담 화면에서 다른 후보 보내기).`, link: "/meetings" });
+  return true;
 }

@@ -28,6 +28,8 @@ function serialize(m: any, user: any) {
     confirmedBy: m.confirmedBy ?? null,
     confirmedAt: m.confirmedAt ? new Date(m.confirmedAt).toISOString() : null,
     ackAt: m.ackAt ? new Date(m.ackAt).toISOString() : null,
+    dayOkAt: m.dayOkAt ? new Date(m.dayOkAt).toISOString() : null, // 당일 "변동 없어요"
+    dayChangeAt: m.dayChangeAt ? new Date(m.dayChangeAt).toISOString() : null, // 당일 "바꿔야 해요"
     canManage: canManageMeeting(user, m),
     isGuest: String(guest?._id ?? guest) === user.id,
     createdAt: m.createdAt,

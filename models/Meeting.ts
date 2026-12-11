@@ -28,6 +28,10 @@ const MeetingSchema = new Schema(
     tgMessages: [{ _id: false, chatId: String, messageId: Number }], // 상대에게 보낸 후보 시간 메시지 (확정 후 고쳐 쓰기)
     remindedDayAt: { type: Date, default: null }, // 전날 알림
     remindedHourAt: { type: Date, default: null }, // 1시간 전 알림
+    // 당일 아침 확인 — 면담받는 사람에게 "오늘 일정 변동 없나요?" (lib/meetings.ts sendMeetingReminders)
+    dayCheckAt: { type: Date, default: null }, // 물어본 시각
+    dayOkAt: { type: Date, default: null }, // "변동 없어요" 누른 시각 → 면담하는 사람에게 알림
+    dayChangeAt: { type: Date, default: null }, // "바꿔야 해요" 누른 시각
   },
   { timestamps: true }
 );

@@ -12,6 +12,7 @@ type Mtg = {
   slots: string[]; durationMin: number; place: string; placeUrl: string; startAt: string | null; endAt: string | null;
   wantsOther: boolean; otherNote: string; note: string | null; doneAt: string | null;
   seenAt: string | null; confirmedBy: "guest" | "host" | null; confirmedAt: string | null; ackAt: string | null; // 확인
+  dayOkAt?: string | null; dayChangeAt?: string | null; // 당일 아침 확인
   canManage: boolean; isGuest: boolean; createdAt: string;
 };
 type Data = {
@@ -395,8 +396,11 @@ function PlaceLink({ m }: { m: { place: string; placeUrl: string } }) {
 }
 
 /** 면담 잡은 사람에게 보이는 확인 상태 — 상대가 시간을 골랐는지 / 정해 준 시간을 확인했는지 */
-function AckBadge({ m }: { m: { status: string; confirmedBy: "guest" | "host" | null; confirmedAt: string | null; ackAt: string | null; seenAt: string | null } }) {
+function AckBadge({ m }: { m: { status: string; confirmedBy: "guest" | "host" | null; confirmedAt: string | null; ackAt: string | null; seenAt: string | null; dayOkAt?: string | null; dayChangeAt?: string | null } }) {
   if (m.status !== "confirmed") return null;
+  // 당일 아침 확인이 먼저 — 오늘 면담이 그대로인지
+  if (m.dayChangeAt) return <span className="mt-badge req">🔁 오늘 바꿔야 한대요</span>;
+  if (m.dayOkAt) return <span className="mt-badge ok">✅ 오늘 변동 없음</span>;
   if (m.confirmedBy === "guest") return <span className="mt-badge ok">✅ 직접 고름</span>;
   if (m.ackAt) return <span className="mt-badge ok">👍 확인함</span>;
   // 정해 준 지 하루가 지나도 확인이 없으면 눈에 띄게
