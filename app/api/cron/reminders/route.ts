@@ -263,7 +263,8 @@ export async function GET(req: Request) {
           `${dowOf(t.startDate)} ${t.allDay ? "종일" : fmtT(t.startDate)}  ${esc(t.title)}`));
       }
 
-      if (dayTasks.length === 0 && dayResv.length === 0 && dayAbs.length === 0 && !weekSection) continue; // 빈 브리핑은 보내지 않음
+      // 일정이 없는 날도 짧게 보낸다 — 안 오면 등록이 잘못된 건지 알 수 없어서
+      const empty = dayTasks.length === 0 && dayResv.length === 0 && dayAbs.length === 0 && !weekSection;
 
       const taskLines = dayTasks.map((t) => {
         const r = rsvpSummary(t.rsvp, undefined, undefined, String(team._id ?? team.id)); // 과별 묻기면 이 과 몫
@@ -279,6 +280,7 @@ export async function GET(req: Request) {
         section(`📅 오늘 일정 ${dayTasks.length}건`, taskLines),
         section(`📦 장비 대여 ${dayResv.length}건`, resvLines),
         weekSection,
+        empty ? "오늘은 예정된 일정·장비 대여·부재가 없어요." : "",
       ].filter(Boolean).join("\n\n");
       if (await sendTelegram(team.telegramChatId, text, { html: true })) briefed += 1;
     }
