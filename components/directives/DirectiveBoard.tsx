@@ -101,6 +101,8 @@ export default function DirectiveBoard({ teams, canCreate, board = false }: { te
   // 마감 지남 — 완료·보류가 아니고 마감일(그날 끝)이 지난 것
   const isLate = (d: Directive) => {
     if (!d.dueDate || d.status === "done" || d.status === "hold") return false;
+    // 받은 사람 — 내 몫을 완료했으면 나에게는 '마감 지남'이 아니다 (다른 사람이 아직이어도)
+    if (d.createdBy?.id !== user?.id && d.assignments.some((a) => a.user?.id === user?.id && a.done)) return false;
     const due = new Date(d.dueDate);
     return Date.now() > Date.UTC(due.getUTCFullYear(), due.getUTCMonth(), due.getUTCDate(), 15); // KST 자정
   };
@@ -463,9 +465,21 @@ type PickRows = Record<string, { on: boolean; note: string }>;
 const DEPT_ROLES = ["leader", "vice_leader", "member"];
 const BOARD = ["manager", "deputy", "secretary"]; // 부장단 — TODO는 과장에게
 
+type Member = { id: string; name: string; team?: string };
+
+/** 모든 과의 과장 — 부장단이 여러 과 과장에게 한 번에 보낼 때 (과 이름 포함) */
+function useAllHeads(on: boolean) {
+  const [members, setMembers] = useState<Member[] | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    fetch("/api/users?heads=1").then((r) => (r.ok ? r.json() : { users: [] })).then((d) => setMembers(d.users ?? [])).catch(() => setMembers([]));
+  }, [on]);
+  return members;
+}
+
 /** 과원 목록 (과장·부과장·과원) — 받는 사람 고르기용. headsOnly: 부장단은 과장에게만 보낸다 */
 function useDeptMembers(teamId: string, headsOnly = false) {
-  const [members, setMembers] = useState<{ id: string; name: string }[] | null>(null);
+  const [members, setMembers] = useState<Member[] | null>(null);
   useEffect(() => {
     if (!teamId) { setMembers([]); return; }
     fetch(`/api/users?team=${teamId}`)
@@ -477,41 +491,57 @@ function useDeptMembers(teamId: string, headsOnly = false) {
   return members;
 }
 
-/** 받는 사람 고르기 — 체크 + 각자 담당 내용 */
-function MemberPicker({ members, rows, setRows, meId }: {
-  members: { id: string; name: string }[] | null; rows: PickRows; setRows: (f: (p: PickRows) => PickRows) => void; meId?: string;
+/** 받는 사람 고르기 — 한 줄에 체크+이름(과), 고른 사람만 담당 내용 칸. 위쪽에 고른 사람 칩·이름 검색 */
+function MemberPicker({ members, rows, setRows, meId, emptyText, showTeam = false }: {
+  members: Member[] | null; rows: PickRows; setRows: (f: (p: PickRows) => PickRows) => void; meId?: string;
+  emptyText?: string; showTeam?: boolean;
 }) {
-  if (members == null) return <p className="muted-note">불러오는 중…</p>;
-  if (members.length === 0) return <p className="muted-note">이 과에 받을 수 있는 사람이 없어요. (부장단은 과장에게 보내요)</p>;
+  const [q, setQ] = useState("");
+  if (members == null) return <p className="muted-note">{emptyText ?? "불러오는 중…"}</p>;
+  if (members.length === 0) return <p className="muted-note">받을 수 있는 사람이 없어요.</p>;
   const others = members.filter((m) => m.id !== meId);
   const allOn = others.length > 0 && others.every((m) => rows[m.id]?.on);
-  const n = members.filter((m) => rows[m.id]?.on).length;
+  const picked = members.filter((m) => rows[m.id]?.on);
+  const word = q.trim();
+  const shown = word ? members.filter((m) => m.name.includes(word) || (m.team ?? "").includes(word)) : members;
+  const toggle = (m: Member) => setRows((p) => ({ ...p, [m.id]: { on: !p[m.id]?.on, note: p[m.id]?.note ?? "" } }));
   return (
     <>
       <div className="assign-head">
-        <span>받는 사람 <b>{n}</b>명</span>
-        <button type="button" className="btn btn-ghost btn-xs" onClick={() => setRows((p) => {
-          const next = { ...p };
-          others.forEach((m) => { next[m.id] = { on: !allOn, note: p[m.id]?.note ?? "" }; });
-          return next;
-        })}>{allOn ? "전체 해제" : "과원 전체 선택"}</button>
+        <span>받는 사람 <b>{picked.length}</b>명</span>
+        {others.length > 1 && (
+          <button type="button" className="btn btn-ghost btn-xs" onClick={() => setRows((p) => {
+            const next = { ...p };
+            others.forEach((m) => { next[m.id] = { on: !allOn, note: p[m.id]?.note ?? "" }; });
+            return next;
+          })}>{allOn ? "전체 해제" : `전체 선택 (${others.length}명)`}</button>
+        )}
       </div>
-      <div className="assign-rows">
-        {members.map((m) => {
+      {picked.length > 0 && (
+        <div className="assign-picked">
+          {picked.map((m) => <button type="button" key={m.id} className="chip chip-btn sel" onClick={() => toggle(m)} title="빼기">{m.name}{showTeam && m.team ? ` · ${m.team}` : ""} ×</button>)}
+        </div>
+      )}
+      {members.length > 6 && <input className="assign-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={showTeam ? "이름·과 검색" : "이름 검색"} />}
+      <div className="assign-rows compact">
+        {shown.map((m) => {
           const row = rows[m.id] ?? { on: false, note: "" };
           return (
             <div className={`assign-row${row.on ? " on" : ""}`} key={m.id}>
-              <button type="button" className={`assign-check${row.on ? " on" : ""}`}
-                onClick={() => setRows((p) => ({ ...p, [m.id]: { ...row, on: !row.on } }))}>
-                {row.on && <Icon name="check" size={13} strokeWidth={2.8} />}
-              </button>
-              <span className="assign-name" onClick={() => setRows((p) => ({ ...p, [m.id]: { ...row, on: !row.on } }))}>{m.name}</span>
-              <input className="assign-note" placeholder="담당 내용 (선택, 예: 자료 정리)" value={row.note}
-                disabled={!row.on}
-                onChange={(e) => setRows((p) => ({ ...p, [m.id]: { ...row, note: e.target.value } }))} />
+              <label className="assign-line">
+                <button type="button" className={`assign-check${row.on ? " on" : ""}`} onClick={() => toggle(m)} aria-label={`${m.name} 고르기`}>
+                  {row.on && <Icon name="check" size={13} strokeWidth={2.8} />}
+                </button>
+                <span className="assign-name" onClick={() => toggle(m)}>{m.name}{showTeam && m.team && <em className="assign-team">{m.team}</em>}</span>
+              </label>
+              {row.on && (
+                <input className="assign-note" placeholder="담당 내용 (선택, 예: 자료 정리)" value={row.note}
+                  onChange={(e) => setRows((p) => ({ ...p, [m.id]: { ...row, note: e.target.value } }))} />
+              )}
             </div>
           );
         })}
+        {shown.length === 0 && <p className="muted-note">‘{word}’과(와) 맞는 사람이 없어요.</p>}
       </div>
     </>
   );
@@ -519,9 +549,13 @@ function MemberPicker({ members, rows, setRows, meId }: {
 
 function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () => void; onSaved: () => void }) {
   const { data: session } = useSession();
-  // 과가 여럿(부장단·관리자)이면 받을 과를 직접 고른다 — 첫 과(사진과)로 잘못 보내지 않게
+  // 부장단 — 과를 고르지 않고 모든 과의 과장 중에서 여러 명을 고른다 (서버가 과마다 하나씩 만든다)
+  const boardSender = BOARD.includes(session?.user?.role ?? "");
+  const heads = useAllHeads(boardSender);
+  // 관리자처럼 과가 여럿이면 받을 과를 직접 고른다 — 첫 과(사진과)로 잘못 보내지 않게
   const [teamId, setTeamId] = useState(teams.length === 1 ? teams[0].id : "");
-  const members = useDeptMembers(teamId, BOARD.includes(useSession().data?.user?.role ?? "")); // 부장단은 과장에게만
+  const deptMembers = useDeptMembers(boardSender ? "" : teamId);
+  const members = boardSender ? heads : teamId ? deptMembers : null;
   const [rows, setRows] = useState<PickRows>({});
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -536,7 +570,7 @@ function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () =
     setErr("");
     const assignments = (members ?? []).filter((m) => rows[m.id]?.on).map((m) => ({ userId: m.id, note: rows[m.id]?.note ?? "" }));
     if (kind === "delegate") {
-      if (!teamId) { setErr("어느 과에 보낼지 골라주세요."); return; }
+      if (!boardSender && !teamId) { setErr("어느 과에 보낼지 골라주세요."); return; }
       if (assignments.length === 0) { setErr("받을 사람을 1명 이상 골라주세요."); return; }
     }
     setBusy(true);
@@ -545,7 +579,7 @@ function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () =
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(kind === "self"
           ? { title, body, dueDate: dueDate || null, priority, kind: "self", assignments: [] }
-          : { title, body, dueDate: dueDate || null, priority, assignments, teamId }),
+          : { title, body, dueDate: dueDate || null, priority, assignments, ...(boardSender ? {} : { teamId }) }),
       });
       const data = await res.json().catch(() => ({} as any));
       if (!res.ok) { setErr(data.error ?? "등록 실패"); return; }
@@ -591,7 +625,7 @@ function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () =
               </select>
             </div>
           </div>
-          {kind === "delegate" && teams.length > 1 && (
+          {kind === "delegate" && !boardSender && teams.length > 1 && (
             <div className="field">
               <label>과</label>
               <div className="tf-chips" role="radiogroup" aria-label="과">
@@ -606,7 +640,9 @@ function CreateModal({ teams, onClose, onSaved }: { teams: Team[]; onClose: () =
           )}
           {kind === "delegate" && (
             <div className="field">
-              <MemberPicker members={members} rows={rows} setRows={setRows} meId={session?.user?.id} />
+              {boardSender && <p className="rsv-form-hint" style={{ marginTop: 0 }}>여러 과 과장을 함께 고르면 과마다 따로 보내져요.</p>}
+              <MemberPicker members={members} rows={rows} setRows={setRows} meId={session?.user?.id} showTeam={boardSender}
+                emptyText={!boardSender && !teamId ? "먼저 받을 과를 골라 주세요." : undefined} />
             </div>
           )}
           {err && <p className="err-msg">{err}</p>}

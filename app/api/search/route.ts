@@ -34,11 +34,15 @@ export async function GET(req: Request) {
     if (scope.length === 0) taskQ.teamIds = { $in: [] };
     else taskQ.teamIds = { $in: scope };
   }
-  const tasks = await Task.find({ ...taskQ, ...certaintyScope(user) })
+  // 일정은 오늘에 가까운 순 — 먼 미래부터 5건이라 이번 주 일정이 안 나오던 것 (QA 12/11). 후보를 넉넉히 받아 거리순으로
+  const now = Date.now();
+  const tasks = ((await Task.find({ ...taskQ, ...certaintyScope(user) })
     .populate("teamIds", "name color")
     .sort({ startDate: -1 })
-    .limit(5)
-    .lean();
+    .limit(80)
+    .lean()) as any[])
+    .sort((a, b) => Math.abs(new Date(a.startDate).getTime() - now) - Math.abs(new Date(b.startDate).getTime() - now))
+    .slice(0, 8);
 
   // 행사 — 볼 수 있는 과의 행사 (행사 안 할 일 제목까지 검색)
   const evScope = teamFilter(user, "teamIds");

@@ -29,6 +29,7 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged, askKi
   const [sum, setSum] = useState<Summary | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
   const [teams, setTeams] = useState<TeamPart[] | null>(null); // 과별 묻기
+  const [openTeams, setOpenTeams] = useState<Set<string> | null>(null); // 전체 과 일정 — 펼친 과 칸 (처음엔 내 과만)
   const [total, setTotal] = useState<{ yes: number; no: number; maybe: number; none: number; total: number } | null>(null); // 과별 응답 합계
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -78,6 +79,11 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged, askKi
 
   // ── 과별 묻기 (공동 촬영) ──
   if (teams) {
+    // 여러 과(3개 이상)에 물은 일정은 과별 명단을 접어 둔다 — 처음엔 맨 앞(내 과) 칸만, 표의 과 이름을 누르면 펼침
+    const shownTeams = teams.filter((t) => !(t.asked && t.summary && t.summary.total === 0)); // 물을 사람이 없는 과(부장단 등)는 숨김
+    const many = shownTeams.filter((t) => t.asked).length > 2;
+    const opened = openTeams ?? new Set(shownTeams.slice(0, 1).map((t) => t.id));
+    const toggleOpen = (id: string) => setOpenTeams(() => { const n = new Set(opened); if (n.has(id)) n.delete(id); else n.add(id); return n; });
     return (
       <div className="rsvp-split">
         {/* 여러 과에 물은 일정(전체 과 일정) — 맨 위에 전체 합계와 과별 한 줄 */}
@@ -85,16 +91,17 @@ export default function RsvpPanel({ taskId, initialOn, canEdit, onChanged, askKi
           <div className="rsvp-all">
             <div className="rsvp-all-head">
               <b>{teams[0]?.summary?.kind === "shoot" ? "촬영 가능 여부" : "참석 확인"} 전체</b>
-              <span>✅ {total.yes} · ❌ {total.no}{total.maybe ? ` · 🤔 ${total.maybe}` : ""} · ⏳ 미응답 {total.none} <em>(총 {total.total}명)</em></span>
+              <span>✅ {total.yes} · ❌ {total.no} · 🤔 {total.maybe} · ⏳ 미응답 {total.none} <em>(총 {total.total}명)</em></span>
             </div>
             <table className="rsvp-all-tbl"><tbody>
               {teams.filter((t) => t.asked && t.summary && t.summary.total > 0).map((t) => (
-                <tr key={t.id}><th>{t.name}</th><td>✅ {t.summary!.yes}</td><td>❌ {t.summary!.no}</td><td>🤔 {t.summary!.maybe}</td><td className={t.summary!.none ? "wait" : ""}>⏳ {t.summary!.none}</td></tr>
+                <tr key={t.id} className={`rsvp-all-row${opened.has(t.id) ? " on" : ""}`} onClick={() => toggleOpen(t.id)} title="누르면 이 과 명단을 펼치거나 접어요"><th>{opened.has(t.id) ? "▾" : "▸"} {t.name}</th><td>✅ {t.summary!.yes}</td><td>❌ {t.summary!.no}</td><td>🤔 {t.summary!.maybe}</td><td className={t.summary!.none ? "wait" : ""}>⏳ {t.summary!.none}</td></tr>
               ))}
             </tbody></table>
+            <p className="rsvp-all-hint">과 이름을 누르면 그 과 명단·응답이 펼쳐져요.</p>
           </div>
         )}
-        {teams.filter((t) => !(t.asked && t.summary && t.summary.total === 0)).map((t) => ( // 물을 사람이 없는 과(부장단 등)는 숨김
+        {shownTeams.filter((t) => !many || opened.has(t.id)).map((t) => (
           <div key={t.id} className="rsvp-team">
             {t.asked && t.summary ? (
               <Body sum={t.summary} people={t.people} teamName={t.name} canEdit={canEdit && t.canManage} busy={busy}

@@ -43,6 +43,7 @@ export function BottomNav({ items, mine = [] }: { items: NavItem[]; mine?: strin
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<string[] | null>(null); // 고르는 중인 메뉴 (순서대로)
   const [saving, setSaving] = useState(false);
+  const [full, setFull] = useState(false); // 5개가 찼는데 또 누름 — 안내
   const goSheet = (href: string) => { setSheetOpen(false); router.push(href); };
 
   const own = mine.filter((h) => items.some((i) => i.href === h)).slice(0, 5); // 지금 쓸 수 없는 메뉴는 빼고
@@ -101,14 +102,19 @@ export function BottomNav({ items, mine = [] }: { items: NavItem[]; mine?: strin
               <div className="bn-edit">
                 <div className="bn-edit-head">
                   <b>하단 메뉴 고르기</b>
-                  <span>{editing.length}/5 · 누른 순서대로 놓여요</span>
+                  <span className={full ? "bn-edit-full" : ""}>{full ? "5개가 다 찼어요 — 먼저 하나를 빼 주세요" : `${editing.length}/5 · 누른 순서대로 놓여요`}</span>
                 </div>
                 <div className="bn-sheet-grid">
                   {items.map((item) => {
                     const n = editing.indexOf(item.href);
                     return (
                       <button type="button" key={item.href} className={`bn-sheet-item${n >= 0 ? " on" : ""}`}
-                        onClick={() => setEditing((cur) => cur!.includes(item.href) ? cur!.filter((h) => h !== item.href) : cur!.length >= 5 ? cur! : [...cur!, item.href])}>
+                        onClick={() => {
+                          const cur = editing!;
+                          if (!cur.includes(item.href) && cur.length >= 5) { setFull(true); return; } // 꽉 찼으면 아무 반응이 없던 것 (QA 12/11)
+                          setFull(false);
+                          setEditing(cur.includes(item.href) ? cur.filter((h) => h !== item.href) : [...cur, item.href]);
+                        }}>
                         <span className="bn-sheet-ico">
                           <Icon name={item.icon} size={22} />
                           {n >= 0 && <span className="bn-edit-no">{n + 1}</span>}

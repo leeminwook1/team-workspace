@@ -339,6 +339,7 @@ export default function ReservationBoard({
     return Array.from(map.values()).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
   }, [resources, rtlQuery]);
   const [query, setQuery] = useState("");
+  const [mineOnly, setMineOnly] = useState(false); // 대여 내역 — 내 예약만 (모든 과 예약이 한 목록이라 내 것을 찾기 어렵던 것, QA 12/11)
   const [statusFilter, setStatusFilter] = useState<"all" | RsvState>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all"); // 종류(분류) 필터
   const [rangeFrom, setRangeFrom] = useState(""); // 기간 필터 (YYYY-MM-DD)
@@ -468,6 +469,7 @@ export default function ReservationBoard({
     const filtered = list
       .map((r) => ({ r, st: rsvState(r) }))
       .filter(({ r, st }) => {
+        if (mineOnly && r.reservedBy?.id !== user?.id) return false;
         if (statusFilter !== "all" && st !== statusFilter) return false;
         if (categoryFilter !== "all" && resCatId.get(r.resource?.id ?? "") !== categoryFilter) return false;
         if (!q) return true;
@@ -487,7 +489,7 @@ export default function ReservationBoard({
         STATE_ORDER.indexOf(a.st) - STATE_ORDER.indexOf(b.st)
         || new Date(a.items[0].startAt).getTime() - new Date(b.items[0].startAt).getTime()
       );
-  }, [list, query, statusFilter, categoryFilter, resCatId]);
+  }, [list, query, statusFilter, categoryFilter, resCatId, mineOnly, user?.id]);
 
   const statusCount = (s: RsvState) => list.filter((r) => rsvState(r) === s).length;
 
@@ -958,6 +960,7 @@ export default function ReservationBoard({
               <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="장비·예약자·메모 검색" aria-label="예약 검색" />
               {query && <button className="rsv2-clear" aria-label="지우기" onClick={() => setQuery("")}>×</button>}
             </div>
+            <button type="button" className={`chip chip-btn${mineOnly ? " sel" : ""}`} onClick={() => setMineOnly((v) => !v)}>내 예약만</button>
             {/* 종류(분류) 필터 */}
             <select className="rsv2-select" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="종류 필터">
               <option value="all">전체 종류</option>
@@ -1286,18 +1289,20 @@ function ReserveModal({
   onClose: () => void; onRefresh: () => void;
 }) {
   const today = new Date().toLocaleDateString("sv-SE"); // 기기 시간대 기준 오늘 (toISOString은 UTC라 KST 0~9시엔 어제가 됨)
+  const nextHour = Math.min(23, new Date().getHours() + 1);
+  const defStart = nextHour > 10 ? `${String(nextHour).padStart(2, "0")}:00` : "10:00";
   const confirm = useConfirm();
   const [resIds, setResIds] = useState<Set<string>>(new Set((initial?.resourceIds ?? []).filter((id) => resources.some((x) => x.id === id))));
   const [resQuery, setResQuery] = useState("");
   const [form, setForm] = useState({
     teamId: teams.length === 1 ? teams[0].id : "", // 부장단·관리자는 예약할 과를 고른다
     startDate: initial?.startDate ?? today,
-    // 타임라인에서 날짜를 찍고 들어오면 하루 대여가 기본, 일반 진입은 일주일
-    endDate: initial?.startDate ?? addDays(today, 6),
-    startTime: initial?.startTime ?? "10:00",
+    // 기본은 오늘 하루 — 시작은 10시, 이미 지났으면 다음 정각 (지난 시각·일주일 기본이라 바로 '사용 중'이 되고 장비가 다 막혀 보이던 것, QA 12/11)
+    endDate: initial?.startDate ?? today,
+    startTime: initial?.startTime ?? defStart,
     endTime: initial?.endTime
-      ?? (initial?.startTime && initial.startTime >= "17:00"
-        ? `${String(Math.min(23, parseInt(initial.startTime, 10) + 2)).padStart(2, "0")}:00`
+      ?? ((initial?.startTime ?? defStart) >= "17:00"
+        ? `${String(Math.min(23, parseInt(initial?.startTime ?? defStart, 10) + 2)).padStart(2, "0")}:00`
         : "18:00"),
     note: "",
   });

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { DateField } from "@/components/DateTimePicker";
 import { ModalClose } from "@/components/ModalClose";
 import { useConfirm } from "@/components/ConfirmProvider";
-import { EVENT_STAGES, EVENT_TEMPLATES, EVENT_TYPES, offsetLabel, type EventStage, type EventType } from "@/lib/eventTemplates";
+import { EVENT_STAGES, EVENT_TEMPLATES, EVENT_TYPES, type EventStage, type EventType } from "@/lib/eventTemplates";
 
 // 행사 = 프로젝트 — 단계·마일스톤·과별 진행·총괄 책임자·과별 할 일 보기 (EventKanban에서 쓴다)
 
@@ -124,8 +124,9 @@ export function MilestonesCard({ milestones, eventDate, type, canEdit, onSave, o
                 </span>
                 <span className="evp-ms-when">
                   {m.date ? md(m.date) : "날짜 미정"}{m.time ? ` ${m.time}` : ""}
-                  {m.offset !== null && <em>{offsetLabel(m.offset)}</em>}
-                  {late && <b className="evp-late"> 지남</b>}
+                  {/* 행사일 기준 거리는 "행사 n일 전", 오늘 기준은 D-day로 따로 (D-30이 오늘 기준처럼 읽히던 것, QA 12/11) */}
+                  {m.offset !== null && <em>{m.offset === 0 ? "행사 당일" : `행사 ${Math.abs(m.offset)}일 ${m.offset < 0 ? "전" : "후"}`}</em>}
+                  {!m.done && dd !== null && (late ? <b className="evp-late"> {-dd}일 지남</b> : <b className="evp-dday">{dd === 0 ? "오늘" : `D-${dd}`}</b>)}
                 </span>
               </li>
             );

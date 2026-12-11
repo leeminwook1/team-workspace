@@ -13,7 +13,7 @@ type Kind = "daily" | "weekly" | "monthly";
 type Team = { id: string; name: string; color: string };
 type Section = { title: string; body: string };
 type Report = { id: string; kind: Kind; period: string; role: string; user: { id: string; name: string } | null; team: Team | null; sections: Section[]; updatedAt: string };
-type Missing = { id: string; name: string; role: string; team: string };
+type Missing = { id: string; name: string; role: string; team: string; teamId?: string };
 
 const KIND_LABEL: Record<Kind, string> = { daily: "일간", weekly: "주간", monthly: "월간" };
 const ROLE: Record<string, string> = { leader: "과장", vice_leader: "부과장", member: "과원", manager: "부장", deputy: "총교관", secretary: "서무", admin: "관리자" };
@@ -133,8 +133,10 @@ function MyReports({ kind, myTeam, lead }: { kind: Kind; myTeam: string; lead: b
       let used = false;
       const out = base.map((s) => {
         const slot = formSlotOf(s.title);
-        const text = slot ? (d[slot] as string) : "";
-        if (!text || (!overwrite && s.body.trim())) return s;
+        const text = slot ? (d[slot] as string) ?? "" : "";
+        if (!slot) return s;
+        if (overwrite) { used = used || !!text; return { ...s, body: text }; } // 덮어쓰기 — 내용이 없으면 칸을 비운다
+        if (!text || s.body.trim()) return s;
         used = true;
         return { ...s, body: text };
       });
@@ -144,8 +146,10 @@ function MyReports({ kind, myTeam, lead }: { kind: Kind; myTeam: string; lead: b
     let used = false;
     const out = base.map((s) => {
       const slot = slotOf(s.title);
-      const text = slot ? (d[slot] as string) : "";
-      if (!text || (!overwrite && s.body.trim())) return s;
+      const text = slot ? (d[slot] as string) ?? "" : "";
+      if (!slot) return s;
+      if (overwrite) { used = used || !!text; return { ...s, body: text }; }
+      if (!text || s.body.trim()) return s;
       used = true;
       return { ...s, body: text };
     });
@@ -221,8 +225,8 @@ function MyReports({ kind, myTeam, lead }: { kind: Kind; myTeam: string; lead: b
               onChange={(e) => setSections(sections.map((x, j) => (j === i ? { ...x, body: e.target.value } : x)))} />
           </div>
         ))}
-        {msg && <p className={msg.endsWith("못했어요.") || !msg.includes("했어요") ? "err-msg" : "ok-msg"}>{msg}</p>}
-        <div className="modal-actions">
+        <div className="modal-actions rp-actions">
+          {msg && <span className={`rp-save-msg ${msg.endsWith("못했어요.") || !msg.includes("했어요") ? "err" : "ok"}`} role="status">{msg.endsWith("못했어요.") || !msg.includes("했어요") ? "⚠️" : "✅"} {msg}</span>}
           {existing && <button className="btn btn-ghost" onClick={del}>삭제</button>}
           {isForm && <button className="btn btn-line" onClick={async () => setMsg((await copyText(formText(myTeam, period, lead ? sections : sections.filter((x) => !isFbTitle(x.title))))) ? "양식지 모양으로 복사했어요. 텔레그램·카톡에 붙여 넣으세요." : "복사하지 못했어요.")}>📋 양식지로 복사</button>}
           <button className="btn btn-primary" disabled={busy} onClick={save}>{busy ? "저장 중…" : existing ? "고쳐서 저장" : "제출"}</button>
@@ -247,6 +251,7 @@ function ReviewReports({ kind, seesAll, teams }: { kind: Kind; seesAll: boolean;
   const [team, setTeam] = useState("");
   const [data, setData] = useState<{ reports: Report[]; missing: Missing[] } | null>(null);
   const [loadErr, setLoadErr] = useState(false);
+  const [q, setQ] = useState(""); // 이름 검색
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/reports?kind=${kind}&period=${period}${team ? `&team=${team}` : ""}`);
@@ -271,35 +276,68 @@ function ReviewReports({ kind, seesAll, teams }: { kind: Kind; seesAll: boolean;
           </select>
         )}
       </div>
-      {loadErr ? <LoadError onRetry={load} /> : !data ? <p className="muted-note">불러오는 중…</p> : (
+      {loadErr ? <LoadError onRetry={load} /> : !data ? <p className="muted-note">불러오는 중…</p> : (() => {
+        const word = q.trim();
+        const hit = (name?: string, teamName?: string) => !word || (name ?? "").includes(word) || (teamName ?? "").includes(word);
+        const missLeads = data.missing.filter((m) => m.role !== "member" && hit(m.name, m.team));
+        const missMembers = data.missing.filter((m) => m.role === "member" && hit(m.name, m.team));
+        // 모든 과 보기 — 과원은 과별 숫자로 (누르면 그 과로 거르기)
+        const memberByTeam = Array.from(missMembers.reduce((acc, m) => acc.set(m.teamId ?? m.team, { name: m.team, id: m.teamId ?? "", n: (acc.get(m.teamId ?? m.team)?.n ?? 0) + 1 }), new Map<string, { name: string; id: string; n: number }>()).values());
+        const reports = data.reports.filter((r) => hit(r.user?.name, r.team?.name));
+        // 과별로 묶기 — 과 목록 순서, 과 없는 보고는 맨 뒤
+        const order = new Map(teams.map((t, i) => [t.id, i]));
+        const groups = Array.from(reports.reduce((acc, r) => {
+          const k = r.team?.id ?? "_";
+          if (!acc.has(k)) acc.set(k, { team: r.team, list: [] as Report[] });
+          acc.get(k)!.list.push(r);
+          return acc;
+        }, new Map<string, { team: Team | null; list: Report[] }>()).values())
+          .sort((x, y) => (x.team ? order.get(x.team.id) ?? 50 : 99) - (y.team ? order.get(y.team.id) ?? 50 : 99));
+        const roleRank: Record<string, number> = { leader: 0, vice_leader: 1, member: 2 };
+        return (
         <>
-          {data.missing.length > 0 && (
-            <p className="rp-missing">
-              <b>아직 안 낸 사람 {data.missing.length}</b>{" "}
-              {data.missing.map((m) => `${m.team ? `${m.team} ` : ""}${m.name}(${ROLE[m.role] ?? m.role})`).join(", ")}
-            </p>
-          )}
-          {data.reports.length === 0 ? <p className="muted-note">이 기간에 낸 보고가 없어요.</p> : (
-            <div className="rp-cards">
-              {data.reports.map((r) => (
-                <div key={r.id} className="card rp-card">
-                  <div className="rp-card-head">
-                    {r.team && <span className="dept-badge"><span className="dot" style={{ background: r.team.color }} />{r.team.name}</span>}
-                    <b>{r.user?.name}</b><span className="rp-role">{ROLE[r.role] ?? r.role}</span>
-                    <span className="rp-time">{new Date(r.updatedAt).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
-                    {kind === "weekly" && isFormTemplate(r.sections.map((s) => s.title)) && (
-                      <button className="btn btn-ghost btn-xs" onClick={(e) => { const b = e.currentTarget; copyText(formText(r.team?.name ?? "", r.period, r.sections)).then((ok) => { b.textContent = ok ? "복사됨 ✓" : "복사 실패"; }); }}>📋 복사</button>
-                    )}
-                  </div>
-                  {r.sections.filter((s) => s.body.trim()).map((s) => (
-                    <div key={s.title} className="rp-sec"><h4>{s.title}</h4><p>{s.body}</p></div>
+          <input className="rp-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름·과 검색" aria-label="이름 검색" />
+          {(missLeads.length > 0 || missMembers.length > 0) && (
+            <div className="rp-missing">
+              <b>아직 안 낸 사람 {missLeads.length + missMembers.length}</b>
+              {missLeads.length > 0 && (
+                <p><span className="rp-miss-k">과장·부과장</span>{missLeads.map((m) => `${m.team ? `${m.team} ` : ""}${m.name}(${ROLE[m.role] ?? m.role})`).join(", ")}</p>
+              )}
+              {missMembers.length > 0 && (seesAll && !team ? (
+                <p><span className="rp-miss-k">과원</span>
+                  {memberByTeam.map((g, i) => (
+                    <span key={g.id || g.name}>{i > 0 && " · "}<button type="button" className="rp-miss-team" onClick={() => g.id && setTeam(g.id)}>{g.name || "소속 없음"} {g.n}</button></span>
                   ))}
-                </div>
+                </p>
+              ) : (
+                <p><span className="rp-miss-k">과원</span>{missMembers.map((m) => m.name).join(", ")}</p>
               ))}
             </div>
           )}
+          {reports.length === 0 ? <p className="muted-note">{word ? `‘${word}’과(와) 맞는 보고가 없어요.` : "이 기간에 낸 보고가 없어요."}</p> : groups.map((g) => (
+            <section key={g.team?.id ?? "_"} className="rp-group">
+              <h3 className="rp-group-h">{g.team ? <><span className="dot" style={{ background: g.team.color }} />{g.team.name}</> : "소속 없음"} <span>{g.list.length}</span></h3>
+              <div className="rp-cards">
+                {[...g.list].sort((x, y) => (roleRank[x.role] ?? 3) - (roleRank[y.role] ?? 3) || (x.user?.name ?? "").localeCompare(y.user?.name ?? "", "ko")).map((r) => (
+                  <div key={r.id} className="card rp-card">
+                    <div className="rp-card-head">
+                      <b>{r.user?.name}</b><span className="rp-role">{ROLE[r.role] ?? r.role}</span>
+                      <span className="rp-time">{new Date(r.updatedAt).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                      {kind === "weekly" && isFormTemplate(r.sections.map((s) => s.title)) && (
+                        <button className="btn btn-ghost btn-xs" onClick={(e) => { const b = e.currentTarget; copyText(formText(r.team?.name ?? "", r.period, r.sections)).then((ok) => { b.textContent = ok ? "복사됨 ✓" : "복사 실패"; }); }}>📋 복사</button>
+                      )}
+                    </div>
+                    {r.sections.filter((s) => s.body.trim()).map((s) => (
+                      <div key={s.title} className="rp-sec"><h4>{s.title}</h4><p>{s.body}</p></div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
         </>
-      )}
+        );
+      })()}
     </div>
   );
 }

@@ -141,7 +141,7 @@ export default function EventList({ teams, canManage, multiDept = false, allTeam
           };
           return (
             <>
-              {multiDept && (
+              {multiDept && teams.length <= 1 && ( /* 부장단(여러 과)에게 &ldquo;우리 과&rdquo;는 어색해 숨김 */
                 <div className="tf-chips" style={{ marginBottom: 12 }}>
                   <button type="button" className={`chip chip-btn${!mineOnly ? " sel" : ""}`} onClick={() => setMineOnly(false)}>전체 행사</button>
                   <button type="button" className={`chip chip-btn${mineOnly ? " sel" : ""}`} onClick={() => setMineOnly(true)}>우리 과 합류 행사</button>

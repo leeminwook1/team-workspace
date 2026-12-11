@@ -294,21 +294,33 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
     });
   }
 
-  function toggleCat(id: string) {
+  // 분류 — 이름이 같은 분류(여러 과의 '과모임'·'회의')는 칩 하나로 묶어 함께 거른다
+  const catGroups = useMemo(() => {
+    const m = new Map<string, { name: string; color: string; ids: string[] }>();
+    for (const c of categories) {
+      const g = m.get(c.name);
+      if (g) g.ids.push(c.id); else m.set(c.name, { name: c.name, color: c.color, ids: [c.id] });
+    }
+    return Array.from(m.values());
+  }, [categories]);
+  // 모두 보이는 상태에서 누르면 "그것만 보기", 그다음부터는 더하고 빼기 (다 빠지면 다시 전체)
+  function toggleCatGroup(ids: string[]) {
     setVisibleCats((prev) => {
+      if (prev.size === categories.length) return new Set(ids);
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+      const on = ids.every((id) => next.has(id));
+      for (const id of ids) on ? next.delete(id) : next.add(id);
+      return next.size === 0 ? new Set(categories.map((c) => c.id)) : next;
     });
   }
 
   function toggleTeam(id: string) {
     setVisible((prev) => {
+      if (prev.size === teams.length) return new Set([id]); // 처음 누르면 그 과만
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      return next;
+      return next.size === 0 ? new Set(teams.map((t) => t.id)) : next;
     });
   }
 
@@ -394,27 +406,32 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
           {teams.length > 1 && (
             <div className="filter-row">
               <span className="filter-label">과</span>
-              {teams.map((t) => (
-                <button key={t.id} className="chip chip-btn" style={{ opacity: visible.has(t.id) ? 1 : 0.4 }} onClick={() => toggleTeam(t.id)}>
-                  <span className="dot" style={{ background: t.color }} />{t.name}
-                </button>
-              ))}
+              <button className={`chip chip-btn${visible.size === teams.length ? " sel" : ""}`} onClick={() => setVisible(new Set(teams.map((t) => t.id)))}>전체</button>
+              {teams.map((t) => {
+                const all = visible.size === teams.length;
+                return (
+                  <button key={t.id} className={`chip chip-btn${!all && visible.has(t.id) ? " sel" : ""}`} style={{ opacity: all || visible.has(t.id) ? 1 : 0.4 }} onClick={() => toggleTeam(t.id)}
+                    title={all ? "누르면 이 과만 보여요" : visible.has(t.id) ? "누르면 빼요" : "누르면 더해요"}>
+                    <span className="dot" style={{ background: t.color }} />{t.name}
+                  </button>
+                );
+              })}
             </div>
           )}
           {categories.length > 0 && (
             <div className="filter-row">
               <span className="filter-label">분류</span>
-              {categories.map((c) => (
-                <button
-                  key={c.id}
-                  className="chip chip-btn"
-                  style={{ opacity: visibleCats.has(c.id) ? 1 : 0.4 }}
-                  onClick={() => toggleCat(c.id)}
-                >
-                  <span className="dot" style={{ background: c.color }} />
-                  {c.name}
-                </button>
-              ))}
+              <button className={`chip chip-btn${visibleCats.size === categories.length ? " sel" : ""}`} onClick={() => setVisibleCats(new Set(categories.map((c) => c.id)))}>전체</button>
+              {catGroups.map((g) => {
+                const all = visibleCats.size === categories.length;
+                const on = g.ids.every((id) => visibleCats.has(id));
+                return (
+                  <button key={g.name} className={`chip chip-btn${!all && on ? " sel" : ""}`} style={{ opacity: all || on ? 1 : 0.4 }} onClick={() => toggleCatGroup(g.ids)}>
+                    <span className="dot" style={{ background: g.color }} />
+                    {g.name}
+                  </button>
+                );
+              })}
             </div>
           )}
           <div className="filter-row">
@@ -1475,28 +1492,29 @@ function TaskFormModal({
           )}
 
 
-          {!isEdit && repeat === "none" && pipelineAllowed && (
+          {/* 스위치 줄 — 글자를 눌러도 켜고 끈다. 참석 확인은 촬영 진행을 안 쓰는 과·전체 과 일정에도 보인다 */}
+          {!isEdit && repeat === "none" && (
             <div className="field">
-              <div className="switch-row">
+              {pipelineAllowed && !allDepts && (
+              <div className="switch-row switch-click" onClick={() => { setPipelineTouched(true); setPipelineOn(!pipelineOn); }}>
                 <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
                   촬영 진행 관리 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>{stepsText(curTeam?.steps)}</em>
                 </span>
                 <button
                   type="button" role="switch" aria-checked={pipelineOn} aria-label="촬영 진행 관리"
                   className={`toggle${pipelineOn ? " on" : ""}`}
-                  onClick={() => { setPipelineTouched(true); setPipelineOn(!pipelineOn); }}
                 >
                   <span className="toggle-knob" />
                 </button>
               </div>
-              <div className="switch-row" style={{ marginTop: 10 }}>
+              )}
+              <div className="switch-row switch-click" style={pipelineAllowed && !allDepts ? { marginTop: 10 } : undefined} onClick={() => { setRsvpTouched(true); setRsvpOn(!rsvpOn); }}>
                 <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
-                  참석 확인 받기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>과원 전체에게 참석·불참 묻기</em>
+                  참석 확인 받기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>{allDepts ? "모든 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : "과원 전체에게 참석·불참 묻기"}</em>
                 </span>
                 <button
                   type="button" role="switch" aria-checked={rsvpOn} aria-label="참석 확인 받기"
                   className={`toggle${rsvpOn ? " on" : ""}`}
-                  onClick={() => { setRsvpTouched(true); setRsvpOn(!rsvpOn); }}
                 >
                   <span className="toggle-knob" />
                 </button>
@@ -1506,14 +1524,13 @@ function TaskFormModal({
           {/* 촬영 가능 여부 묻기 — 촬영인데 담당자를 아직 안 골랐을 때만 */}
           {!isEdit && repeat === "none" && (pipelineOn || shootCat) && assignees.size === 0 && (
             <div className="field avail-ask">
-              <div className="switch-row">
+              <div className="switch-row switch-click" onClick={() => setAvailOn(!availOn)}>
                 <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
                   📸 촬영 가능 여부 묻기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>담당자 없이 올리면 과원에게 가능·불가를 물어요 (공동 촬영은 우리 과에만 먼저)</em>
                 </span>
                 <button
                   type="button" role="switch" aria-checked={availOn} aria-label="촬영 가능 여부 묻기"
                   className={`toggle${availOn ? " on" : ""}`}
-                  onClick={() => setAvailOn(!availOn)}
                 >
                   <span className="toggle-knob" />
                 </button>
@@ -2249,14 +2266,15 @@ function TaskDetailModal({
         {/* 회의·모임 일정 — 회의록 쓰기/보기 (제목·날짜·장소·참석자가 채워진 채로) */}
         {(/회의|모임/.test(task.category?.name ?? "") || task.rsvp?.kind === "meeting") && (
           <a className="task-prog-add" href={`/minutes?task=${task.id}`} style={{ textDecoration: "none" }}>
-            <span aria-hidden>📝</span> 회의록 <em>(회의하면서 바로 쓰세요 — 참석자{agendaLines(task.agenda).length ? "·안건" : ""}이 채워져 있어요)</em>
+            <span aria-hidden>📝</span> 회의록 <em>(회의하면서 바로 쓰세요 — {agendaLines(task.agenda).length ? "참석자·안건이" : "참석자가"} 채워져 있어요)</em>
           </a>
         )}
 
         {/* 촬영 진행 단계 */}
         {pipes && pipes.length > 0 ? (
           // 과별 진행 — 공동 일정은 과마다 (사진과: …보정→보고 / 영상과: …편집→보고)
-          pipes.map((pp) => (
+          // 전체 과 일정(과 3개 이상)은 이미 켠 과만 — "○○과 촬영 진행 관리 켜기" 버튼이 과마다 줄줄이 붙지 않게
+          pipes.filter((pp) => task.teams.length < 3 || pp.state).map((pp) => (
             <PipelineStepper
               key={pp.teamId}
               taskId={task.id}

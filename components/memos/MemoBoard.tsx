@@ -9,7 +9,7 @@ import { useAutoRefresh } from "@/components/useAutoRefresh";
 
 // 확인·논의·결정 필요 메모 — "누구에게 물어볼 것"을 적어 두고 사람별로 모아 본다.
 // 받는 사람에게 알림이 가고(선택), 확인되면 닫거나 일정(미정)·할 일로 바꾼다.
-type Person = { id: string; name: string };
+type Person = { id: string; name: string; team?: string; role?: string };
 type Memo = {
   id: string; kind: "check" | "discuss" | "decide"; text: string; ask: Person | null; author: Person | null;
   event: { id: string; title: string } | null; dueDate: string | null; visibility: "me" | "leads" | "all";
@@ -22,6 +22,7 @@ const KIND: Record<Memo["kind"], { label: string; emoji: string; color: string }
   decide: { label: "결정", emoji: "⚖️", color: "#f0466e" },
 };
 const VIS: Record<Memo["visibility"], string> = { me: "🔒 나만(받는 사람 포함)", leads: "👔 과장 이상", all: "👀 모두" };
+const ROLE_KO: Record<string, string> = { leader: "과장", vice_leader: "부과장", member: "과원", manager: "부장", deputy: "총교관", secretary: "서무" };
 const md = (iso: string) => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()}`; };
 const overdue = (m: Memo) => m.status === "open" && !!m.dueDate && new Date(m.dueDate).getTime() < new Date().setHours(0, 0, 0, 0);
 
@@ -179,7 +180,7 @@ function MemoForm({ onSaved }: { onSaved: () => void }) {
     fetch("/api/users").then((r) => r.json()).then((d) => setPeople((d.users ?? []).filter((u: any) => u.role !== "admin"))).catch(() => {});
     fetch("/api/events").then((r) => r.json()).then((d) => setEvents((d.events ?? []).filter((e: any) => !e.closedAt).map((e: any) => ({ id: e.id, title: e.title })))).catch(() => {});
   }, [open, people.length]);
-  const matches = q.trim() ? people.filter((p) => p.name.includes(q.trim())).slice(0, 8) : [];
+  const matches = q.trim() ? people.filter((p) => p.name.includes(q.trim()) || (p.team ?? "").includes(q.trim())).slice(0, 8) : [];
 
   async function save(e: React.FormEvent) {
     e.preventDefault(); setErr("");
@@ -202,10 +203,10 @@ function MemoForm({ onSaved }: { onSaved: () => void }) {
       <div className="memo-form-grid">
         <div className="field">
           <label>누구에게</label>
-          {ask ? <span className="chip">{ask.name}<button type="button" onClick={() => setAsk(null)} aria-label="빼기">×</button></span> : (
+          {ask ? <span className="chip">{ask.name}{ask.team ? ` · ${ask.team}` : ""}<button type="button" onClick={() => setAsk(null)} aria-label="빼기">×</button></span> : (
             <>
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 검색 (없으면 나 혼자 메모)" />
-              {matches.length > 0 && <div className="mn-suggest">{matches.map((p) => <button type="button" key={p.id} onClick={() => { setAsk(p); setQ(""); }}>{p.name}</button>)}</div>}
+              {matches.length > 0 && <div className="mn-suggest">{matches.map((p) => <button type="button" key={p.id} onClick={() => { setAsk(p); setQ(""); }}>{p.name}<em>{[p.team, ROLE_KO[p.role ?? ""]].filter(Boolean).join(" · ")}</em></button>)}</div>}
             </>
           )}
         </div>

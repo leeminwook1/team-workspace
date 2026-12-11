@@ -16,7 +16,7 @@ export async function GET(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
   await connectDB();
-  const t: any = await Task.findById(id).select("title startDate location teamIds assignees rsvp createdBy certainty deletedAt agenda").populate("assignees", "name").lean();
+  const t: any = await Task.findById(id).select("title startDate location teamIds assignees rsvp createdBy certainty deletedAt agenda").populate("assignees", "name").populate("createdBy", "name").lean();
   if (!t || t.deletedAt) return json({ error: "일정을 찾을 수 없어요." }, 404);
   if (!canSeeTaskForMinutes(user, t)) return json({ error: "볼 수 없는 일정이에요." }, 403);
 
@@ -29,6 +29,8 @@ export async function GET(req: Request) {
   const yesUsers: any[] = yesIds.length ? await User.find({ _id: { $in: yesIds }, status: "active" }).select("name").lean() : [];
   const people = new Map<string, string>();
   for (const u of yesUsers) people.set(String(u._id), u.name);
+  // 일정을 올린 사람(보통 회의 주관)도 참석자로 — 담당자 1명만 채워지던 것 (QA 12/11)
+  if (t.createdBy?.name) people.set(String(t.createdBy._id), t.createdBy.name);
   for (const a of t.assignees ?? []) if (a?.name) people.set(String(a._id), a.name);
 
   return json({

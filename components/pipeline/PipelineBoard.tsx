@@ -146,7 +146,7 @@ export default function PipelineBoard({ depts = [] }: { depts?: DeptOpt[] }) {
       <div className="page-head">
         <div>
           <h1 className="page-title">촬영 진행</h1>
-          <p className="page-sub">촬영부터 보고까지 과마다 정한 단계(사진과: 촬영 → 백업 → 셀렉 → 보정 → 보고)로 진행해요. 공동 촬영은 과마다 따로 체크해요. 다음 단계 버튼을 눌러 진행 상황을 함께 맞춰요. 카드를 <b>끌어서 다른 칸으로</b> 옮겨도 돼요. 셀렉을 바로 못 하면 카드의 <b>+ 셀렉 마감</b>에 날짜를 적어두세요.</p>
+          <p className="page-sub">촬영부터 보고까지 과마다 정한 단계(예: 촬영 → 백업 → 셀렉 → 보정 → 보고 · 과 설정에서 바꿔요)로 진행해요. 공동 촬영은 과마다 따로 체크해요. 다음 단계 버튼을 눌러 진행 상황을 함께 맞춰요. 카드를 <b>끌어서 다른 칸으로</b> 옮겨도 돼요. 셀렉을 바로 못 하면 카드의 <b>+ 셀렉 마감</b>에 날짜를 적어두세요.</p>
         </div>
         <button className={`chip chip-btn${mineOnly ? " sel" : ""}`} onClick={() => setMineOnly((v) => !v)}>
           <Icon name="userLine" size={13} /> 내 담당만
@@ -176,7 +176,13 @@ export default function PipelineBoard({ depts = [] }: { depts?: DeptOpt[] }) {
       ) : (
         <div className="pl-board">
           {columns.map((col) => {
-            const list = shown.filter((it) => (col.key === "done" ? !it.next : it.next === col.key));
+            const list0 = shown.filter((it) => (col.key === "done" ? !it.next : it.next === col.key));
+            // 촬영 예정 — 오늘 이후 촬영을 가까운 순으로 먼저, 날짜가 지났는데 체크 안 한 촬영은 그 아래 (지난 촬영이 맨 위에 쌓여 이번 주 것을 못 찾던 것, QA 12/11)
+            const today0 = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
+            const list = col.key !== "shoot" ? list0 : [
+              ...list0.filter((it) => new Date(it.endDate).getTime() >= today0).sort((a, b) => a.startDate.localeCompare(b.startDate)),
+              ...list0.filter((it) => new Date(it.endDate).getTime() < today0).sort((a, b) => b.startDate.localeCompare(a.startDate)),
+            ];
             return (
               <section
                 className={`pl-col${col.key === "done" ? " done" : ""}${dragOver === col.key ? " drop-over" : ""}`} key={col.key}

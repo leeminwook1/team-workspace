@@ -144,7 +144,7 @@ export function serializeMinutes(m: any, u: SessionUser, brief = false) {
 
 /** 달력 일정에서 회의록 — 이 일정을 볼 수 있나 (그 과 사람·부장단·관리자·담당자·참석 확인 대상, 제안 일정은 볼 수 있는 사람만) */
 export function canSeeTaskForMinutes(u: SessionUser, t: { teamIds?: any[]; assignees?: any[]; rsvp?: any; createdBy?: any; certainty?: string | null }) {
-  if (t.certainty === "proposed" && !seesProposed(u) && String(t.createdBy) !== u.id) return false;
+  if (t.certainty === "proposed" && !seesProposed(u) && String(t.createdBy?._id ?? t.createdBy) !== u.id) return false;
   const isTarget = (t.rsvp?.targets ?? []).some((x: any) => String(x) === u.id) || (t.assignees ?? []).some((a: any) => String(a?._id ?? a) === u.id);
   return isTarget || canSeeTeams(u, (t.teamIds ?? []).map(String));
 }

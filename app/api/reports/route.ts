@@ -44,13 +44,13 @@ export async function GET(req: Request) {
   const list = await WorkReport.find(q).populate("userId", "name").populate("teamId", "name color").sort({ teamId: 1, updatedAt: 1 }).lean();
   const visible = list.filter((r: any) => canSeeReport(user, { userId: r.userId?._id, teamId: r.teamId?._id }));
 
-  // 아직 안 낸 사람 — 부장단은 과장·부과장, 과장은 우리 과 사람
-  const who: any = { status: "active", ...(team ? { teamId: team } : {}), role: all && !team ? { $in: ["leader", "vice_leader"] } : { $in: ["leader", "vice_leader", "member"] } };
+  // 아직 안 낸 사람 — 과 사람 모두(과장·부과장·과원). 부장단 '모든 과' 보기에서도 과원까지 (화면에서 과별로 묶어 보여 준다)
+  const who: any = { status: "active", teamId: team ? team : { $ne: null }, role: { $in: ["leader", "vice_leader", "member"] } };
   const tests = (await testDeptIds()).filter((t) => t !== String(user.teamId));
   if (tests.length && user.role !== "admin" && !team) who.teamId = { $nin: tests };
   const people: any[] = await User.find(who).select("name role teamId").populate("teamId", "name").lean();
   const done = new Set(visible.map((r: any) => String(r.userId?._id)));
-  const missing = people.filter((p) => !done.has(String(p._id)) && String(p._id) !== user.id).map((p) => ({ id: String(p._id), name: p.name, role: p.role, team: p.teamId?.name ?? "" }));
+  const missing = people.filter((p) => !done.has(String(p._id)) && String(p._id) !== user.id).map((p) => ({ id: String(p._id), name: p.name, role: p.role, team: p.teamId?.name ?? "", teamId: p.teamId?._id ? String(p.teamId._id) : "" }));
   return json({ reports: visible.map(ser), period, missing });
 }
 

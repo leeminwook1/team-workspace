@@ -14,8 +14,9 @@ type Results = {
 };
 
 const EMPTY: Results = { tasks: [], events: [], directives: [], resources: [] };
+// 올해가 아니면 연도도 (2027. 2. 11.)
 const fmtDate = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" }) : "";
+  iso ? new Date(iso).toLocaleDateString("ko-KR", new Date(iso).getFullYear() === new Date().getFullYear() ? { month: "numeric", day: "numeric" } : { year: "numeric", month: "numeric", day: "numeric" }) : "";
 
 /** 전역 검색 — 사이드바(입력창 모양) / 모바일 상단바(아이콘) 트리거 + 팔레트 모달 */
 export default function GlobalSearch({ compact }: { compact?: boolean }) {

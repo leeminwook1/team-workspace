@@ -333,7 +333,8 @@ function MinutesEditor({ initial, draft, teams, seesAll, onClose, onSaved }: {
                     requestAnimationFrame(() => ta.setSelectionRange(pos + ins.length, pos + ins.length));
                   }}
                   onChange={(e) => {
-                    setBody(e.target.value);
+                    // 자동 글머리 뒤에 ·를 또 치면 "· · …"로 겹치던 것 — 줄 앞의 겹친 ·는 하나로 (QA 12/11)
+                    setBody(e.target.value.replace(/^(\s*)·\s+·\s*/gm, "$1· "));
                     // @이름 자동완성 — 커서 앞이 "@글자"면 후보를 띄운다
                     const pre = e.target.value.slice(0, e.target.selectionStart);
                     const at = pre.match(/@([^\s@·]{0,10})$/);

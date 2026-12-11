@@ -33,6 +33,9 @@ export async function GET(req: Request) {
         { eventDate: { $gte: from, $lt: to } },
         { endDate: { $gte: from }, eventDate: { $lt: to } },
         { prepStart: { $lt: to }, eventDate: { $gte: from } },
+        // 준비 기간을 할 일 마감·마일스톤으로 잡는 행사 — 기간 뒤 1년 안의 행사는 일단 불러 아래에서 실제 막대로 거른다
+        // (2주 보기에서 준비 중인 행사가 "행사가 없어요"로 빠지던 것, QA 12/11)
+        { eventDate: { $gte: to, $lt: new Date(+to + 365 * 86_400_000) } },
       ],
     }).populate("teamIds", "name color").select(sel).sort({ eventDate: 1 }).limit(500).lean(),
     // 상시·보류 — 날짜가 없어도 간트 아래쪽에 따로 보인다 (종료된 것 제외)
@@ -56,7 +59,13 @@ export async function GET(req: Request) {
         .filter((m: any) => m.date),
     };
   };
-  const rows = [...dated, ...undated].map(rowOf);
+  // 기간과 실제로 겹치는 것만 — 준비 시작·마일스톤 ~ 행사 끝
+  const overlaps = (r: ReturnType<typeof rowOf>) => {
+    if (!r.start) return true; // 상시·보류
+    const ts = [r.prep, r.start, r.end, ...r.milestones.map((m: any) => m.date)].filter(Boolean).map((d: any) => new Date(d).getTime());
+    return Math.min(...ts) < +to && Math.max(...ts) >= +from;
+  };
+  const rows = [...dated, ...undated].map(rowOf).filter(overlaps);
   // 세부 행사만 그 기간에 있고 큰 행사가 빠진 경우 — 큰 행사를 함께 불러 묶는다
   const ids = new Set(rows.map((r) => r.id));
   const missingParents = Array.from(new Set(rows.filter((r) => r.parentId && !ids.has(r.parentId)).map((r) => r.parentId!)));
