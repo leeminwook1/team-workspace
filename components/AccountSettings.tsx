@@ -90,20 +90,20 @@ export default function AccountSettings({
     }
   }
 
-  async function saveTelegram(e: React.FormEvent) {
-    e.preventDefault();
+  // 받을 알림 저장 / 연동 해제 — 연결 자체는 연동 코드로만 (챗 ID 직접 입력은 남의 텔레그램을 가로챌 수 있어 없앴다)
+  async function saveTelegram(e: React.FormEvent | null, unlink = false) {
+    e?.preventDefault();
     setTgMsg(null);
     setTgBusy(true);
     try {
       const res = await fetch("/api/me", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ telegramChatId: tgId.trim(), notifyPrefs: prefs }),
+        body: JSON.stringify(unlink ? { telegramChatId: "" } : { notifyPrefs: prefs }),
       });
       const data = await res.json().catch(() => ({} as any));
       if (!res.ok) { setTgMsg({ ok: false, text: data.error ?? "저장 실패" }); return; }
-      if (!tgId.trim()) setTgMsg({ ok: true, text: "텔레그램 연동이 해제되었습니다." });
-      else if (data.telegramTest) setTgMsg({ ok: true, text: "연동 완료! 텔레그램으로 테스트 메시지를 보냈어요." });
-      else setTgMsg({ ok: true, text: "저장되었습니다. (테스트 메시지 전송 실패 — 챗 ID 또는 서버 봇 설정을 확인하세요)" });
+      if (unlink) { setTgId(""); setTgMsg({ ok: true, text: "텔레그램 연동이 해제되었습니다." }); }
+      else setTgMsg({ ok: true, text: "저장되었습니다." });
     } catch {
       setTgMsg({ ok: false, text: "네트워크 오류로 저장하지 못했어요." });
     } finally {
@@ -146,7 +146,7 @@ export default function AccountSettings({
       const data = await res.json().catch(() => ({} as any));
       if (!res.ok) { setPwMsg({ ok: false, text: data.error ?? "변경 실패" }); return; }
       setCurPw(""); setNewPw(""); setNewPw2("");
-      setPwMsg({ ok: true, text: "비밀번호가 변경되었습니다." });
+      setPwMsg({ ok: true, text: "비밀번호가 변경되었습니다. 다른 기기의 로그인은 끊겨요. 잠시 뒤 다시 로그인해 주세요." });
     } catch {
       setPwMsg({ ok: false, text: "네트워크 오류로 변경하지 못했어요." });
     } finally {
@@ -246,14 +246,14 @@ export default function AccountSettings({
 
         <form onSubmit={saveTelegram}>
           <div className="field">
-            <label>또는 챗 ID 직접 입력</label>
-            <input
-              value={tgId}
-              onChange={(e) => setTgId(e.target.value)}
-              placeholder="예: 123456789 (비우면 연동 해제)"
-              inputMode="numeric"
-              maxLength={32}
-            />
+            <label>연동 상태</label>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span>{tgId.trim() ? "✅ 연결됨" : "연결 안 됨 — 위 연동 코드로 연결하세요"}</span>
+              {tgId.trim() && (
+                <button type="button" className="btn btn-ghost btn-sm" disabled={tgBusy}
+                  onClick={() => { if (window.confirm("텔레그램 연동을 해제할까요? 알림이 더 이상 오지 않아요.")) saveTelegram(null, true); }}>연동 해제</button>
+              )}
+            </div>
           </div>
           {/* 알림 수신 설정 — 연동된 경우에만 (텔레그램 발송만 제어, 앱 내 알림은 항상) */}
           {tgId.trim() && (
@@ -278,7 +278,7 @@ export default function AccountSettings({
           )}
           {tgMsg && <p className={tgMsg.ok ? "ok-msg" : "err-msg"}>{tgMsg.text}</p>}
           <div className="modal-actions" style={{ marginTop: 16 }}>
-            <button className="btn btn-primary btn-sm" disabled={tgBusy}>{tgBusy ? "저장 중…" : "저장"}</button>
+            {tgId.trim() && <button className="btn btn-primary btn-sm" disabled={tgBusy}>{tgBusy ? "저장 중…" : "알림 설정 저장"}</button>}
           </div>
         </form>
       </div>
@@ -336,7 +336,7 @@ export default function AccountSettings({
               </div>
             </div>
 
-            <div className="tg-guide-label">방법 1 · 간편 연동 <em>(추천)</em></div>
+            <div className="tg-guide-label">방법 1 · 연동 코드 <em>(추천)</em></div>
             <ol className="tg-guide-steps">
               <li>텔레그램에서 <b>@youth_hc_hub_bot</b> 을 검색해 대화방을 열고 <b>시작(Start)</b> 을 눌러요.</li>
               <li>이 화면의 <b>연동 코드 발급</b> 버튼을 누르면 6자리 코드가 나와요. <span className="tg-guide-muted">(10분간 유효)</span></li>
@@ -344,10 +344,9 @@ export default function AccountSettings({
               <li>봇이 <b>“연동 완료”</b> 라고 답하고 테스트 메시지가 오면 끝이에요.</li>
             </ol>
 
-            <div className="tg-guide-label">방법 2 · 챗 ID 직접 입력</div>
+            <div className="tg-guide-label">방법 2 · 미니 앱</div>
             <ol className="tg-guide-steps">
-              <li>텔레그램에서 <b>@userinfobot</b> 을 검색해 <b>시작(Start)</b> 을 누르면 내 <b>숫자 ID</b> 를 알려줘요.</li>
-              <li>그 숫자를 복사해 이 화면의 <b>“또는 챗 ID 직접 입력”</b> 칸에 붙여넣고 <b>저장</b> 을 눌러요.</li>
+              <li>봇 대화방 아래 <b>☰ 메뉴</b>로 HCH를 열고 로그인하면 그 텔레그램이 내 계정에 연결돼요.</li>
             </ol>
 
             <div className="tg-guide-label">연동 후 쓸 수 있는 명령</div>

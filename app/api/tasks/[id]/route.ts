@@ -82,6 +82,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       priority: t.priority,
       location: t.location,
       linkGroup: t.linkGroup ? String(t.linkGroup) : null,
+      allDepts: !!t.allDepts,
       links, // 다른 과의 같은 일정
       recurrenceId: t.recurrenceId ? String(t.recurrenceId) : null,
       program: (t.program ?? []).map((p: any) => ({ id: String(p._id), time: p.time ?? "", title: p.title, note: p.note ?? "", must: !!p.must })),
@@ -124,7 +125,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   // 식순만 수정 — 리스케줄 알림·예약 재동기화·시리즈 전파와 무관 (활동 로그 스팸도 방지)
   const programOnly = keys.length === 1 && keys[0] === "program";
 
-  if (canEditTaskDoc(user, teamIds, task.createdBy ? String(task.createdBy) : null)) {
+  if (canEditTaskDoc(user, teamIds, task.createdBy ? String(task.createdBy) : null, !!task.allDepts)) {
     // 전체 필드 수정 가능 (역할 권한 또는 본인이 만든 일정)
   } else if (statusOnly && canChangeStatusAny(user, teamIds, assigneeIds)) {
     // 팀원: 본인 담당 업무의 상태만 (설계 3.2)
@@ -345,7 +346,7 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
   if (!task) return json({ error: "업무를 찾을 수 없습니다." }, 404);
 
   const teamIds = (task.teamIds ?? []).map((t: any) => String(t));
-  if (!canDeleteTaskDoc(user, teamIds, task.createdBy ? String(task.createdBy) : null)) {
+  if (!canDeleteTaskDoc(user, teamIds, task.createdBy ? String(task.createdBy) : null, !!task.allDepts)) {
     return json({ error: "삭제는 과장·시스템 관리자 또는 본인이 만든 일정만 가능합니다." }, 403);
   }
 

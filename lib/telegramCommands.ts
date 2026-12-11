@@ -1,3 +1,4 @@
+import { tooLongReservation, MAX_RESERVATION_DAYS } from "./resourceAccess";
 import { connectDB } from "./mongodb";
 import { User } from "@/models/User";
 import { Team } from "@/models/Team";
@@ -660,6 +661,7 @@ async function createReservation(user: SessionUser, args: string): Promise<TgRep
   const startAt = time ? kstDate(date.start, time.sh, time.sm) : kstDate(date.start, 0, 0);
   const endAt = time ? kstDate(date.start, time.eh, time.em) : kstDate(date.end, 24, 0);
   if (endAt <= startAt) return "❌ 종료 시각이 시작보다 빨라요.";
+  if (tooLongReservation(startAt, endAt)) return `❌ 예약은 한 번에 ${MAX_RESERVATION_DAYS}일까지예요.`;
 
   const unavailable = await findUnavailableResources(picked.map((p) => p.id));
   if (unavailable.length > 0) return `❌ ${unavailableMessage(unavailable)}`;
@@ -912,7 +914,7 @@ export async function handleTelegramCallback(p: {
       const task: any = await Task.findById(id);
       if (!task) { await finish("이미 삭제된 일정이에요.", "↩ 이미 취소된 일정입니다."); return; }
       const teamIds = (task.teamIds ?? []).map(String);
-      if (!canDeleteTaskDoc(user, teamIds, task.createdBy ? String(task.createdBy) : null)) {
+      if (!canDeleteTaskDoc(user, teamIds, task.createdBy ? String(task.createdBy) : null, !!task.allDepts)) {
         await answerCallback(p.callbackId, "취소 권한이 없어요."); return;
       }
       await cancelTaskReservations([task._id]);
@@ -930,17 +932,19 @@ export async function handleTelegramCallback(p: {
       const task: any = await Task.findById(id);
       if (!task) { await finish("삭제된 일정이에요.", "⚠ 삭제된 일정입니다."); return; }
       const isTarget = (task.rsvp?.targets ?? []).some((x: any) => String(x) === user.id);
+      // 웹 응답과 같은 규칙 — 대상이거나 같은 과 소속만 (다른 과 사람은 응답 불가).
+      // 버튼 데이터는 꾸며 보낼 수 있으니 메시지를 일정 카드로 고쳐 쓰기 전에 먼저 확인한다
+      const sameDept = isTeamRole(user.role) && (task.teamIds ?? []).some((t: any) => String(t) === String(user.teamId));
+      if (!isTarget && !sameDept) { await answerCallback(p.callbackId, "참석 확인 대상이 아니에요."); return; }
+      if (task.certainty === "proposed" && !isTarget) { await answerCallback(p.callbackId, "참석 확인 대상이 아니에요."); return; }
       // 과별 묻기(공동 촬영)면 내 과가 묻는 중이어야
       const open = task.rsvp?.split ? teamOpen(task.rsvp, isTarget ? teamOfUser(task.rsvp, user.id) : String(user.teamId)) : !!task.rsvp?.on;
       if (!open) { await answerCallback(p.callbackId); await refreshRsvpMessages(String(task._id), { chatId: p.chatId, messageId: p.messageId, userId: user.id }); return; }
-      // 웹 응답과 같은 규칙 — 대상이거나 같은 과 소속만 (다른 과 사람은 응답 불가)
-      const sameDept = isTeamRole(user.role) && (task.teamIds ?? []).some((t: any) => String(t) === String(user.teamId));
-      if (!isTarget && !sameDept) { await answerCallback(p.callbackId, "참석 확인 대상이 아니에요."); return; }
       applyResponse(task, user.id, status, undefined, user.teamId ? String(user.teamId) : null);
       await task.save();
       await touchChanged("task");
       await answerCallback(p.callbackId); // 토스트(팝업) 없이 로딩 표시만 끝낸다
-      await refreshRsvpMessages(String(task._id), { chatId: p.chatId, messageId: p.messageId, userId: user.id });
+      await refreshRsvpMessages(String(task._id), { chatId: p.chatId, messageId: p.messageId, userId: user.id }, { byUser: user.id });
       // 불참(촬영은 불가)이면 사유를 이어서 묻는다 — 다음에 보내는 메시지가 사유로 저장된다 (건너뛰기 가능)
       if (status === "no") {
         const word = kindOf(task) === "shoot" ? "불가" : "불참";

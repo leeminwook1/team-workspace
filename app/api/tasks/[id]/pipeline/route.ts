@@ -3,7 +3,7 @@ import { Task } from "@/models/Task";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { canEditTaskDoc, canChangeStatusAny } from "@/lib/permissions";
 import { touchChanged } from "@/lib/changes";
-import { applyPipelineStep } from "@/lib/pipelineOps";
+import { applyPipelineStep, canTouchTeamPipe } from "@/lib/pipelineOps";
 import { deptHas } from "@/lib/dept";
 import { STEP_KEYS, defaultReportDue, type StepKey } from "@/lib/pipeline";
 import { pipeOf, primaryTeam, stepsOf, pipelinesView } from "@/lib/pipelines";
@@ -33,6 +33,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   // 어느 과 진행인지 — 일정에 붙은 과만
   const team = typeof body.team === "string" && body.team ? body.team : primaryTeam(task);
   if (!team || !teamIds.includes(team)) return json({ error: "이 일정의 과가 아니에요." }, 400);
+  if (!canTouchTeamPipe(user, task, team)) return json({ error: "다른 과 진행은 그 과에서 관리해요." }, 403);
   const isPrimary = team === primaryTeam(task);
   let pipe = pipeOf(task, team);
 

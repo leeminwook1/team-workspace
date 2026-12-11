@@ -1,3 +1,4 @@
+import { canSeeItem } from "@/lib/itemVisibility";
 import { connectDB } from "@/lib/mongodb";
 import { Event } from "@/models/Event";
 import { User } from "@/models/User";
@@ -48,6 +49,7 @@ export async function GET(req: Request) {
     }
     for (const it of e.items ?? []) {
       if (String(it.assigneeId ?? "") !== owner || !it.dueDate) continue;
+      if (!canSeeItem(user, it)) continue; // 과장이 과원 캘린더를 볼 때 그 과원의 🔒 할 일은 빼고
       const due = new Date(it.dueDate);
       if (due < from || due >= to) continue;
       out.push({

@@ -4,7 +4,7 @@ import "@/models/Team";
 import "@/models/User";
 import mongoose from "mongoose";
 import { requireActiveUser, json, badId } from "@/lib/api";
-import { canManageEventDoc, canDeleteEvent, canSeeTeams, isBoardRole } from "@/lib/permissions";
+import { canManageEventDoc, canDeleteEvent, canOwnEvent, canSeeTeams, isBoardRole } from "@/lib/permissions";
 import { Task } from "@/models/Task";
 import { eventUpdateSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
@@ -117,6 +117,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       joined: !!myTeam && teamIds.includes(myTeam),
       myOnCalendar: !!myTeam && linked.some((t) => (t.teamIds ?? []).map(String).includes(myTeam)),
       canManage: canManageEventDoc(user, teamIds),
+      canOwn: canOwnEvent(user, ev), // 삭제·종료·보류·단계·제목·날짜·총괄 — 주관 과·부장단·만든 사람
       // 달력에 이미 올린 과
       onCalendar: Array.from(new Set(linked.flatMap((t) => (t.teamIds ?? []).map(String)))),
     },
@@ -139,6 +140,24 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (!canManageEventDoc(user, (ev.teamIds ?? []).map(String))) return json({ error: "행사를 수정할 권한이 없습니다." }, 403);
 
   const d = parsed.data;
+  // 합류한 과 — 기본 정보(제목·날짜·장소·단계·종료·보류·총괄 등)는 바꾸지 못한다. 그대로 보낸 값은 괜찮다 (수정 창이 통째로 보낼 수 있어서)
+  if (!canOwnEvent(user, ev)) {
+    const t = (x: any) => (x ? new Date(x).getTime() : null);
+    const changed =
+      (d.closed !== undefined && d.closed !== !!ev.closedAt) ||
+      (d.title !== undefined && d.title !== ev.title) ||
+      (d.eventDate !== undefined && t(d.eventDate) !== t(ev.eventDate)) ||
+      (d.endDate !== undefined && t(d.endDate) !== t(ev.endDate)) ||
+      (d.prepStart !== undefined && t(d.prepStart) !== t(ev.prepStart)) ||
+      (d.location !== undefined && d.location !== (ev.location ?? "")) ||
+      (d.type !== undefined && d.type !== (ev.type ?? "")) ||
+      (d.color !== undefined && d.color !== (ev.color ?? "")) ||
+      (d.ongoing !== undefined && d.ongoing !== !!ev.ongoing) ||
+      (d.onHold !== undefined && d.onHold !== !!ev.onHold) ||
+      (d.stage !== undefined && d.stage !== (ev.stage ?? "plan")) ||
+      (d.managerId !== undefined && String(d.managerId ?? "") !== String(ev.managerId ?? ""));
+    if (changed) return json({ error: "행사 제목·날짜·장소·단계·종료처럼 기본 정보는 주관 과·부장단만 바꿀 수 있어요. 우리 과 할 일·포지션·식순·문서는 고칠 수 있어요." }, 403);
+  }
   // 동시 편집 — 화면을 불러온 뒤 다른 사람이 할 일·식순·포지션·마일스톤을 고쳤으면 통째 저장으로 덮어쓰지 않는다
   // (내가 연달아 고친 것은 괜찮다 — 마지막으로 고친 사람이 나면 통과)
   const listEdit = d.items !== undefined || d.program !== undefined || d.positions !== undefined || d.milestones !== undefined;
@@ -229,7 +248,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.items !== undefined) {
     // 할 일 전체 비우기(N>0 → 0)는 행사 삭제 권한이 있는 사람만 — 편집권한만으로 전체 파괴 방지
     // (내가 볼 수 있는 할 일 기준 — 못 보는 할 일은 어차피 그대로 남으니 '전체 비우기'가 아니다)
-    if ((ev.items ?? []).some((it: any) => canSeeItem(user, it)) && d.items.length === 0 && !canDeleteEvent(user, String(ev.createdBy))) {
+    if ((ev.items ?? []).some((it: any) => canSeeItem(user, it)) && d.items.length === 0 && !canDeleteEvent(user, ev)) {
       return json({ error: "행사 할 일 전체를 비우려면 행사 삭제 권한이 필요합니다." }, 403);
     }
     const before = new Map((ev.items ?? []).map((it: any) => [String(it._id), it.assigneeId ? String(it.assigneeId) : ""]));
@@ -347,7 +366,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   await connectDB();
   const ev: any = await Event.findById(params.id).lean();
   if (!ev || ev.deletedAt) return json({ error: "행사를 찾을 수 없습니다." }, 404);
-  if (!canDeleteEvent(user, String(ev.createdBy)) || !canSeeTeams(user, (ev.teamIds ?? []).map(String))) {
+  if (!canDeleteEvent(user, ev) || !canSeeTeams(user, (ev.teamIds ?? []).map(String))) {
     return json({ error: "행사 삭제 권한이 없습니다." }, 403);
   }
 

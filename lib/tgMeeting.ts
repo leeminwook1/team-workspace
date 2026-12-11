@@ -7,13 +7,22 @@ import type { SessionUser } from "./permissions";
 // 면담 후보 시간 버튼 — mt:<meetingId>:<후보 번호> / mt:<meetingId>:x (다른 시간 원해요) / mt:<meetingId>:ok (정해진 시간 확인)
 //   당일 아침 확인 — mt:<meetingId>:day (변동 없어요) / mt:<meetingId>:chg (바꿔야 해요)
 export async function handleMeetingCallback(p: { user: SessionUser; chatId: string; messageId: number; callbackId: string; data: string; messageText?: string }) {
-  const [, id, pick] = p.data.split(":");
+  const [, id, pick, stampArg] = p.data.split(":");
   const m: any = await Meeting.findById(id).catch(() => null);
   if (!m) { await answerCallback(p.callbackId, "삭제된 면담이에요."); return; }
   if (String(m.guestId) !== p.user.id) { await answerCallback(p.callbackId, "면담받는 분만 고를 수 있어요."); return; }
   // 당일 확인
   if (pick === "day" || pick === "chg") {
     if (m.status !== "confirmed") { await answerCallback(p.callbackId, "취소됐거나 바뀐 면담이에요."); return; }
+    // 오늘 물어본 그 시간의 면담이어야 — 시간이 바뀐 뒤 예전 메시지 버튼은 받지 않는다
+    const startMin = m.startAt ? Math.floor(new Date(m.startAt).getTime() / 60_000) : null;
+    const kDay = (d: Date) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+    const stale = !m.dayCheckAt || !m.startAt || kDay(new Date(m.startAt)) !== kDay(new Date()) || (stampArg && Number(stampArg) !== startMin);
+    if (stale) {
+      await answerCallback(p.callbackId, "면담 시간이 바뀌었어요. 면담 화면에서 새 시간을 확인해 주세요.");
+      await editTelegramMessage(p.chatId, p.messageId, "🗣 면담 시간이 바뀌어 이 확인은 끝났어요. 면담 화면에서 새 시간을 확인해 주세요.").catch(() => {});
+      return;
+    }
     const ok = pick === "day";
     await dayCheckMeeting(m, p.user, ok);
     await answerCallback(p.callbackId, ok ? "확인했어요! 면담하는 분께 알려 드렸어요." : "바꿔야 한다고 알려 드렸어요. 곧 연락이 올 거예요.");

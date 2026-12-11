@@ -35,12 +35,14 @@ export async function GET(req: Request) {
     else taskQ.teamIds = { $in: scope };
   }
   // 일정은 오늘에 가까운 순 — 먼 미래부터 5건이라 이번 주 일정이 안 나오던 것 (QA 12/11). 후보를 넉넉히 받아 거리순으로
+  // 오늘 이후 가까운 순 8건 + 이전 가까운 순 8건을 따로 받아 합친다 (먼 미래 반복 일정이 많아도 가까운 일정이 빠지지 않게)
   const now = Date.now();
-  const tasks = ((await Task.find({ ...taskQ, ...certaintyScope(user) })
-    .populate("teamIds", "name color")
-    .sort({ startDate: -1 })
-    .limit(80)
-    .lean()) as any[])
+  const tq = { ...taskQ, ...certaintyScope(user) };
+  const [after, before] = await Promise.all([
+    Task.find({ ...tq, startDate: { $gte: new Date(now) } }).populate("teamIds", "name color").sort({ startDate: 1 }).limit(8).lean(),
+    Task.find({ ...tq, startDate: { $lt: new Date(now) } }).populate("teamIds", "name color").sort({ startDate: -1 }).limit(8).lean(),
+  ]);
+  const tasks = ([...after, ...before] as any[])
     .sort((a, b) => Math.abs(new Date(a.startDate).getTime() - now) - Math.abs(new Date(b.startDate).getTime() - now))
     .slice(0, 8);
 

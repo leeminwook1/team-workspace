@@ -18,7 +18,8 @@ export async function GET(req: Request) {
   if (!["daily", "weekly", "monthly"].includes(kind) || !validPeriod(kind, period)) return json({ error: "기간이 올바르지 않아요." }, 400);
   await connectDB();
   if (sp.get("form") === "1" && kind === "weekly") {
-    if (!user.teamId) return json({ error: "소속 과가 있어야 양식지를 채울 수 있어요." }, 400);
+    // 소속 과가 없는 계정(관리자 등) — 채울 내용이 없으니 빈 칸으로 (오류로 돌려주면 화면 콘솔에 400이 찍힌다)
+    if (!user.teamId) return json({ title: "", last: "", this: "", roles: "", people: "", counts: { last: 0, this: 0 } });
     return json(await formAutofill(String(user.teamId), period, isDeptLead(user.role) ? null : user.id));
   }
   return json(await reportAutofill(user, kind, period));

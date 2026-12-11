@@ -10,6 +10,14 @@ import { getDeptById } from "./dept";
 // 과마다 진행이 따로다 (공동 일정 — lib/pipelines.ts). 단계 목록도 과마다 다르다.
 // 켜진 진행이 모두 "보고"까지 끝나면 일정을 완료 처리하고 연동 장비를 자동 반납한다.
 
+/** 공동 일정에서 이 과 진행을 만질 수 있나 — 부장단·관리자는 모든 과, 그 외엔 우리 과 것만 (올린 사람은 주관 과도) */
+export function canTouchTeamPipe(user: SessionUser, task: any, team: string | null) {
+  if (!team) return false;
+  if (["admin", "manager", "deputy", "secretary"].includes(user.role)) return true;
+  if (user.teamId && String(user.teamId) === team) return true;
+  return !!task.createdBy && String(task.createdBy) === user.id && team === primaryTeam(task);
+}
+
 /** 단계 체크 권한 — 담당자·등록자·과장·부과장·부장단 */
 export function canStepPipeline(user: SessionUser, task: any) {
   const teamIds = (task.teamIds ?? []).map(String);

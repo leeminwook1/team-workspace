@@ -304,6 +304,7 @@ export async function sendMeetingReminders(now = new Date()) {
       const claim = await Meeting.updateOne({ _id: m._id, remindedDayAt: null }, { $set: { remindedDayAt: now } });
       if (claim.modifiedCount === 0) continue;
       for (const [me, other] of [[m.hostId, m.guestId], [m.guestId, m.hostId]]) {
+        if (!me?._id) continue; // 지워진 계정
         await notify([String(me._id)], { type: "meeting", title: `🗣 내일 면담 — ${other?.name ?? ""}`, body: `${whenLabel(m.startAt, m.durationMin)}${placeLine(m) ? ` · ${placeLine(m)}` : ""}`, link: "/meetings" });
         sent++;
       }
@@ -318,9 +319,11 @@ export async function sendMeetingReminders(now = new Date()) {
     }).populate("hostId", "name").populate("guestId", "name telegramChatId").lean();
     for (const m of today) {
       const claim = await Meeting.updateOne({ _id: m._id, dayCheckAt: null }, { $set: { dayCheckAt: now } });
-      if (claim.modifiedCount === 0) continue;
+      if (claim.modifiedCount === 0 || !m.guestId?._id) continue; // 면담받는 사람 계정이 지워졌으면 건너뜀
       const when = `${whenLabel(m.startAt, m.durationMin)}${placeLine(m) ? ` · ${placeLine(m)}` : ""}`;
-      const buttons: TgButton[][] = [[{ text: "✅ 변동 없어요", data: `mt:${String(m._id)}:day` }, { text: "🔁 바꿔야 해요", data: `mt:${String(m._id)}:chg` }]];
+      // 버튼에 면담 시각(분)을 넣어 둔다 — 나중에 시간이 바뀌면 예전 버튼은 받지 않는다
+      const stamp = Math.floor(new Date(m.startAt).getTime() / 60_000);
+      const buttons: TgButton[][] = [[{ text: "✅ 변동 없어요", data: `mt:${String(m._id)}:day:${stamp}` }, { text: "🔁 바꿔야 해요", data: `mt:${String(m._id)}:chg:${stamp}` }]];
       await notify([String(m.guestId._id)], { type: "meeting", title: `🗣 오늘 면담 — ${m.hostId?.name ?? ""}`, body: `${when}\n일정 변동이 없는지 확인해 주세요.`, link: "/meetings" }, { skipTelegram: true });
       if (telegramEnabled() && m.guestId?.telegramChatId) {
         await sendTelegramWithId(m.guestId.telegramChatId, card({
@@ -342,6 +345,7 @@ export async function sendMeetingReminders(now = new Date()) {
     const claim = await Meeting.updateOne({ _id: m._id, remindedHourAt: null }, { $set: { remindedHourAt: now } });
     if (claim.modifiedCount === 0) continue;
     for (const [me, other] of [[m.hostId, m.guestId], [m.guestId, m.hostId]]) {
+      if (!me?._id) continue; // 지워진 계정
       await notify([String(me._id)], { type: "meeting", title: `🗣 곧 면담 — ${other?.name ?? ""}`, body: `${whenLabel(m.startAt, m.durationMin)}${placeLine(m) ? ` · ${placeLine(m)}` : ""}`, link: "/meetings" });
       sent++;
     }

@@ -230,8 +230,8 @@ export const meUpdateSchema = z.object({
   name: z.string().min(2, "이름은 2자 이상").max(30).optional(),
   currentPassword: z.string().optional(),
   newPassword: z.string().min(8, "새 비밀번호는 8자 이상").max(100).optional(),
-  // 텔레그램 챗 ID — 숫자(그룹은 음수 허용), 빈 문자열 = 연동 해제
-  telegramChatId: z.string().max(32).regex(/^-?\d*$/, "챗 ID는 숫자만 입력하세요").optional(),
+  // 텔레그램 — 여기서는 연동 해제("")만. 연결은 연동 코드(/연동)·미니 앱으로만 (남의 챗 ID를 적어 가로채지 못하게)
+  telegramChatId: z.literal("", { errorMap: () => ({ message: "텔레그램 연결은 연동 코드로만 할 수 있어요." }) }).optional(),
   // 모바일 하단 메뉴 (빈 배열 = 기본으로)
   mobileNav: z.array(z.string().regex(/^\/[a-z/-]{1,40}$/)).max(5).optional(),
   // 즐겨찾기 장비 (자원 타임라인)

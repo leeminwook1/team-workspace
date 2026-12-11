@@ -3,6 +3,8 @@ import { Reservation } from "@/models/Reservation";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { logActivity, reservationLabel } from "@/lib/activity";
 import { canReserve } from "@/lib/permissions";
+import { ownerLeaders, tooLongReservation, MAX_RESERVATION_DAYS } from "@/lib/resourceAccess";
+import { notify } from "@/lib/notify";
 import { Resource } from "@/models/Resource";
 import "@/models/User";
 
@@ -27,6 +29,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const endAt = new Date(body.endAt);
   if (isNaN(startAt.getTime()) || isNaN(endAt.getTime())) return json({ error: "날짜 형식이 잘못됐습니다." }, 400);
   if (endAt <= startAt) return json({ error: "종료 시각이 시작 시각보다 빠릅니다." }, 400);
+  if (tooLongReservation(startAt, endAt)) return json({ error: `예약은 한 번에 ${MAX_RESERVATION_DAYS}일까지예요. 더 길면 나눠서 예약해 주세요.` }, 400);
 
   const teamId = String(r.teamId); // 예약의 소속 과는 바꾸지 않는다
   if (!canReserve(user, teamId)) return json({ error: "예약을 수정할 권한이 없습니다." }, 403);
@@ -43,19 +46,34 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     }, 409);
   }
 
+  // 다른 과 장비 — 승인받은 기간 밖으로 늘리면 그 과 과장에게 다시 승인받는다 (줄이는 건 그대로)
+  const res: any = await Resource.findById(r.resourceId).select("name ownerTeamId").lean();
+  const ownerTeam = res?.ownerTeamId ? String(res.ownerTeamId) : null;
+  const widened = startAt < new Date(r.startAt) || endAt > new Date(r.endAt);
+  const reapprove = !!ownerTeam && ownerTeam !== teamId && widened && user.role !== "admin";
+
   r.startAt = startAt;
   r.endAt = endAt;
   r.teamId = teamId;
+  if (reapprove) r.status = "pending";
   if (typeof body.note === "string") r.note = body.note.slice(0, 300); // 생성과 동일하게 300자 상한
   await r.save();
+  if (reapprove) {
+    const leaders = (await ownerLeaders(ownerTeam!)).filter((id) => id !== user.id);
+    await notify(leaders, {
+      type: "reservation",
+      title: `${user.name ?? "다른 과"}님이 장비 대여 기간을 늘렸어요 — 다시 승인해 주세요`,
+      body: reservationLabel(res?.name ?? "자원", r.startAt, r.endAt),
+      link: "/resources?requests=1",
+    });
+  }
 
-  const res: any = await Resource.findById(r.resourceId).select("name").lean();
   await logActivity({
     actorId: user.id, actorName: user.name, action: "update", targetType: "reservation",
     targetTitle: reservationLabel(res?.name ?? "자원", r.startAt, r.endAt),
     meta: { detail: "예약 수정" },
   });
-  return json({ id: String(r._id) });
+  return json({ id: String(r._id), ...(reapprove ? { pending: true } : {}) });
 }
 
 // DELETE /api/reservations/:id — 예약 취소 (본인 또는 Admin)

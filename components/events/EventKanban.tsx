@@ -27,6 +27,7 @@ type Position = { id: string; name: string; note: string; people: { id: string; 
 type EventFull = {
   id: string; title: string; description: string; teams: Team[];
   eventDate: string | null; location: string; createdBy: string | null; items: Item[];
+  canOwn?: boolean; // 주관 과·부장단·만든 사람 — 삭제·종료·보류·단계·총괄 (합류한 과는 못 함)
   meetTime: string; meetPlace: string; brief: Brief; positions: Position[];
   program: ProgramRow[];
   closedAt: string | null;
@@ -131,6 +132,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   const evTeamIds = ev?.teams.map((t) => t.id) ?? [];
   const myTeamIn = !!myTeamId && evTeamIds.includes(myTeamId);
   const tf = teamF ?? (myTeamIn ? myTeamId! : "all");
+  const canOwn = canManage && ev?.canOwn !== false; // 합류만 한 과는 기본 정보·종료·삭제 못 함
   const canEditItem = (it: Item) => canManage && (pickTeam || (myTeamIn && (it.teamId ?? evTeamIds[0]) === myTeamId));
   // 새 할 일이 들어갈 과 — 고른 과, 전체면 우리 과(부장단은 첫 과)
   const newItemTeam = tf !== "all" ? tf : myTeamIn ? myTeamId! : evTeamIds[0] ?? null;
@@ -336,7 +338,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
             {(ev.meetTime || ev.meetPlace) && <span className="evd-chip"><Icon name="clock" size={14} />집합 {[fmtMeet(ev.meetTime), ev.meetPlace].filter(Boolean).join(" · ")}</span>}
             {myPositions.length > 0 && <span className="evd-chip mine">🎯 내 포지션 {myPositions.join(", ")}</span>}
             {ev.type && ev.type in EVENT_TEMPLATES && <span className="evd-chip">{EVENT_TEMPLATES[ev.type as EventType].emoji} {EVENT_TEMPLATES[ev.type as EventType].label}</span>}
-            <button type="button" className="evd-chip evp-manager" disabled={!canManage} onClick={() => canManage && setManagerOpen(true)} title={canManage ? "총괄 책임자 바꾸기" : "총괄 책임자"}>
+            <button type="button" className="evd-chip evp-manager" disabled={!canOwn} onClick={() => canOwn && setManagerOpen(true)} title={canOwn ? "총괄 책임자 바꾸기" : "총괄 책임자"}>
               👑 총괄 {ev.manager?.name ?? "미정"}
             </button>
           </div>
@@ -345,9 +347,11 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
           <div className="evd-actions">
             <button className="btn btn-line btn-sm" onClick={() => setEditEvent(true)}>수정</button>
             <button className="btn btn-line btn-sm" disabled={actBusy} onClick={duplicateEvent}>복제</button>
-            <button className="btn btn-line btn-sm" onClick={() => patchEvent({ onHold: !ev.onHold })}>{ev.onHold ? "보류 풀기" : "보류"}</button>
-            <button className="btn btn-line btn-sm" disabled={actBusy} onClick={toggleClosed}>{ev.closedAt ? "재개" : "종료"}</button>
-            <button className="btn btn-danger btn-sm" disabled={actBusy} onClick={deleteEvent}>삭제</button>
+            {canOwn && <>
+              <button className="btn btn-line btn-sm" onClick={() => patchEvent({ onHold: !ev.onHold })}>{ev.onHold ? "보류 풀기" : "보류"}</button>
+              <button className="btn btn-line btn-sm" disabled={actBusy} onClick={toggleClosed}>{ev.closedAt ? "재개" : "종료"}</button>
+              <button className="btn btn-danger btn-sm" disabled={actBusy} onClick={deleteEvent}>삭제</button>
+            </>}
           </div>
         )}
       </div>
@@ -355,7 +359,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
       {conflict && <p className="err-msg evp-conflict" role="alert">⚠ {conflict}</p>}
       {/* 프로젝트 요약 — 단계 + 전체·과별 진행 (과를 누르면 그 과 할 일로) */}
       <div className="card evp-summary">
-        <StageBar stage={ev.stage ?? "plan"} closed={!!ev.closedAt} canEdit={canManage && !ev.closedAt}
+        <StageBar stage={ev.stage ?? "plan"} closed={!!ev.closedAt} canEdit={canOwn && !ev.closedAt}
           onChange={(st) => { setEv({ ...ev, stage: st }); patchEvent({ stage: st }); }} />
         <TeamProgress teams={ev.teams} items={ev.items} onPick={(t) => { setTeamF(t); setView("team"); setTab("tasks"); }} />
       </div>

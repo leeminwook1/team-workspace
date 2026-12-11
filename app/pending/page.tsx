@@ -11,6 +11,20 @@ export default async function PendingPage() {
   const session = await getServerSession(authOptions);
   if (!session) redirect("/login");
   if (session.user.status === "active") redirect("/calendar");
+  // 삭제된 계정·비밀번호가 바뀐 예전 로그인
+  if (session.user.status === "disabled") {
+    return (
+      <div className="auth-wrap">
+        <div className="card auth-card" style={{ textAlign: "center" }}>
+          <h1>다시 로그인해 주세요</h1>
+          <p className="sub">
+            비밀번호가 바뀌었거나 이용이 중지된 계정이라 로그인이 끝났어요.<br />다시 로그인해 보고, 안 되면 관리자에게 문의해 주세요.
+          </p>
+          <LogoutButton />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="auth-wrap">

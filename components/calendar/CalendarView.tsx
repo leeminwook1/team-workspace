@@ -48,6 +48,7 @@ type TaskItem = {
   work?: { name: string; doneAt: string | null }[]; // 분류 작업 단계 (예: 시안→검토→확정)
   certainty?: "confirmed" | "tentative" | "proposed"; // 확정도 — 미정·제안은 점선·흐리게, 알림 없음
   linkGroup?: string | null; // 다른 과와 연결된 같은 일정 묶음
+  allDepts?: boolean; // 🏢 전체 과 일정 — 과장·부과장은 고치지 못함 (자기 과 참석 확인만 관리)
   links?: TaskLink[]; // 연결된 다른 과 일정
   merged?: TaskItem[]; // 부장단 화면 — 하나로 묶어 보여준 다른 과 일정
   rsvp?: { on: boolean; kind?: "meeting" | "shoot"; allYes: boolean; total: number; yes: number; no: number; maybe: number; none: number; isTarget: boolean; mine: "yes" | "no" | "maybe" | null; yesNames?: string[] } | null; // 모임 참석 확인 요약 (+ 참석자 이름)
@@ -218,7 +219,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
   const canEditTask = useCallback(
     (t: TaskItem) =>
       isOrgEditor ||
-      (canEditOwnTeam && !!user?.teamId && t.teams.some((tm) => tm.id === user.teamId)) ||
+      (canEditOwnTeam && !t.allDepts && !!user?.teamId && t.teams.some((tm) => tm.id === user.teamId)) ||
       (!!user?.id && t.createdBy?.id === user.id), // 본인이 만든 일정
     [isOrgEditor, canEditOwnTeam, user?.teamId, user?.id]
   );
@@ -1995,8 +1996,11 @@ function TaskDetailModal({
   const isOrgEditor = ["admin", "manager", "deputy", "secretary"].includes(role ?? "");
   const inTaskTeam = user?.teamId != null && teamIds.includes(user.teamId);
   const isCreator = !!user?.id && task.createdBy?.id === user.id; // 본인이 만든 일정은 수정·삭제 가능
-  const canEdit = isOrgEditor || ((role === "leader" || role === "vice_leader") && inTaskTeam) || isCreator;
-  const canDelete = role === "admin" || ((role === "leader" || role === "vice_leader") && inTaskTeam) || isCreator;
+  const isLead = role === "leader" || role === "vice_leader";
+  // 🏢 전체 과 일정 — 과장·부과장은 고치기·지우기 없이 자기 과 참석 확인만 관리
+  const canEdit = isOrgEditor || (isLead && inTaskTeam && !task.allDepts) || isCreator;
+  const canDelete = role === "admin" || (task.allDepts && isOrgEditor) || (isLead && inTaskTeam && !task.allDepts) || isCreator;
+  const canRsvp = canEdit || (isLead && inTaskTeam);
   const isAssignee = task.assignees.some((a) => a.id === user?.id);
   const canStatus = canEdit || (role === "member" && inTaskTeam && isAssignee);
 
@@ -2257,7 +2261,7 @@ function TaskDetailModal({
         ))}
 
         {/* 모임 참석 확인 */}
-        <RsvpPanel taskId={task.id} initialOn={!!task.rsvp} canEdit={canEdit} onChanged={onChanged}
+        <RsvpPanel taskId={task.id} initialOn={!!task.rsvp} canEdit={canRsvp} onChanged={onChanged}
           askKind={(task.pipeline || isShootCategory(task.category?.name, task.category?.isShoot)) && task.assignees.length === 0 ? "shoot" : "meeting"} />
 
         {/* 분류 작업 단계 — 담당자·수정 권한자가 체크 */}

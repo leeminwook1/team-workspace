@@ -31,3 +31,9 @@ export async function ownerLeaders(ownerTeamId: string): Promise<string[]> {
   const xs: any[] = await User.find({ teamId: ownerTeamId, role: "leader", status: "active" }).select("_id").lean();
   return xs.map((u) => String(u._id));
 }
+
+/** 예약 한 건의 최대 기간 — 웹·텔레그램 공통 (한 장비를 무기한 잡아 두지 못하게) */
+export const MAX_RESERVATION_DAYS = 31;
+export function tooLongReservation(startAt: Date, endAt: Date) {
+  return endAt.getTime() - startAt.getTime() > MAX_RESERVATION_DAYS * 86_400_000;
+}

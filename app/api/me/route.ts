@@ -3,7 +3,6 @@ import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
 import { requireActiveUser, json } from "@/lib/api";
 import { meUpdateSchema } from "@/lib/validations";
-import { sendTelegram, telegramEnabled } from "@/lib/telegram";
 
 // PATCH /api/me — 내 계정(이름·비밀번호·텔레그램 연동) 수정. 세션 유저 본인만 (id 파라미터 없음)
 export async function PATCH(req: Request) {
@@ -28,18 +27,9 @@ export async function PATCH(req: Request) {
     me.passwordHash = await bcrypt.hash(d.newPassword, 10);
   }
 
-  // 텔레그램 연동 — 저장 후 테스트 메시지로 즉시 확인
-  let telegramTest: boolean | null = null;
-  if (d.telegramChatId !== undefined) {
-    me.telegramChatId = d.telegramChatId.trim();
-    if (me.telegramChatId) {
-      // 한 텔레그램 = 한 계정 — 같은 챗이 다른 계정에 남아 있으면 해제 (명령 실행 계정 오인 방지)
-      await User.updateMany({ _id: { $ne: me._id }, telegramChatId: me.telegramChatId }, { $set: { telegramChatId: "" } });
-      telegramTest = telegramEnabled()
-        ? await sendTelegram(me.telegramChatId, `✅ HCH 알림 연동 완료!\n${me.name} 님, 이제 승인·배정·마감 알림을 여기로 받아요.`)
-        : false;
-    }
-  }
+  // 텔레그램 — 여기서는 연동 해제만 (연결은 /연동 코드·미니 앱에서 텔레그램 본인 확인을 거쳐서만)
+  const telegramTest: boolean | null = null;
+  if (d.telegramChatId === "") me.telegramChatId = "";
 
   // 즐겨찾기 장비 — 전체 교체
   if (d.favResources !== undefined) me.favResources = d.favResources;

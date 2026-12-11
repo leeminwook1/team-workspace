@@ -107,10 +107,20 @@ export function canManageEventDoc(u: SessionUser, teamIds: string[]) {
   if (ALL_TEAM_EDITORS.includes(u.role)) return true;
   return teamIds.length === 0 || teamIds.some((t) => inTeam(u, t));
 }
-export function canDeleteEvent(u: SessionUser, createdById: string) {
+/**
+ * 행사의 주인인가 — 부장단·관리자, 만든 사람, 주관 과(teamIds[0])의 과장·부과장.
+ * 나중에 '합류'한 과는 자기 할 일·포지션·식순·문서는 고쳐도, 행사 삭제·종료·제목·날짜 같은 기본 정보는 못 바꾼다
+ * (합류는 동의 없이 되므로 합류만으로 남의 행사를 지우거나 바꾸지 못하게).
+ */
+export function canOwnEvent(u: SessionUser, ev: { createdBy?: any; teamIds?: any[] }) {
   if (!isActive(u)) return false;
-  if (APPROVERS.includes(u.role)) return true; // admin·부장단·과장·부과장
-  return String(u.id) === String(createdById); // 그 외엔 본인이 만든 것만
+  if (u.role === "admin" || BOARD_ROLES.includes(u.role)) return true;
+  if (ev.createdBy != null && String(ev.createdBy?._id ?? ev.createdBy) === String(u.id)) return true;
+  const host = ev.teamIds?.[0];
+  return isDeptLead(u.role) && host != null && inTeam(u, String(host?._id ?? host));
+}
+export function canDeleteEvent(u: SessionUser, ev: { createdBy?: any; teamIds?: any[] }) {
+  return canOwnEvent(u, ev);
 }
 
 // ── TODO (지시) ──
@@ -285,11 +295,15 @@ export function canDeleteTaskAny(u: SessionUser, teamIds: string[]) {
   return teamIds.some((id) => canDeleteTask(u, id));
 }
 // 문서 단위 수정·삭제 — 역할 권한 또는 본인이 만든 일정 (팀원의 자기 일정 관리)
-export function canEditTaskDoc(u: SessionUser, teamIds: string[], createdById: string | null) {
-  return canEditTaskAny(u, teamIds) || (isActive(u) && createdById != null && String(createdById) === String(u.id));
+// allDepts(🏢 전체 과 일정) — 모든 과가 teamIds에 들어 있어도 과장·부과장은 못 고친다: 부장단·관리자·올린 사람만
+const isCreator = (u: SessionUser, createdById: string | null) => isActive(u) && createdById != null && String(createdById) === String(u.id);
+export function canEditTaskDoc(u: SessionUser, teamIds: string[], createdById: string | null, allDepts = false) {
+  if (allDepts) return (isActive(u) && ORG_ROLES.includes(u.role)) || isCreator(u, createdById);
+  return canEditTaskAny(u, teamIds) || isCreator(u, createdById);
 }
-export function canDeleteTaskDoc(u: SessionUser, teamIds: string[], createdById: string | null) {
-  return canDeleteTaskAny(u, teamIds) || (isActive(u) && createdById != null && String(createdById) === String(u.id));
+export function canDeleteTaskDoc(u: SessionUser, teamIds: string[], createdById: string | null, allDepts = false) {
+  if (allDepts) return (isActive(u) && ORG_ROLES.includes(u.role)) || isCreator(u, createdById);
+  return canDeleteTaskAny(u, teamIds) || isCreator(u, createdById);
 }
 export function canChangeStatusAny(u: SessionUser, teamIds: string[], assigneeIds: string[]) {
   return teamIds.some((id) => canChangeStatus(u, id, assigneeIds));

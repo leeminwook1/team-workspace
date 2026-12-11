@@ -61,6 +61,7 @@ function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: str
     pipeline: serializePipeline(t.pipeline, stepsByTeam?.get(primary)), // 주관 과 진행 (과별 진행은 상세에서)
     rsvp: rsvpSummary(t.rsvp, meId, nameById),
     linkGroup: t.linkGroup ? String(t.linkGroup) : null, // 다른 과와 연결된 같은 일정
+    allDepts: !!t.allDepts, // 🏢 전체 과 일정 — 고치기·지우기는 부장단·관리자·올린 사람만
     links: links?.get(String(t._id)) ?? [],
   };
 }
@@ -194,6 +195,7 @@ export async function POST(req: Request) {
   const quiet = certainty !== "confirmed";
   const base = {
     ...fields,
+    allDepts,
     certainty,
     assignees: validAssignees,
     categoryId: d.categoryId || null,

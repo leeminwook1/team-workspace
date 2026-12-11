@@ -4,7 +4,7 @@ import { Resource } from "@/models/Resource";
 import { User } from "@/models/User";
 import { esc, answerCallback, editTelegramMessage, type TgButton } from "./telegram";
 import { STEP_KEYS, STEP_LABEL, nextStep, type StepKey } from "./pipeline";
-import { applyPipelineStep, canStepPipeline } from "./pipelineOps";
+import { applyPipelineStep, canStepPipeline, canTouchTeamPipe } from "./pipelineOps";
 import { canMarkReturned, type SessionUser } from "./permissions";
 import { pipeOf, pipeTeamFor, primaryTeam, stepsOf, activePipes } from "./pipelines";
 import { getDeptById } from "./dept";
@@ -77,6 +77,10 @@ export async function handlePipelineCallback(p: { user: SessionUser; chatId: str
   const task: any = await Task.findById(taskId);
   if (!task) { await answerCallback(p.callbackId, "삭제된 일정이에요."); await editTelegramMessage(p.chatId, p.messageId, "⚠ 삭제된 일정입니다."); return; }
   const team = teamArg || primaryTeam(task);
+  // 권한부터 — 버튼 데이터는 꾸며 보낼 수 있으니 카드를 다시 그리기 전에 확인 (다른 과 일정 내용이 보이지 않게)
+  if (!team || !(task.teamIds ?? []).map(String).includes(team) || !canStepPipeline(p.user, task) || !canTouchTeamPipe(p.user, task, team)) {
+    await answerCallback(p.callbackId, "진행 상황을 바꿀 권한이 없어요. (담당자·과장)"); return;
+  }
   const pipe = pipeOf(task, team);
   const rerender = async (toast?: string) => {
     await answerCallback(p.callbackId, toast);
@@ -87,7 +91,6 @@ export async function handlePipelineCallback(p: { user: SessionUser; chatId: str
   if (!pipe?.on || !STEP_KEYS.includes(step as StepKey) || !keys.includes(step as StepKey)) { await rerender("진행 관리가 꺼진 일정이에요."); return; }
   // 이미 누가 처리한 단계(오래된 버튼) — 현재 상태로만 다시 그림
   if (pipe.steps?.[step]) { await rerender(`이미 ${STEP_LABEL[step as StepKey]} 완료됐어요.`); return; }
-  if (!canStepPipeline(p.user, task)) { await answerCallback(p.callbackId, "진행 상황을 바꿀 권한이 없어요. (담당자·과장)"); return; }
   const r = await applyPipelineStep(task, step as StepKey, true, p.user, "텔레그램", team);
   await rerender(r.finished
     ? `보고 완료! 일정 종료${r.equipDone.length ? ` · 장비 ${r.equipDone.length}건 반납` : ""} 👏`

@@ -152,7 +152,8 @@ export default async function ShootsPage({ searchParams }: { searchParams: { q?:
             const vp = (viewTeam && pipeOf(t, viewTeam)) || t.pipeline;
             const vKeys = stepsBy.get(viewTeam && pipeOf(t, viewTeam) ? viewTeam : String(t.teamIds?.[0] ?? "")) ?? STEP_KEYS;
             const step = vp?.on ? vKeys.find((k) => !vp.steps?.[k]) ?? null : undefined;
-            const teams = (t.teamIds ?? []).map((id: any) => deptName.get(String(id))).filter(Boolean);
+            // 같은 과가 두 번 붙은 일정도 한 번만 (과 표시 중복·React key 중복)
+            const teams = Array.from(new Set<string>((t.teamIds ?? []).map((id: any) => String(id)))).map((id) => deptName.get(id)).filter(Boolean);
             return (
               <div className="sh-row" role="row" key={String(t._id)}>
                 <span className="sh-date" role="cell">

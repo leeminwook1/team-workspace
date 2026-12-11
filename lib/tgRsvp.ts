@@ -23,7 +23,7 @@ export async function handleRsvpReasonText(user: SessionUser, draft: Extract<Dra
   task.markModified("rsvp.responses");
   await task.save();
   await touchChanged("task");
-  await refreshRsvpMessages(String(task._id));
+  await refreshRsvpMessages(String(task._id), null, { byUser: user.id });
   return { text: card({ head: `📝 ${word} 사유를 남겼어요`, title: esc(task.title), info: [esc(reason)], foot: [`바꾸려면 [❌ ${word}]를 다시 누르고 새로 보내주세요`] }), html: true };
 }
 

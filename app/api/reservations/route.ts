@@ -10,7 +10,7 @@ import { postCreateGuard } from "@/lib/taskReservations";
 import { logActivity, reservationLabel } from "@/lib/activity";
 import { Resource } from "@/models/Resource";
 import { resolveDeptId } from "@/lib/dept";
-import { ownerLeaders } from "@/lib/resourceAccess";
+import { ownerLeaders, tooLongReservation, MAX_RESERVATION_DAYS } from "@/lib/resourceAccess";
 import { HOLD_STATUSES } from "@/lib/taskReservations";
 import { notify } from "@/lib/notify";
 
@@ -85,6 +85,7 @@ export async function POST(req: Request) {
   const startAt = new Date(d.startAt);
   const endAt = new Date(d.endAt);
   if (endAt <= startAt) return json({ error: "종료 시각이 시작 시각보다 빠릅니다." }, 400);
+  if (tooLongReservation(startAt, endAt)) return json({ error: `예약은 한 번에 ${MAX_RESERVATION_DAYS}일까지예요. 더 길면 나눠서 예약해 주세요.` }, 400);
 
   await connectDB();
   // 장비 상태 확인 — 수리중/고장 장비는 예약 불가

@@ -16,7 +16,7 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
   if (!task) return json({ error: "휴지통에서 찾을 수 없습니다." }, 404);
 
   const teamIds = (task.teamIds ?? []).map((t: any) => String(t));
-  if (!canDeleteTaskDoc(user, teamIds, task.createdBy ? String(task.createdBy) : null)) {
+  if (!canDeleteTaskDoc(user, teamIds, task.createdBy ? String(task.createdBy) : null, !!task.allDepts)) {
     return json({ error: "복구 권한이 없습니다. (과장·시스템 관리자 또는 본인이 만든 일정)" }, 403);
   }
 

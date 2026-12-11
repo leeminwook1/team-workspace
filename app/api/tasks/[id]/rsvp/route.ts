@@ -6,7 +6,7 @@ import { canEditTaskDoc, canSeeTeams, isTeamRole, type SessionUser } from "@/lib
 import { touchChanged } from "@/lib/changes";
 import { logActivity } from "@/lib/activity";
 import { notify } from "@/lib/notify";
-import { isConfirmed } from "@/lib/certainty";
+import { isConfirmed, hiddenProposed } from "@/lib/certainty";
 import { getDepts } from "@/lib/dept";
 import {
   RSVP_STATUSES, applyResponse, rsvpSummary, rsvpTargetIds, rsvpTargetsWithTeam, sendRsvpRequest, defaultRsvpDeadline, refreshRsvpMessages,
@@ -63,7 +63,9 @@ async function detail(task: any, user: SessionUser) {
     asked: asked.has(tid),
     canManage: canManageTeam(user, tid),
     summary: asked.has(tid) ? rsvpSummary(task.rsvp, user.id, undefined, tid) : null,
-    people: asked.has(tid) ? await people(task, tid) : [],
+    // 과원은 다른 과 명단·응답·불참 사유를 받지 않는다 (응답 수 합계만) — 과장·부과장·부장단·관리자는 그대로
+    people: asked.has(tid) && (user.role !== "member" || tid === String(user.teamId)) ? await people(task, tid) : [],
+    hiddenPeople: asked.has(tid) && user.role === "member" && tid !== String(user.teamId),
   })));
   // 전체 취합 — 과별 응답을 더한 값 (부장단이 한눈에)
   const total = teams.reduce((a, t: any) => (t.summary ? { yes: a.yes + t.summary.yes, no: a.no + t.summary.no, maybe: a.maybe + t.summary.maybe, none: a.none + t.summary.none, total: a.total + t.summary.total } : a), { yes: 0, no: 0, maybe: 0, none: 0, total: 0 });
@@ -79,6 +81,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   if (!task) return json({ error: "일정을 찾을 수 없습니다." }, 404);
   // 다른 과 일정의 참석 명단·불참 사유는 보지 못하게 (대상으로 지정된 사람은 예외)
   const isTarget = (task.rsvp?.targets ?? []).some((x: any) => String(x) === user.id);
+  if (!isTarget && hiddenProposed(user, task)) return json({ error: "일정을 찾을 수 없습니다." }, 404);
   if (!isTarget && !canSeeTeams(user, (task.teamIds ?? []).map(String))) return json({ error: "다른 과 일정이에요." }, 403);
   if (!task.rsvp?.split && !task.rsvp?.on && !(task.rsvp?.responses ?? []).length) return json({ summary: null, people: [] });
   return json(await detail(task, user));
@@ -97,6 +100,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const task: any = await load(params.id);
   if (!task) return json({ error: "일정을 찾을 수 없습니다." }, 404);
   const isTarget = (task.rsvp?.targets ?? []).some((x: any) => String(x) === user.id);
+  if (!isTarget && hiddenProposed(user, task)) return json({ error: "일정을 찾을 수 없습니다." }, 404);
   const sameDept = isTeamRole(user.role) && (task.teamIds ?? []).some((t: any) => String(t) === String(user.teamId));
   // 과별 묻기면 내 과에 묻는 중이어야 (아직 안 물은 과·마감한 과는 응답 불가)
   const open = task.rsvp?.split ? teamOpen(task.rsvp, isTarget ? teamOfUser(task.rsvp, user.id) : String(user.teamId)) : !!task.rsvp?.on;
@@ -106,7 +110,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   applyResponse(task, user.id, status, reason, user.teamId ? String(user.teamId) : null);
   await task.save();
   await touchChanged("task");
-  await refreshRsvpMessages(String(task._id)); // 웹에서 응답해도 텔레그램 현황 갱신
+  await refreshRsvpMessages(String(task._id), null, { byUser: user.id }); // 웹에서 응답해도 텔레그램 현황 갱신 (과별이면 내 과 메시지만)
   return json(await detail(task, user));
 }
 
@@ -182,6 +186,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       note = "끔";
     }
     if (body.deadline !== undefined) {
+      // 응답 마감은 모든 과가 함께 쓴다 — 부장단·관리자·올린 사람·주관 과만 바꾼다
+      const shared = (task.teamIds ?? []).length > 1;
+      const mayDeadline = !shared || ["admin", "manager", "deputy", "secretary"].includes(user.role) || String(task.createdBy) === user.id
+        || (!task.allDepts && canManageTeam(user, teamIds[0]));
+      if (!mayDeadline) return json({ error: "응답 마감은 일정을 올린 쪽에서 정해요." }, 403);
       const d = body.deadline ? new Date(body.deadline) : null;
       if (d && isNaN(d.getTime())) return json({ error: "날짜 형식이 잘못됐습니다." }, 400);
       task.rsvp.deadline = d;

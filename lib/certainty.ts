@@ -25,3 +25,10 @@ export function cleanCertainty(v: unknown, u: Pick<SessionUser, "role">): Certai
   if (v === "proposed") return seesProposed(u) ? "proposed" : "tentative";
   return v === "tentative" ? "tentative" : "confirmed";
 }
+
+/** 이 사람에게 숨겨야 하는 제안 일정인가 — 제안은 부장단·과장·관리자 + 올린 사람·담당자만 (댓글·참석 확인 등 일정 하위 API 공통) */
+export function hiddenProposed(u: Pick<SessionUser, "role" | "id">, t: { certainty?: string | null; createdBy?: any; assignees?: any[] }) {
+  if (t.certainty !== "proposed" || seesProposed(u)) return false;
+  if (t.createdBy != null && String(t.createdBy?._id ?? t.createdBy) === u.id) return false;
+  return !(t.assignees ?? []).some((a: any) => String(a?._id ?? a) === u.id);
+}

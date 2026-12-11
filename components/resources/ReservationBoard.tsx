@@ -1289,16 +1289,19 @@ function ReserveModal({
   onClose: () => void; onRefresh: () => void;
 }) {
   const today = new Date().toLocaleDateString("sv-SE"); // 기기 시간대 기준 오늘 (toISOString은 UTC라 KST 0~9시엔 어제가 됨)
-  const nextHour = Math.min(23, new Date().getHours() + 1);
-  const defStart = nextHour > 10 ? `${String(nextHour).padStart(2, "0")}:00` : "10:00";
+  // 밤 10시 이후에 열면 오늘은 남은 시간이 없으니 내일 10시부터 (23:00~23:00처럼 길이 0이 되던 것)
+  const late = new Date().getHours() >= 22;
+  const defDay = late ? new Date(Date.now() + 86_400_000).toLocaleDateString("sv-SE") : today;
+  const nextHour = new Date().getHours() + 1;
+  const defStart = late || nextHour <= 10 ? "10:00" : `${String(nextHour).padStart(2, "0")}:00`;
   const confirm = useConfirm();
   const [resIds, setResIds] = useState<Set<string>>(new Set((initial?.resourceIds ?? []).filter((id) => resources.some((x) => x.id === id))));
   const [resQuery, setResQuery] = useState("");
   const [form, setForm] = useState({
     teamId: teams.length === 1 ? teams[0].id : "", // 부장단·관리자는 예약할 과를 고른다
-    startDate: initial?.startDate ?? today,
+    startDate: initial?.startDate ?? defDay,
     // 기본은 오늘 하루 — 시작은 10시, 이미 지났으면 다음 정각 (지난 시각·일주일 기본이라 바로 '사용 중'이 되고 장비가 다 막혀 보이던 것, QA 12/11)
-    endDate: initial?.startDate ?? today,
+    endDate: initial?.startDate ?? defDay,
     startTime: initial?.startTime ?? defStart,
     endTime: initial?.endTime
       ?? ((initial?.startTime ?? defStart) >= "17:00"

@@ -1,3 +1,4 @@
+import { hiddenProposed } from "@/lib/certainty";
 import { connectDB } from "@/lib/mongodb";
 import { Task } from "@/models/Task";
 import { Comment } from "@/models/Comment";
@@ -20,8 +21,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   if (error) return error;
 
   await connectDB();
-  const task: any = await Task.findById(params.id).select("teamIds").lean();
-  if (!task) return json({ error: "업무를 찾을 수 없습니다." }, 404);
+  const task: any = await Task.findById(params.id).select("teamIds certainty createdBy assignees").lean();
+  if (!task || hiddenProposed(user, task)) return json({ error: "업무를 찾을 수 없습니다." }, 404); // 제안 일정은 볼 수 있는 사람만
   const teamIds = (task.teamIds ?? []).map((t: any) => String(t));
   if (!canViewTask(user, teamIds)) return json({ error: "열람 권한이 없습니다." }, 403);
 
@@ -55,8 +56,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (content.length > 1000) return json({ error: "댓글은 1000자 이내로 입력하세요." }, 400);
 
   await connectDB();
-  const task: any = await Task.findById(params.id).select("teamIds title assignees createdBy").lean();
-  if (!task) return json({ error: "업무를 찾을 수 없습니다." }, 404);
+  const task: any = await Task.findById(params.id).select("teamIds title assignees createdBy certainty").lean();
+  if (!task || hiddenProposed(user, task)) return json({ error: "업무를 찾을 수 없습니다." }, 404);
   const teamIds = (task.teamIds ?? []).map((t: any) => String(t));
   if (!canViewTask(user, teamIds)) return json({ error: "댓글 권한이 없습니다." }, 403);
 

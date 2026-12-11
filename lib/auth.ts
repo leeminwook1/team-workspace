@@ -57,13 +57,23 @@ export const authOptions: NextAuthOptions = {
 
       if (token?.sub && needsRefresh) {
         await connectDB();
-        const u: any = await User.findById(token.sub).lean();
-        if (u) {
+        const u: any = await User.findById(token.sub).select("name role teamId status passwordHash").lean();
+        // 비밀번호 지문 — 비밀번호가 바뀌면(본인 변경·임시 비밀번호 발급) 다른 기기의 예전 로그인은 끊긴다
+        const pwv = u?.passwordHash ? String(u.passwordHash).slice(-12) : "";
+        if (user && u) token.pwv = pwv;
+        if (!u || (token.pwv && token.pwv !== pwv)) {
+          // 삭제된 계정·비밀번호가 바뀐 예전 로그인 — 더 이상 쓰지 못하게 (다시 로그인해야 함)
+          token.status = "disabled";
+          token.role = "member";
+          token.teamId = null;
+          token.refreshedAt = now;
+        } else {
           token.name = u.name;
           token.role = u.role ?? "member";
           token.teamId = u.teamId ? String(u.teamId) : null;
           token.status = u.status;
           token.refreshedAt = now;
+          if (!token.pwv) token.pwv = pwv; // 이 변경 전에 로그인한 세션 — 지금 비밀번호로 표시해 둔다
         }
       }
       return token;

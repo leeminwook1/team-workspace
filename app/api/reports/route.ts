@@ -63,6 +63,8 @@ export async function POST(req: Request) {
   const parsed = saveSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return json({ error: parsed.error.issues[0].message }, 400);
   const d = parsed.data;
+  // '과장님 FB' 칸은 과장·부과장·부장단만 — 과원이 보내 온 값은 비운다 (화면에서만 숨기던 것)
+  if (user.role === "member") d.sections = d.sections.map((s) => (/FB|피드백/i.test(s.title) ? { ...s, body: "" } : s));
   if (!validPeriod(d.kind, d.period)) return json({ error: "기간이 올바르지 않아요." }, 400);
   if (d.period > periodOf(d.kind)) return json({ error: "아직 오지 않은 기간의 보고는 쓸 수 없어요." }, 400);
   if (!d.sections.some((s) => s.body.trim())) return json({ error: "내용을 한 칸 이상 적어 주세요." }, 400);

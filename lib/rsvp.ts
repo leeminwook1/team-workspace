@@ -172,22 +172,33 @@ export async function sendRsvpRequest(t: any, userIds: string[], opts?: { remind
   if (sent.length) await Task.updateOne({ _id: t._id }, { $push: { "rsvp.tgMessages": { $each: sent } } });
 }
 
-/** 응답·마감·끄기 후 — 보낸 모든 텔레그램 메시지를 최신 현황으로 고쳐 쓴다 (각자 '내 응답' 포함) */
-export async function refreshRsvpMessages(taskId: string, extra?: { chatId: string; messageId: number; userId: string }) {
+/**
+ * 응답·마감·끄기 후 — 보낸 텔레그램 메시지를 최신 현황으로 고쳐 쓴다 (각자 '내 응답' 포함)
+ * opts.byUser — 그 사람이 응답한 경우. 과별 묻기(공동 촬영·전체 과 일정)는 메시지에 받는 사람 과 몫만 보이므로
+ *   응답한 사람의 과 메시지만 고친다 (전체 과 일정에서 한 명 응답에 전원 메시지를 고쳐 쓰지 않게)
+ */
+export async function refreshRsvpMessages(taskId: string, extra?: { chatId: string; messageId: number; userId: string } | null, opts?: { byUser?: string }) {
   if (!telegramEnabled()) return;
   const t: any = await Task.findById(taskId).lean();
   if (!t) return;
-  const msgs: { userId: string; chatId: string; messageId: number }[] = (t.rsvp?.tgMessages ?? [])
+  let msgs: { userId: string; chatId: string; messageId: number }[] = (t.rsvp?.tgMessages ?? [])
     .map((m: any) => ({ userId: String(m.userId), chatId: m.chatId, messageId: m.messageId }));
+  if (opts?.byUser && t.rsvp?.split) {
+    const team = teamOfUser(t.rsvp, opts.byUser);
+    if (team) msgs = msgs.filter((m) => teamOfUser(t.rsvp, m.userId) === team);
+  }
   // 이 기능 이전에 보낸 메시지(번호 미저장)를 눌렀다면 그 메시지도 함께 갱신
   if (extra && !msgs.some((m) => m.chatId === extra.chatId && m.messageId === extra.messageId)) msgs.push(extra);
   if (msgs.length === 0) return;
   const names = t.rsvp?.split ? await teamNames() : null;
-  await Promise.allSettled(msgs.map((m) => {
-    const open = openFor(t.rsvp, m.userId); // 끈 뒤에는 버튼 제거 (과별이면 그 과 기준)
-    const teamName = names?.get(teamOfUser(t.rsvp, m.userId) ?? "");
-    return editTelegramMessage(m.chatId, m.messageId, rsvpMessageText(t, m.userId, { teamName }), { html: true, buttons: open ? rsvpTgButtons(String(t._id), kindOf(t)) : undefined });
-  }));
+  // 텔레그램 속도 제한(초당 약 30건) — 10개씩 나눠 보낸다
+  for (let i = 0; i < msgs.length; i += 10) {
+    await Promise.allSettled(msgs.slice(i, i + 10).map((m) => {
+      const open = openFor(t.rsvp, m.userId); // 끈 뒤에는 버튼 제거 (과별이면 그 과 기준)
+      const teamName = names?.get(teamOfUser(t.rsvp, m.userId) ?? "");
+      return editTelegramMessage(m.chatId, m.messageId, rsvpMessageText(t, m.userId, { teamName }), { html: true, buttons: open ? rsvpTgButtons(String(t._id), kindOf(t)) : undefined });
+    }));
+  }
 }
 
 /** 응답 기록 (있으면 덮어씀). 대상이 아니던 과원이 응답하면 대상에 추가 */
