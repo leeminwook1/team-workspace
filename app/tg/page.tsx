@@ -94,7 +94,7 @@ export default function TelegramEntry() {
           {state.kind === "loading" && (
             <div style={{ textAlign: "center" }}>
               <img src="/chq-icon.svg" alt="" width={56} height={56} style={{ margin: "0 auto 12px", display: "block" }} />
-              <h1>허브 여는 중…</h1>
+              <h1>HCH 여는 중…</h1>
               <p className="sub">텔레그램 계정을 확인하고 있어요.</p>
             </div>
           )}
@@ -118,8 +118,8 @@ export default function TelegramEntry() {
           {state.kind === "notLinked" && (
             <div style={{ textAlign: "center" }}>
               <img src="/chq-icon.svg" alt="" width={56} height={56} style={{ margin: "0 auto 12px", display: "block" }} />
-              <h1>허브에 오신 걸 환영해요</h1>
-              <p className="sub">문화부 업무일정 허브예요. 처음이면 여기서 바로 가입 신청할 수 있고, 승인되면 텔레그램 알림까지 바로 연결돼요.</p>
+              <h1>HCH(허브)에 오신 걸 환영해요</h1>
+              <p className="sub">문화부 업무일정 HCH예요. 처음이면 여기서 바로 가입 신청할 수 있고, 승인되면 텔레그램 알림까지 바로 연결돼요.</p>
               <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
                 <button className="btn btn-primary btn-lg" onClick={() => setState({ kind: "signup" })}>처음이에요 — 가입 신청</button>
                 <button className="btn btn-line" onClick={() => setState({ kind: "login" })}>계정이 있어요 — 로그인</button>

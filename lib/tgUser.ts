@@ -12,4 +12,4 @@ export async function findLinkedUser(telegramId: string): Promise<{ user: Sessio
   };
 }
 
-export const NOT_LINKED = "❌ 아직 계정이 연결되지 않았어요.\n허브 설정 → 텔레그램 알림에서 [연동 코드 발급] 후 봇과의 1:1 대화방에서 /연동 123456 을 보내주세요.";
+export const NOT_LINKED = "❌ 아직 계정이 연결되지 않았어요.\nHCH 설정 → 텔레그램 알림에서 [연동 코드 발급] 후 봇과의 1:1 대화방에서 /연동 123456 을 보내주세요.";

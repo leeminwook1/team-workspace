@@ -64,7 +64,7 @@ const HELP = `📖 사용법
 /빈장비 [날짜] [시간] — 그 시간에 빌릴 수 있는 장비·세트 (세트는 버튼으로 바로 예약)
   예) /빈장비 내일 14-16
 /내예약 — 내 장비 예약 (반납·취소 버튼)
-/연동 123456 — 계정 연결 (코드는 허브 설정에서 발급)
+/연동 123456 — 계정 연결 (코드는 HCH 설정에서 발급)
 /챗아이디 — 이 대화방 챗 ID (팀 그룹방 브리핑 등록용)
 
 ✍️ / 없이 그냥 써도 돼요 (1:1 대화방): "내일 오후 3시~5시 촬영 연습" → 개인·과 일정·촬영 중 골라 등록
@@ -257,7 +257,7 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
     return linkAccount(chatId, rest[0] ?? "");
   }
   if (cmd === "/start") {
-    return "👋 허브 알림봇입니다.\n\n허브 설정(내 계정) → 텔레그램 알림에서 [연동 코드 발급] 후\n/연동 123456 형식으로 보내면 계정이 연결돼요.\n\n명령어 안내는 /도움말";
+    return "👋 HCH 알림봇입니다.\n\nHCH 설정(내 계정) → 텔레그램 알림에서 [연동 코드 발급] 후\n/연동 123456 형식으로 보내면 계정이 연결돼요.\n\n명령어 안내는 /도움말";
   }
   if (cmd === "/도움말" || cmd === "/help") return HELP;
   if (cmd === "/챗아이디" || cmd === "/chatid") {
@@ -269,7 +269,7 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
   const personalId = fromId ?? chatId;
   const userDoc: any = await User.findOne({ telegramChatId: personalId, status: "active" }).sort({ updatedAt: -1 }).lean();
   if (!userDoc) {
-    return "❌ 아직 계정이 연결되지 않았어요.\n허브 설정 → 텔레그램 알림에서 [연동 코드 발급] 후 봇과의 1:1 대화방에서 /연동 123456 을 보내주세요.";
+    return "❌ 아직 계정이 연결되지 않았어요.\nHCH 설정 → 텔레그램 알림에서 [연동 코드 발급] 후 봇과의 1:1 대화방에서 /연동 123456 을 보내주세요.";
   }
   const user = toSessionUser(userDoc);
 
@@ -307,7 +307,7 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
 
 // ── /연동 ──
 async function linkAccount(chatId: string, code: string): Promise<string> {
-  if (!/^\d{6}$/.test(code)) return "사용법: /연동 123456\n코드는 허브 설정 → 텔레그램 알림에서 발급해요.";
+  if (!/^\d{6}$/.test(code)) return "사용법: /연동 123456\n코드는 HCH 설정 → 텔레그램 알림에서 발급해요.";
   // 무차별 대입 방어 — 같은 챗에서 10분 내 5회 초과 시 차단
   const rl = await rateLimit(`tglink:${chatId}`, 5, 10 * 60 * 1000);
   if (!rl.ok) return `❌ 시도 횟수를 초과했어요. ${Math.ceil(rl.retryAfterSec / 60)}분 후 다시 시도해주세요.`;

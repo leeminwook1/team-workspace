@@ -4,7 +4,7 @@ import Providers from "./providers";
 import { PwaRegister } from "@/components/PwaSupport";
 
 export const metadata: Metadata = {
-  title: "허브 — 문화부 업무일정",
+  title: "HCH(허브) — 문화부 업무일정",
   description: "문화부 각 과의 일정·장비·진행 상황을 한곳에서 관리합니다.",
   // PWA — 홈 화면에 추가하면 앱처럼(주소창 없이) 실행
   manifest: "/manifest.webmanifest",
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
     ],
     apple: "/apple-touch-icon.png",
   },
-  appleWebApp: { capable: true, title: "허브", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "HCH", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
