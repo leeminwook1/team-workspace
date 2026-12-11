@@ -192,8 +192,12 @@ export function parseGroundSeesaw(html: string): ScrapedExhibition[] {
 }
 
 const notEnded = (items: ScrapedExhibition[]) => items.filter((e) => !e.endDate || e.endDate.getTime() >= Date.now());
-async function fetchVenue(url: string, parse: (h: string) => ScrapedExhibition[]): Promise<ScrapedExhibition[]> {
-  return notEnded(parse(await fetchHtml(url)));
+/** 전시장 목록 — 목록 틀(marker)이 없으면 구조가 바뀐 것(오류).
+ *  틀은 있는데 진행 중 전시가 0건이면 전시 사이(다음 전시 준비 중)라 정상 — 예: KP갤러리 12/10 종료 후 */
+async function fetchVenue(url: string, parse: (h: string) => ScrapedExhibition[], marker: string): Promise<ScrapedExhibition[]> {
+  const html = await fetchHtml(url);
+  if (!html.includes(marker)) throw new Error("전시 목록을 찾지 못했어요 (사이트 구조가 바뀌었을 수 있음)");
+  return notEnded(parse(html));
 }
 
 // ── 수집 ──
@@ -204,8 +208,8 @@ export async function syncExhibitions(): Promise<ExSyncResult> {
   const result: ExSyncResult = { sites: [], added: [] };
   const jobs: { site: string; run: () => Promise<ScrapedExhibition[]> }[] = [
     { site: "seoul", run: fetchSeoul },
-    { site: "museumhanmi", run: () => fetchVenue(`${HANMI}/exhibition/`, parseHanmi) },
-    { site: "kpgallery", run: () => fetchVenue(`${KP}/exhibitions/`, parseKp) },
+    { site: "museumhanmi", run: () => fetchVenue(`${HANMI}/exhibition/`, parseHanmi, "post_exhibition") },
+    { site: "kpgallery", run: () => fetchVenue(`${KP}/exhibitions/`, parseKp, '<div class="tab-content">') },
     // 그라운드시소는 사진전이 없는 시기도 있어 0건이 정상일 수 있다 → 목록 자체가 비었을 때만 오류
     { site: "groundseesaw", run: async () => {
       const html = await fetchHtml(GSS);
@@ -219,8 +223,6 @@ export async function syncExhibitions(): Promise<ExSyncResult> {
     try {
       const found = await job.run();
       stat.photo = found.length;
-      // 뮤지엄한미·KP갤러리는 늘 전시가 있다 — 0건이면 구조 변경 의심
-      if (found.length === 0 && (job.site === "museumhanmi" || job.site === "kpgallery")) stat.error = "진행 중인 전시를 하나도 찾지 못했어요 (사이트 구조가 바뀌었을 수 있음)";
       for (const d of found) {
         const key = exhibitionKey(d.title, d.venue);
         const ex: any = await Exhibition.findOne({ key }).select("sources fields").lean();
