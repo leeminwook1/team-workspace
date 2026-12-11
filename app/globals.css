@@ -4192,3 +4192,8 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
   .set-item { flex-direction: column; align-items: stretch; }
   .set-item .admin-item-actions { justify-content: flex-end; }
 }
+/* 업무 보고 — 작은 폰(360px)에서 12px 가로로 넘치던 것 (1fr이 안쪽 최소 폭만큼 늘어남) */
+@media (max-width: 760px) { .rp-grid { grid-template-columns: minmax(0, 1fr); } }
+.rp-editor, .rp-history { min-width: 0; }
+.rp-tpl select { min-width: 0; }
+.rp-editor textarea { max-width: 100%; }
