@@ -46,6 +46,7 @@ const TaskSchema = new Schema(
   {
     title: { type: String, required: true, trim: true },
     description: { type: String, default: "" },
+    agenda: { type: String, default: "", maxlength: 2000 }, // 회의 안건 (회의·모임 분류) — 알림·회의록에 같이 (lib/meeting.ts)
     teamIds: [{ type: Schema.Types.ObjectId, ref: "Team", required: true }], // 다중 팀(협업 업무)
     categoryId: { type: Schema.Types.ObjectId, ref: "Category", default: null }, // 일정 카테고리(선택)
     assignees: [{ type: Schema.Types.ObjectId, ref: "User" }],
@@ -125,6 +126,7 @@ const TaskSchema = new Schema(
       eveAt: { type: Date, default: null }, // 오전 촬영 전날 저녁 안내
       wrapAt: { type: Date, default: null }, // 촬영 끝난 뒤 진행·반납 버튼
       minutesAt: { type: Date, default: null }, // 회의 끝난 뒤 "회의록 쓰실래요?" (lib/minutesPrompt.ts)
+      meetingAt: { type: Date, default: null }, // 회의 당일 시작 무렵 "회의록은 여기서" 안내 (lib/minutesPrompt.ts)
     },
 
     // 이 일정이 생긴 출처 — 협업 요청 수락·공모전 출품 준비·전시 같이 가기 (화면에서 원래 항목으로 연결)

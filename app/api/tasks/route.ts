@@ -1,3 +1,4 @@
+import { agendaLines } from "@/lib/meeting";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
 import { Task } from "@/models/Task";
@@ -34,6 +35,7 @@ function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: str
     id: String(t._id),
     title: t.title,
     description: t.description,
+    agenda: t.agenda ?? "",
     teams: (t.teamIds ?? [])
       .filter(Boolean)
       .map((tm: any) => ({ id: String(tm._id ?? tm), name: tm.name ?? "", color: tm.color ?? "#8b95a1" })),
@@ -205,7 +207,7 @@ export async function POST(req: Request) {
     notify(validAssignees.filter((a) => a !== user.id), {
       type: "task_assigned",
       title: "새 업무에 담당자로 지정됐어요",
-      body: d.title,
+      body: d.agenda?.trim() ? `${d.title}\n📋 안건\n${agendaLines(d.agenda).map((l) => `· ${l}`).join("\n")}` : d.title,
       link: `/calendar?task=${taskId}`,
     });
 

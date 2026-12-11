@@ -4162,3 +4162,5 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .rp-tpl { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; font-size: 13px; }
 .rp-tpl label { font-weight: 700; color: var(--ink-soft); }
 .rp-tpl select { flex: 1; max-width: 280px; height: 34px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); padding: 0 8px; font: inherit; color: var(--ink); }
+
+.detail-agenda { margin: 4px 0 12px; padding-left: 20px; font-size: 14px; line-height: 1.6; color: var(--ink); }

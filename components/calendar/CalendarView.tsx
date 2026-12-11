@@ -1,4 +1,5 @@
 "use client";
+import { isMeetingLike, agendaLines } from "@/lib/meeting";
 import { DateField, TimeField } from "@/components/DateTimePicker";
 import { useMyTeamId, pickMyTeam } from "@/components/useMyTeam";
 import RsvpPanel from "@/components/rsvp/RsvpPanel";
@@ -29,6 +30,7 @@ type TaskItem = {
   id: string;
   title: string;
   description: string;
+  agenda?: string; // 회의 안건
   teams: TeamRef[];
   category: CategoryInfo | null;
   assignees: { id: string; name: string }[];
@@ -1130,6 +1132,7 @@ function TaskFormModal({
     });
   }
   const [description, setDescription] = useState(task?.description ?? "");
+  const [agenda, setAgenda] = useState(task?.agenda ?? ""); // 회의 안건 (회의·모임 분류)
   const [members, setMembers] = useState<{ id: string; name: string; teamId: string }[]>([]);
   // 담당자·장비는 비동기로 늦게 와서 폼이 밀려 내려가므로, 오기 전엔 자리만 잡아둔다
   const [membersLoaded, setMembersLoaded] = useState(false);
@@ -1274,6 +1277,7 @@ function TaskFormModal({
         body: JSON.stringify({
           title, teamIds, partnerTeamIds: partnerIds, categoryId: categoryId || null, assignees: Array.from(assignees),
           priority, location, description, ...when,
+          ...(isMeetingLike(selCat?.name) || agenda.trim() ? { agenda } : {}),
           resourceIds: repeat !== "none" ? [] : resourceIds,
           // 장비별 담당자 — 선택된 장비 + 현재 담당자로 지정된 사람만 전송
           resourceOwners: repeat !== "none" ? undefined : Object.fromEntries(
@@ -1807,6 +1811,14 @@ function TaskFormModal({
             <label>장소 (선택)</label>
             <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="예: 성수 스튜디오 B" />
           </div>
+          {isMeetingLike(selCat?.name) && (
+            <div className="field">
+              <label>📋 회의 안건 (선택)</label>
+              <textarea value={agenda} onChange={(e) => setAgenda(e.target.value)} rows={3} maxLength={2000}
+                placeholder={"한 줄에 하나씩\n예) 연말 행사 역할 분담\n예) 1월 촬영 일정"} />
+              <p className="pe-hint">참석 확인·담당자 알림에 같이 가고, 회의록 &lsquo;안건&rsquo; 칸에 미리 채워져요.</p>
+            </div>
+          )}
           <div className="field">
             <label>상세 내용 (선택)</label>
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
@@ -2165,6 +2177,12 @@ function TaskDetailModal({
           <div className="meta"><div className="k">등록자</div><div className="v">{task.createdBy?.name || "—"}</div></div>
         </div>
 
+        {agendaLines(task.agenda).length > 0 && (
+          <>
+            <div className="detail-section-label">📋 회의 안건</div>
+            <ul className="detail-agenda">{agendaLines(task.agenda).map((l, i) => <li key={i}>{l}</li>)}</ul>
+          </>
+        )}
         {task.description && (
           <>
             <div className="detail-section-label">상세 내용</div>
@@ -2221,7 +2239,7 @@ function TaskDetailModal({
         {/* 회의·모임 일정 — 회의록 쓰기/보기 (제목·날짜·장소·참석자가 채워진 채로) */}
         {(/회의|모임/.test(task.category?.name ?? "") || task.rsvp?.kind === "meeting") && (
           <a className="task-prog-add" href={`/minutes?task=${task.id}`} style={{ textDecoration: "none" }}>
-            <span aria-hidden>📝</span> 회의록 <em>(이 일정의 회의록 쓰기·보기 — 참석자가 채워져요)</em>
+            <span aria-hidden>📝</span> 회의록 <em>(회의하면서 바로 쓰세요 — 참석자{agendaLines(task.agenda).length ? "·안건" : ""}이 채워져 있어요)</em>
           </a>
         )}
 

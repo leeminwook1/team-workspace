@@ -23,7 +23,7 @@ type Item = {
   taskId?: string | null; todos?: Todo[];
 };
 // 달력 일정에서 쓸 때 채워 넣는 값
-type Draft = { title: string; date: string; location: string; teamId: string | null; attendees: Person[]; taskId: string };
+type Draft = { title: string; date: string; location: string; teamId: string | null; attendees: Person[]; taskId: string ; agenda?: string };
 const SENDERS = ["admin", "manager", "deputy", "secretary", "leader", "vice_leader"]; // TODO를 보낼 수 있는 직급
 
 const fmt = (iso: string) => new Date(iso).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
@@ -210,7 +210,8 @@ function MinutesEditor({ initial, draft, teams, seesAll, onClose, onSaved }: {
       setTemplates(t);
       if (!initial) {
         const def = t.find((x) => x.isDefault) ?? t[0];
-        if (def) { setTplId(def.id); setSections(def.sections.map((s) => ({ title: s.title, body: "", hint: s.hint }))); }
+        // 일정에 적은 안건은 '안건' 칸에 미리 넣는다
+        if (def) { setTplId(def.id); setSections(def.sections.map((s) => ({ title: s.title, body: draft?.agenda && /안건/.test(s.title) ? draft.agenda : "", hint: s.hint }))); }
       }
       restoreLocal();
       loadedRef.current = true;

@@ -1,3 +1,4 @@
+import { agendaForMinutes } from "@/lib/meeting";
 import { connectDB } from "@/lib/mongodb";
 import { Task } from "@/models/Task";
 import "@/models/User";
@@ -15,7 +16,7 @@ export async function GET(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
   await connectDB();
-  const t: any = await Task.findById(id).select("title startDate location teamIds assignees rsvp createdBy certainty deletedAt").populate("assignees", "name").lean();
+  const t: any = await Task.findById(id).select("title startDate location teamIds assignees rsvp createdBy certainty deletedAt agenda").populate("assignees", "name").lean();
   if (!t || t.deletedAt) return json({ error: "일정을 찾을 수 없어요." }, 404);
   if (!canSeeTaskForMinutes(user, t)) return json({ error: "볼 수 없는 일정이에요." }, 403);
 
@@ -38,6 +39,7 @@ export async function GET(req: Request) {
       teamId: t.teamIds?.[0] ? String(t.teamIds[0]) : null,
       attendees: Array.from(people.entries()).map(([pid, name]) => ({ id: pid, name })),
       taskId: String(t._id),
+      agenda: agendaForMinutes(t.agenda), // 일정에 적은 안건 → 회의록 '안건' 칸
     },
   });
 }

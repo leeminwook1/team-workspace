@@ -1,3 +1,4 @@
+import { agendaLines } from "./meeting";
 import { User } from "@/models/User";
 import { Task } from "@/models/Task";
 import { notify } from "./notify";
@@ -128,6 +129,7 @@ export function rsvpMessageText(t0: any, forUserId: string, opts?: { reminder?: 
       `🗓 ${whenText(t)}`,
       t.location ? `📍 ${esc(t.location)}` : null,
       t.rsvp?.deadline && t.rsvp?.on ? `⏰ ${whenText({ startDate: t.rsvp.deadline, allDay: true })}까지 알려주세요` : null,
+      kind === "meeting" && agendaLines(t.agenda).length ? `📋 안건\n${agendaLines(t.agenda).map((l) => `  · ${esc(l)}`).join("\n")}` : null,
     ],
     lines: [
       status,
@@ -152,7 +154,7 @@ export async function sendRsvpRequest(t: any, userIds: string[], opts?: { remind
   await notify(userIds, {
     type: "rsvp",
     title: `${A.emoji} ${opts?.reminder ? A.again : A.ask} — ${t.title}${t.rsvp?.split ? " (우리 과)" : ""}`,
-    body: `🗓 ${whenText(t)}${t.location ? ` · 📍 ${t.location}` : ""}${deadline}`,
+    body: `🗓 ${whenText(t)}${t.location ? ` · 📍 ${t.location}` : ""}${deadline}${kindOf(t) === "meeting" && agendaLines(t.agenda).length ? `\n📋 ${agendaLines(t.agenda).join(" · ")}` : ""}`,
     link: `/calendar?task=${String(t._id)}`,
   }, { skipTelegram: true });
 
