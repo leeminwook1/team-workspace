@@ -236,7 +236,7 @@ export default function AccountSettings({
           </div>
           {linkCode ? (
             <p className="tg-link-guide">
-              텔레그램에서 <b>@teamcal_noti_bot</b> 대화방에 아래를 보내세요 (10분 유효):
+              텔레그램에서 <b>@youth_hc_hub_bot</b> 대화방에 아래를 보내세요 (10분 유효):
               <span className="tg-link-code">/연동 {linkCode}</span>
             </p>
           ) : (
@@ -331,14 +331,14 @@ export default function AccountSettings({
             <div className="tg-guide-bot">
               <span className="tg-guide-bot-ic" aria-hidden>✈️</span>
               <div className="tg-guide-bot-txt">
-                <b>@teamcal_noti_bot</b>
+                <b>@youth_hc_hub_bot</b>
                 <span>텔레그램 검색창에 이 이름을 넣어 봇 대화방을 여세요.</span>
               </div>
             </div>
 
             <div className="tg-guide-label">방법 1 · 간편 연동 <em>(추천)</em></div>
             <ol className="tg-guide-steps">
-              <li>텔레그램에서 <b>@teamcal_noti_bot</b> 을 검색해 대화방을 열고 <b>시작(Start)</b> 을 눌러요.</li>
+              <li>텔레그램에서 <b>@youth_hc_hub_bot</b> 을 검색해 대화방을 열고 <b>시작(Start)</b> 을 눌러요.</li>
               <li>이 화면의 <b>연동 코드 발급</b> 버튼을 누르면 6자리 코드가 나와요. <span className="tg-guide-muted">(10분간 유효)</span></li>
               <li>봇 대화방에 <span className="tg-inline-code">/연동 123456</span> 처럼 코드를 붙여 보내요.</li>
               <li>봇이 <b>“연동 완료”</b> 라고 답하고 테스트 메시지가 오면 끝이에요.</li>
