@@ -8,6 +8,19 @@ import { enableGuestMenu, miniAppUrl, sendTelegram } from "./telegram";
 // 텔레그램 봇 입장 암호 — 관리자가 정한 암호를 봇에 보내면 그 사람에게만 ☰ HCH 열기(미니 앱)가 열리고 바로 가입 신청할 수 있다.
 // 암호를 모르는 사람(검색해서 들어온 외부인)은 지금처럼 아무 메뉴도 못 본다.
 const KEY = "tgJoinCode";
+
+// 입장 암호를 맞힌 사람에게 보내는 소개 (봇 프로필 소개 글은 비워 두고 여기서만 보여 준다)
+export const BOT_INTRO = [
+  "✅ 확인됐어요! 문화부 업무일정 HCH(허브) 알림 봇이에요.",
+  "",
+  "📅 내 일정·마감·담당 배정 알림",
+  "📸 촬영 가능 여부·참석 확인을 버튼으로",
+  "📦 장비 예약·반납 체크",
+  "✍️ 문장으로 바로 일정 등록 (예: 내일 3시 회의)",
+  "",
+  "아래 [HCH 열기]를 누르면 바로 가입 신청할 수 있어요. 이미 계정이 있으면 거기서 로그인하면 텔레그램이 연결돼요.",
+  "(대화방 왼쪽 아래 ☰ 버튼으로도 열 수 있어요)",
+].join("\n");
 let cache: { at: number; v: string } | null = null;
 
 export async function getJoinCode(): Promise<string> {
@@ -40,8 +53,7 @@ export async function tryJoin(chatId: string, text: string): Promise<boolean> {
   await TgGuest.updateOne({ chatId }, { $set: { at: new Date() } }, { upsert: true });
   await enableGuestMenu(chatId);
   const url = miniAppUrl();
-  await sendTelegram(chatId, "✅ 확인됐어요!\n아래 [HCH 열기]를 누르면 바로 가입 신청할 수 있어요. 이미 계정이 있으면 거기서 로그인하면 텔레그램이 연결돼요.\n(대화방 왼쪽 아래 ☰ 버튼으로도 열 수 있어요)",
-    url ? { buttons: [[{ text: "HCH 열기", webApp: url }]] } : undefined);
+  await sendTelegram(chatId, BOT_INTRO, url ? { buttons: [[{ text: "HCH 열기", webApp: url }]] } : undefined);
   return true;
 }
 
