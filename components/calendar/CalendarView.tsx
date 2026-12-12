@@ -380,6 +380,10 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
           <button className={view === "timeGridDay" ? "on" : ""} onClick={() => changeView("timeGridDay")}>일</button>
           <button className={view === "listMonth" ? "on" : ""} onClick={() => changeView("listMonth")}>목록</button>
         </div>
+        {editableTeams.length > 0 && (isOrgEditor || canEditOwnTeam) && (
+          // 여러 일정 한 번에 — AI·문서로 정리한 목록을 붙여 넣고 미리 보기에서 점검 후 등록
+          <a className="cal1c-today" href="/calendar/bulk" title="정리한 일정 목록을 붙여 넣어 한 번에 등록">여러 개 등록</a>
+        )}
         {editableTeams.length > 0 && (
           <button
             className="cal1c-add"
@@ -1273,6 +1277,7 @@ function TaskFormModal({
     });
   }
 
+  const confirmDlg = useConfirm();
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErr("");
@@ -1296,10 +1301,15 @@ function TaskFormModal({
     // 네트워크 오류·비정상(비-JSON) 응답에도 항상 로딩을 풀고 오류를 표시한다.
     // (try/catch가 없으면 500 응답의 res.json()이 throw돼 "저장 중…"에서 무한 정지)
     try {
+      // 등록 점검(종일인데 제목에 시각·지난 날짜·비슷한 일정) — 서버가 되물으면 확인받고 다시 보낸다.
+      // 비슷한 일정 목록을 이미 이 화면에서 보여 줬으면 중복 확인은 본 것으로
+      let confirmCodes: string[] = !isEdit && similar.length > 0 ? ["dup"] : [];
+      for (let attempt = 0; attempt < 3; attempt++) {
       const res = await fetch(url, {
         method: isEdit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...(isEdit || confirmCodes.length === 0 ? {} : { confirm: confirmCodes }),
           title, teamIds, partnerTeamIds: partnerIds, categoryId: categoryId || null, assignees: Array.from(assignees),
           priority, location, description, ...when,
           ...(isMeetingLike(selCat?.name) || agenda.trim() ? { agenda } : {}),
@@ -1323,8 +1333,16 @@ function TaskFormModal({
         }),
       });
       const data = await res.json().catch(() => ({} as any));
+      if (res.status === 409 && data.code === "confirm" && Array.isArray(data.issues)) {
+        const ok = await confirmDlg({ title: "등록 전에 확인해 주세요", message: data.error, confirmText: "그래도 등록", cancelText: "고치기" });
+        if (!ok) return;
+        confirmCodes = Array.from(new Set([...confirmCodes, ...data.issues.map((x: any) => x.code)]));
+        continue;
+      }
       if (!res.ok) { setErr(data.error ?? (isEdit ? "수정에 실패했습니다." : "등록에 실패했습니다.")); return; }
       onSaved();
+      return;
+      }
     } catch {
       setErr("네트워크 오류로 저장하지 못했어요. 잠시 후 다시 시도해주세요.");
     } finally {

@@ -1,3 +1,4 @@
+import { taskIssues } from "@/lib/taskChecks";
 import { hiddenAllDeptsFor } from "@/lib/taskAdopt";
 import { agendaLines } from "@/lib/meeting";
 import mongoose from "mongoose";
@@ -159,7 +160,10 @@ export async function POST(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
 
-  const limited = await limitWrites(`taskcreate:${user.id}`, 20, 60_000);
+  // 한꺼번에 쏟아붓기 방지 — 1초에 20건씩 API로 바로 보내던 등록(분류·시간 없이)을 막고 '여러 일정 한 번에 등록' 화면으로
+  const burst = await limitWrites(`taskburst:${user.id}`, 5, 5_000);
+  if (burst) return json({ error: "일정을 너무 빠르게 연달아 등록하고 있어요. 여러 개는 달력의 [여러 개 등록] 화면(/calendar/bulk)에서 미리 보고 한 번에 등록해 주세요." }, 429);
+  const limited = await limitWrites(`taskcreate:${user.id}`, 30, 60_000);
   if (limited) return limited;
 
   const body = await req.json().catch(() => null);
@@ -193,10 +197,16 @@ export async function POST(req: Request) {
   }
 
   await connectDB();
+  // 등록 점검 — 종일인데 제목에 시각, 지난 날짜·먼 날짜(연도 실수), 같은 때 비슷한 일정. 확인(confirm) 없으면 되묻는다
+  {
+    const issues = (await taskIssues({ title: d.title, start: new Date(d.startDate), end: new Date(d.endDate), allDay: d.allDay, linkTo: d.linkTo }))
+      .filter((x) => !(d.confirm ?? []).includes(x.code));
+    if (issues.length) return json({ error: issues.map((x) => x.message).join("\n"), code: "confirm", issues }, 409);
+  }
   // 담당자는 관여 팀의 활성 소속자만 — 임의 userId 주입·알림 스팸 차단 (join과 동일 정책)
   const validAssignees = await filterValidAssignees(d.assignees ?? [], d.teamIds, { board: true });
-  const { repeat, repeatUntil, repeatDates, resourceIds, resourceOwners, pipelineOn: _pipelineOn, rsvpOn: _rsvpOn, availOn: _availOn, partnerTeamIds: _partners, linkTo, allDepts: _all, pickedDepts: _picked, ...fields } = d;
-  void _pipelineOn; void _rsvpOn; void _availOn; void _partners; void _all;
+  const { repeat, repeatUntil, repeatDates, resourceIds, resourceOwners, pipelineOn: _pipelineOn, rsvpOn: _rsvpOn, availOn: _availOn, partnerTeamIds: _partners, linkTo, allDepts: _all, pickedDepts: _picked, confirm: _confirm, ...fields } = d;
+  void _pipelineOn; void _rsvpOn; void _availOn; void _partners; void _all; void _confirm;
   // 장비별 담당자 — 이 일정의 담당자(또는 등록자)만 허용, 그 외 값은 무시(등록자로 대체)
   const ownerAllowed = new Set([...validAssignees, user.id]);
   const owners: Record<string, string> = {};

@@ -34,7 +34,13 @@ export type SimilarTask = {
 export async function findSimilarTasks(title: string, from: Date, to: Date, limit = 3, teamIds: string[] | "all" = "all"): Promise<SimilarTask[]> {
   if (normTitle(title).length < 2) return [];
   if (teamIds !== "all" && teamIds.length === 0) return [];
-  const candidates: any[] = await Task.find({ startDate: { $lt: to }, endDate: { $gt: from }, ...(teamIds === "all" ? {} : { teamIds: { $in: teamIds } }) })
+  // 종일 일정은 날짜(00:00Z)로 저장돼 끝=시작이라 시각 겹침으로는 안 잡힌다 — 그날 하루(KST)로 넓혀 본다
+  const H = 3600_000;
+  const when = { $or: [
+    { startDate: { $lt: to }, endDate: { $gt: from } },
+    { allDay: true, startDate: { $lt: new Date(to.getTime() + 9 * H) }, endDate: { $gt: new Date(from.getTime() - 15 * H) } },
+  ] };
+  const candidates: any[] = await Task.find({ ...when, ...(teamIds === "all" ? {} : { teamIds: { $in: teamIds } }) })
     .populate("teamIds", "name color")
     .sort({ startDate: 1 })
     .limit(300)

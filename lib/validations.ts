@@ -57,6 +57,8 @@ export const taskCreateSchema = z.object({
   linkTo: objectId.optional(), // 다른 과의 같은 일정과 연결해서 등록 (중복 감지에서 고른 일정)
   allDepts: z.boolean().optional(), // 부장단·관리자 — 전체 과 일정 하나로 (모든 과 달력에, 참석 확인은 과별로 모아 보기)
   pickedDepts: z.array(objectId).max(30).optional(), // allDepts와 함께 — 고른 과들에만 (없으면 모든 과)
+  // 등록 점검(lib/taskChecks) 확인 — 사람이 경고를 보고 그래도 등록할 때 그 code를 넣는다
+  confirm: z.array(z.enum(["time", "past", "far", "dup"])).max(4).optional(),
 });
 
 export const taskUpdateSchema = z.object({
