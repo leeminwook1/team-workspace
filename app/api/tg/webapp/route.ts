@@ -6,6 +6,7 @@ import { verifyInitData } from "@/lib/tgWebApp";
 import { ROLE_LABEL, type Role } from "@/lib/permissions";
 import { attachSession } from "@/lib/tgSession";
 import { makeHandoff } from "@/lib/tgHandoff";
+import { isAdmitted } from "@/lib/tgJoin";
 
 
 // POST /api/tg/webapp { initData, accountId? } — 텔레그램 미니 앱 자동 로그인 (연동 계정이 여럿이면 { choose } → 골라서 다시)
@@ -21,7 +22,7 @@ export async function POST(req: Request) {
   await connectDB();
   // 1:1 대화방 챗 ID = 텔레그램 사용자 ID — 연동 때 저장한 값. 한 텔레그램이 여러 계정(예: 내 계정 + 관리자 계정)에 연동돼 있을 수 있다
   const all: any[] = await User.find({ telegramChatId: String(tgUser.id) }).select("name email role teamId status").sort({ createdAt: 1 }).lean();
-  if (all.length === 0) return json({ linked: false, error: "아직 텔레그램이 HCH 계정과 연동되지 않았어요." }, 404);
+  if (all.length === 0) return json({ linked: false, admitted: await isAdmitted(String(tgUser.id)), error: "아직 텔레그램이 HCH 계정과 연동되지 않았어요." }, 404);
   const active = all.filter((x) => x.status === "active");
   if (active.length === 0) return json({ linked: true, error: "승인 대기 중이거나 사용이 중지된 계정이에요." }, 403);
   // 여러 계정이면 고르게 한다 — 고른 계정(accountId)은 이 텔레그램에 연동된 것 중에서만

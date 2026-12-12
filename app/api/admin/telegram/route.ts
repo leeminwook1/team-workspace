@@ -5,6 +5,7 @@ import { requireActiveUser, json } from "@/lib/api";
 import { canManageTeams } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity";
 import { Team } from "@/models/Team";
+import { getJoinCode, setJoinCode } from "@/lib/tgJoin";
 import { setBotProfile, setBotDefaults, enableChatMenu, disableChatMenu, telegramEnabled, BOT_COMMANDS } from "@/lib/telegram";
 
 
@@ -50,6 +51,7 @@ export async function GET() {
     .lean();
 
   return json({
+    joinCode: await getJoinCode(), // 봇 입장 암호 (비면 꺼짐)
     users: users.map((u: any) => ({
       id: String(u._id),
       name: u.name,
@@ -92,4 +94,19 @@ export async function DELETE(req: Request) {
     targetTitle: target.name, meta: { detail: "텔레그램 연동 해제" },
   });
   return json({ unlinked: true });
+}
+
+// PATCH /api/admin/telegram { joinCode } — 봇 입장 암호 정하기 (Admin). 빈 값이면 끔 (봇으로 가입 신청 불가)
+export async function PATCH(req: Request) {
+  const { user, error } = await requireActiveUser();
+  if (error) return error;
+  if (!canManageTeams(user)) return json({ error: "권한이 없습니다." }, 403);
+  const body = await req.json().catch(() => null);
+  const code = typeof body?.joinCode === "string" ? body.joinCode.normalize("NFC").trim().replace(/\s+/g, " ") : null;
+  if (code === null) return json({ error: "입장 암호를 적어 주세요." }, 400);
+  if (code && (code.length < 4 || code.length > 40)) return json({ error: "입장 암호는 4~40자로 정해 주세요." }, 400);
+  if (code && /^\/|^\d{6}$/.test(code)) return json({ error: "/로 시작하거나 숫자 6자리(연동 코드와 헷갈림)는 쓸 수 없어요." }, 400);
+  await setJoinCode(code, user.id);
+  await logActivity({ actorId: user.id, actorName: user.name, action: "update", targetType: "user", targetTitle: "텔레그램 봇 입장 암호", meta: { detail: code ? "변경" : "끔" } });
+  return json({ joinCode: code });
 }

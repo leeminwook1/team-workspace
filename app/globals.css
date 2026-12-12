@@ -4242,3 +4242,11 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .bps-row { display: grid; grid-template-columns: 120px 1fr; gap: 8px; align-items: start; }
 .bps-name { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; padding-top: 6px; }
 @media (max-width: 640px) { .bps-row { grid-template-columns: 1fr; gap: 4px; } .bps-name { padding-top: 0; } }
+
+/* 관리자 → 텔레그램 — 봇 입장 암호 */
+.tg-join { padding: 16px 18px; margin: 0 0 16px; }
+.tg-join-now { font-size: 13.5px; margin-bottom: 8px; }
+.tg-join-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--brand-soft, #eef4ff); padding: 2px 8px; border-radius: 6px; }
+.tg-join-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.tg-join-row input { flex: 1 1 200px; min-width: 0; padding: 9px 12px; font-size: 14px; font-family: inherit; background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-md); }
+.tg-join-row input:focus { outline: none; border-color: var(--brand, #3182f6); }

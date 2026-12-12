@@ -27,6 +27,21 @@ export default function TelegramManager() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [menuMsg, setMenuMsg] = useState("");
+  // 봇 입장 암호 — 봇에 이 암호를 보낸 사람에게만 ☰ HCH 열기(미니 앱 가입 신청)가 열린다
+  const [joinCode, setJoinCodeState] = useState("");
+  const [joinInput, setJoinInput] = useState("");
+  const [joinMsg, setJoinMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function saveJoin(v: string) {
+    setBusy(true); setJoinMsg(null);
+    try {
+      const res = await fetch("/api/admin/telegram", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ joinCode: v }) });
+      const d = await res.json().catch(() => ({} as any));
+      if (!res.ok) { setJoinMsg({ ok: false, text: d.error ?? "저장하지 못했어요." }); return; }
+      setJoinCodeState(d.joinCode ?? ""); setJoinInput("");
+      setJoinMsg({ ok: true, text: d.joinCode ? "입장 암호를 바꿨어요. 예전 암호로는 더 들어올 수 없어요(이미 들어온 사람은 그대로)." : "입장 암호를 껐어요. 봇으로는 가입 신청할 수 없어요." });
+    } catch { setJoinMsg({ ok: false, text: "네트워크 오류로 저장하지 못했어요." }); }
+    finally { setBusy(false); }
+  }
 
   // 봇 명령 메뉴 등록 — 텔레그램 / 입력 시 자동완성 메뉴 표시
   async function registerMenu() {
@@ -45,7 +60,7 @@ export default function TelegramManager() {
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/telegram");
-    if (res.ok) setRows((await res.json()).users ?? []);
+    if (res.ok) { const d = await res.json(); setRows(d.users ?? []); setJoinCodeState(d.joinCode ?? ""); }
     setLoaded(true);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -96,6 +111,21 @@ export default function TelegramManager() {
         </button>
       </div>
       {menuMsg && <p className="ok-msg" style={{ marginTop: -8 }}>{menuMsg}</p>}
+
+      <div className="card tg-join">
+        <div className="admin-section-title" style={{ marginTop: 0 }}>봇 입장 암호</div>
+        <p className="tg-summary-sub" style={{ margin: "0 0 10px" }}>
+          봇에 이 암호를 보낸 사람에게만 <b>HCH 열기</b> 버튼이 열려서 텔레그램에서 바로 가입 신청할 수 있어요(승인되면 텔레그램 연결까지 끝).
+          암호를 모르는 사람은 봇에서 아무것도 볼 수 없어요. 과 단톡방 등에만 알려 주세요.
+        </p>
+        <div className="tg-join-now">지금 암호: {joinCode ? <b className="tg-join-code">{joinCode}</b> : <span style={{ color: "var(--ink-faint)" }}>없음 (봇으로 가입 신청 꺼짐)</span>}</div>
+        <form className="tg-join-row" onSubmit={(e) => { e.preventDefault(); if (joinInput.trim()) saveJoin(joinInput); }}>
+          <input value={joinInput} onChange={(e) => setJoinInput(e.target.value)} placeholder={joinCode ? "새 암호 (4~40자)" : "암호 정하기 (4~40자)"} maxLength={40} aria-label="입장 암호" />
+          <button className="btn btn-primary btn-sm" disabled={busy || !joinInput.trim()}>{joinCode ? "바꾸기" : "정하기"}</button>
+          {joinCode && <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={async () => { if (await confirm({ title: "입장 암호 끄기", message: "끄면 봇으로는 새로 가입 신청할 수 없어요. 웹 가입은 그대로예요.", confirmText: "끄기" })) saveJoin(""); }}>끄기</button>}
+        </form>
+        {joinMsg && <p className={joinMsg.ok ? "ok-msg" : "err-msg"} style={{ marginTop: 8 }}>{joinMsg.text}</p>}
+      </div>
 
       <div className="admin-section-title">연동됨 {linked.length}명</div>
       <div className="admin-list">

@@ -2,6 +2,7 @@ import { handleTelegramCommand, handleTelegramCallback, type TgReply } from "./t
 import { sendTelegram, answerCallback } from "./telegram";
 import { connectDB } from "./mongodb";
 import { findLinkedUser, NOT_LINKED, NOT_LINKED_SHORT } from "./tgUser";
+import { tryJoin } from "./tgJoin";
 import { getDraft } from "./tgDraft";
 import { handlePipelineCallback } from "./tgPipeline";
 import { handleReturnCallback, handleIssueText } from "./tgReturn";
@@ -41,7 +42,11 @@ export async function routeMessage(msg: any) {
 
   await connectDB();
   const linked = await findLinkedUser(fromId);
-  if (!linked) { await sendTelegram(chatId, NOT_LINKED); return; }
+  if (!linked) {
+    if (text && (await tryJoin(chatId, text))) return; // 입장 암호 — 미니 앱(가입 신청) 열어 줌
+    await sendTelegram(chatId, NOT_LINKED);
+    return;
+  }
   const user = linked.user;
 
   if (hasPhoto) { await sendReply(chatId, await handlePhoto(user, msg)); return; }

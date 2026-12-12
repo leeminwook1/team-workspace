@@ -6,6 +6,7 @@ import { json } from "@/lib/api";
 import { rateLimit, clientIp } from "@/lib/rateLimit";
 import { getDeptById, orgTeamFor, BOARD_TEAM_NAME } from "@/lib/dept";
 import { verifyInitData } from "@/lib/tgWebApp";
+import { isAdmitted } from "@/lib/tgJoin";
 
 // POST /api/tg/register { initData, name, email, password, teamId, role } — 텔레그램 미니 앱에서 바로 가입 신청
 // 웹 가입과 같지만 텔레그램 계정을 함께 저장해 둔다 → 승인되면 따로 연동 코드 없이 알림·미니 앱 로그인이 바로 된다.
@@ -22,6 +23,8 @@ export async function POST(req: Request) {
 
   await connectDB();
   const chatId = String(tgUser.id);
+  // 봇에 입장 암호를 보낸 텔레그램만 미니 앱에서 가입 신청 (웹 가입은 그대로)
+  if (!(await isAdmitted(chatId))) return json({ error: "봇 대화방에 입장 암호를 먼저 보내 주세요." }, 403);
   const mine: any = await User.findOne({ telegramChatId: chatId, status: { $in: ["active", "pending"] } }).select("status").lean();
   if (mine?.status === "pending") return json({ error: "이미 가입 신청을 했어요. 승인되면 텔레그램으로 알려 드려요." }, 409);
   if (await User.findOne({ email: email.toLowerCase() }).lean()) return json({ error: "이미 가입된 이메일이에요. '계정이 있어요'로 로그인해 주세요." }, 409);

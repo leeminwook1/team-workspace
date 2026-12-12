@@ -43,6 +43,7 @@ const initData = () => window.Telegram?.WebApp?.initData ?? "";
 
 export default function TelegramEntry() {
   const [state, setState] = useState<State>({ kind: "loading" });
+  const [admitted, setAdmitted] = useState(false); // 봇에 입장 암호를 보낸 텔레그램 — 가입 신청 가능
   const [ready, setReady] = useState(false);
   const [accountId, setAccountId] = useState<string | null>(null);
 
@@ -70,7 +71,7 @@ export default function TelegramEntry() {
     if (res.ok && d.choose) { setState({ kind: "choose", accounts: d.choose }); return; }
     if (chosen) setAccountId(chosen);
     if (res.ok) { await afterLogin(d.name ?? ""); return; }
-    if (d.linked === false) { setState({ kind: "notLinked" }); return; }
+    if (d.linked === false) { setAdmitted(!!d.admitted); setState({ kind: "notLinked" }); return; }
     if (res.status === 403) { setState({ kind: "pending", msg: d.error ?? "승인 대기 중이에요." }); return; }
     setState({ kind: "error", msg: d.error ?? "열지 못했어요. 잠시 후 다시 시도해 주세요." });
   }, [afterLogin]);
@@ -121,7 +122,9 @@ export default function TelegramEntry() {
               <h1>HCH(허브)에 오신 걸 환영해요</h1>
               <p className="sub">문화부 업무일정 HCH예요. 처음이면 여기서 바로 가입 신청할 수 있고, 승인되면 텔레그램 알림까지 바로 연결돼요.</p>
               <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
-                <button className="btn btn-primary btn-lg" onClick={() => setState({ kind: "signup" })}>처음이에요 — 가입 신청</button>
+                {admitted
+                  ? <button className="btn btn-primary btn-lg" onClick={() => setState({ kind: "signup" })}>처음이에요 — 가입 신청</button>
+                  : <p className="muted-note" style={{ padding: 0 }}>처음이면 봇 대화방에 <b>입장 암호</b>를 먼저 보내 주세요.</p>}
                 <button className="btn btn-line" onClick={() => setState({ kind: "login" })}>계정이 있어요 — 로그인</button>
               </div>
             </div>

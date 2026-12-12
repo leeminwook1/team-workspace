@@ -13,14 +13,14 @@ export function esc(s: string) {
 }
 
 // 인라인 버튼 — data(콜백) 또는 url(링크) 중 하나
-export type TgButton = { text: string; data?: string; url?: string };
+export type TgButton = { text: string; data?: string; url?: string; webApp?: string }; // webApp — 미니 앱 열기 (1:1 대화방만)
 export type TgSendOpts = { html?: boolean; buttons?: TgButton[][] };
 
 function replyMarkup(buttons?: TgButton[][]) {
   if (!buttons || buttons.length === 0) return undefined;
   return {
     inline_keyboard: buttons.map((row) =>
-      row.map((b) => (b.url ? { text: b.text, url: b.url } : { text: b.text, callback_data: b.data ?? "" }))
+      row.map((b) => (b.webApp ? { text: b.text, web_app: { url: b.webApp } } : b.url ? { text: b.text, url: b.url } : { text: b.text, callback_data: b.data ?? "" }))
     ),
   };
 }
@@ -175,14 +175,23 @@ export const BOT_COMMANDS = [
 export const BOT_PROFILE = {
   name: "HCH(허브) 알림",
   shortDescription: "초대받은 분만 이용할 수 있는 알림 봇이에요.",
-  description: "초대받은 분만 이용할 수 있는 알림 봇이에요.\n\n안내받은 연동 코드가 있으면 /link 코드6자리 를 보내 주세요.",
+  description: "초대받은 분만 이용할 수 있는 알림 봇이에요.\n\n입장 암호를 받았다면 대화를 시작하고 그대로 보내 주세요.",
 };
 
 // 명령 메뉴·☰ 미니 앱 버튼은 연동한 사람의 대화방(과 등록된 팀 그룹방)에만 — 봇 기본값은 비워 둔다
-function miniAppButton() {
+export function miniAppUrl() {
   const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
-  if (!base.startsWith("https://")) return null; // 미니 앱은 https 주소만
-  return { type: "web_app", text: "HCH 열기", web_app: { url: `${base}/tg` } };
+  return base.startsWith("https://") ? `${base}/tg` : null; // 미니 앱은 https 주소만
+}
+function miniAppButton() {
+  const url = miniAppUrl();
+  return url ? { type: "web_app", text: "HCH 열기", web_app: { url } } : null;
+}
+/** 입장 암호를 맞힌 사람(아직 계정 없음) — ☰ HCH 열기 버튼만 (명령 메뉴는 연동 뒤에) */
+export async function enableGuestMenu(chatId: string) {
+  const btn = miniAppButton();
+  if (!chatId || !btn || !telegramEnabled()) return false;
+  return tgCall("setChatMenuButton", { chat_id: Number(chatId), menu_button: btn });
 }
 /** 봇 기본값 — 명령 메뉴 없음, ☰ 버튼 없음 (외부인이 봇을 열면 아무 메뉴도 안 보인다) */
 export async function setBotDefaults() {
