@@ -170,26 +170,46 @@ export const BOT_COMMANDS = [
 ];
 
 // 봇 프로필 — 이름·소개 글(빈 대화방에 보이는 "무엇을 할 수 있나요?")·한 줄 소개(프로필·공유 링크)
+// 검색해서 들어온 외부인에게 무슨 봇인지·무엇을 하는지 드러내지 않게 중립적으로 (기능 안내는 연동한 사람에게만)
 // 프로필 사진은 Bot API로 못 바꾼다 — @BotFather /setuserpic
 export const BOT_PROFILE = {
   name: "HCH(허브) 알림",
-  shortDescription: "문화부 업무일정 HCH — 일정·촬영·장비 알림과 빠른 등록",
-  description: [
-    "문화부 업무일정 HCH(허브) 알림 봇이에요.",
-    "",
-    "📅 내 일정·마감·담당 배정 알림",
-    "📸 촬영 가능 여부·참석 확인을 버튼으로",
-    "📦 장비 예약·반납 체크",
-    "✍️ 문장으로 바로 일정 등록 (예: 내일 3시 회의)",
-    "",
-    "처음이면 웹 → 내 계정 → 텔레그램 연동에서 코드를 받아 /link 코드 를 보내세요.",
-  ].join("\n"),
+  shortDescription: "초대받은 분만 이용할 수 있는 알림 봇이에요.",
+  description: "초대받은 분만 이용할 수 있는 알림 봇이에요.\n\n안내받은 연동 코드가 있으면 /link 코드6자리 를 보내 주세요.",
 };
-/** 봇 대화방 ☰ 메뉴 버튼 → 미니 앱(텔레그램 안에서 HCH 웹) — 모든 1:1 대화방 기본값 */
-export async function setBotMenuButton() {
+
+// 명령 메뉴·☰ 미니 앱 버튼은 연동한 사람의 대화방(과 등록된 팀 그룹방)에만 — 봇 기본값은 비워 둔다
+function miniAppButton() {
   const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
-  if (!base.startsWith("https://")) return false; // 미니 앱은 https 주소만
-  return tgCall("setChatMenuButton", { menu_button: { type: "web_app", text: "HCH 열기", web_app: { url: `${base}/tg` } } });
+  if (!base.startsWith("https://")) return null; // 미니 앱은 https 주소만
+  return { type: "web_app", text: "HCH 열기", web_app: { url: `${base}/tg` } };
+}
+/** 봇 기본값 — 명령 메뉴 없음, ☰ 버튼 없음 (외부인이 봇을 열면 아무 메뉴도 안 보인다) */
+export async function setBotDefaults() {
+  const r = await Promise.all([
+    tgCall("deleteMyCommands", { scope: { type: "default" } }),
+    tgCall("setChatMenuButton", { menu_button: { type: "commands" } }),
+  ]);
+  return r.every(Boolean);
+}
+/** 연동한 사람·팀 그룹방에 메뉴를 켠다 (그룹방은 명령 메뉴만 — ☰ 미니 앱 버튼은 1:1 대화방에만 있음) */
+export async function enableChatMenu(chatId: string, opts?: { group?: boolean }) {
+  if (!chatId || !telegramEnabled()) return false;
+  const btn = miniAppButton();
+  const r = await Promise.all([
+    tgCall("setMyCommands", { commands: BOT_COMMANDS, scope: { type: "chat", chat_id: chatId } }),
+    opts?.group || !btn ? Promise.resolve(true) : tgCall("setChatMenuButton", { chat_id: Number(chatId), menu_button: btn }),
+  ]);
+  return r.every(Boolean);
+}
+/** 연동 해제·비활성 — 그 대화방의 메뉴를 끈다 */
+export async function disableChatMenu(chatId: string) {
+  if (!chatId || !telegramEnabled()) return false;
+  const r = await Promise.all([
+    tgCall("deleteMyCommands", { scope: { type: "chat", chat_id: chatId } }),
+    tgCall("setChatMenuButton", { chat_id: Number(chatId), menu_button: { type: "default" } }),
+  ]);
+  return r.every(Boolean);
 }
 
 export async function setBotProfile() {

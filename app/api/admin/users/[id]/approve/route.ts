@@ -1,3 +1,4 @@
+import { enableChatMenu } from "@/lib/telegram";
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
 import { requireActiveUser, json, badId } from "@/lib/api";
@@ -46,6 +47,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   target.teamId = teamId;
   target.status = "active";
   await target.save();
+  if (target.telegramChatId) await enableChatMenu(String(target.telegramChatId)); // 미니 앱으로 가입한 사람 — 승인되면 메뉴를 켠다
 
   await logActivity({ actorId: user.id, actorName: user.name, action: "approve", targetType: "user", targetTitle: target.name });
   await notify([String(target._id)], {

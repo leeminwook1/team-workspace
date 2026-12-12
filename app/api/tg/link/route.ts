@@ -1,3 +1,4 @@
+import { enableChatMenu } from "@/lib/telegram";
 import bcrypt from "bcryptjs";
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
@@ -29,6 +30,7 @@ export async function POST(req: Request) {
   }
   await clearFailures(key);
   await User.updateOne({ _id: u._id }, { $set: { telegramChatId: String(tgUser.id) } });
+  if (u.status === "active") await enableChatMenu(String(tgUser.id)); // 명령 메뉴·☰ 버튼은 연동한 대화방에만
   if (u.status !== "active") return json({ linked: true, pending: true, message: "텔레그램을 연동했어요. 승인되면 바로 열려요." });
 
   const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");

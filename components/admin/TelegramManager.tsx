@@ -35,7 +35,7 @@ export default function TelegramManager() {
       const res = await fetch("/api/admin/telegram", { method: "POST" });
       const data = await res.json().catch(() => ({} as any));
       if (!res.ok) { setErr(data.error ?? "등록 실패"); return; }
-      setMenuMsg(`✓ 명령 메뉴 ${data.registered}개 등록 완료 — 텔레그램에서 / 를 입력하면 메뉴가 떠요.`);
+      setMenuMsg(`✓ 봇 소개·명령 메뉴 ${data.registered}개 등록 완료 — 연동한 대화방 ${data.chats ?? 0}곳에만 메뉴가 보여요 (외부인에겐 메뉴 없음).`);
     } catch {
       setErr("네트워크 오류로 등록하지 못했어요.");
     } finally {

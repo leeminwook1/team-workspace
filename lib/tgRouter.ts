@@ -1,7 +1,7 @@
 import { handleTelegramCommand, handleTelegramCallback, type TgReply } from "./telegramCommands";
 import { sendTelegram, answerCallback } from "./telegram";
 import { connectDB } from "./mongodb";
-import { findLinkedUser, NOT_LINKED } from "./tgUser";
+import { findLinkedUser, NOT_LINKED, NOT_LINKED_SHORT } from "./tgUser";
 import { getDraft } from "./tgDraft";
 import { handlePipelineCallback } from "./tgPipeline";
 import { handleReturnCallback, handleIssueText } from "./tgReturn";
@@ -58,7 +58,7 @@ export async function routeCallback(p: { fromId: string; chatId: string; message
   if (!NEW_PREFIX.has(prefix)) { await handleTelegramCallback(p); return; }
   await connectDB();
   const linked = await findLinkedUser(p.fromId);
-  if (!linked) { await answerCallback(p.callbackId, "계정 연동이 필요해요. 설정에서 연동 후 이용해주세요."); return; }
+  if (!linked) { await answerCallback(p.callbackId, NOT_LINKED_SHORT); return; }
   const ctx = { user: linked.user, chatId: p.chatId, messageId: p.messageId, callbackId: p.callbackId, data: p.data };
   try {
     if (prefix === "pl") return await handlePipelineCallback(ctx);

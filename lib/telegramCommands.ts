@@ -18,7 +18,8 @@ import { logActivity, reservationLabel } from "./activity";
 import { rateLimit } from "./rateLimit";
 import { notify } from "./notify";
 import { touchChanged } from "./changes";
-import { esc, answerCallback, editTelegramMessage, sendTelegram, type TgButton } from "./telegram";
+import { NOT_LINKED, NOT_LINKED_SHORT } from "./tgUser";
+import { esc, answerCallback, editTelegramMessage, sendTelegram, enableChatMenu, type TgButton } from "./telegram";
 import { setDraft } from "./tgDraft";
 import { card } from "./tgCard";
 import { kindOf } from "./rsvp";
@@ -257,22 +258,19 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
     if (fromId && fromId !== chatId) return "🔒 계정 연동은 봇과의 1:1 대화방에서 보내주세요.";
     return linkAccount(chatId, rest[0] ?? "");
   }
-  if (cmd === "/start") {
-    return "👋 HCH 알림봇입니다.\n\nHCH 설정(내 계정) → 텔레그램 알림에서 [연동 코드 발급] 후\n/연동 123456 형식으로 보내면 계정이 연결돼요.\n\n명령어 안내는 /도움말";
-  }
+
+  // 이하 명령은 연동된 계정 필요 — 그룹방에서는 보낸 사람(fromId) 기준.
+  // 과거에 같은 챗이 여러 계정에 연동됐다면 가장 최근 계정 우선.
+  // 연동 안 된 사람에게는 /start·/도움말·/챗아이디를 포함해 무엇이든 같은 짧은 안내만 (검색해서 들어온 외부인에게 기능을 드러내지 않게)
+  const personalId = fromId ?? chatId;
+  const userDoc: any = await User.findOne({ telegramChatId: personalId, status: "active" }).sort({ updatedAt: -1 }).lean();
+  if (!userDoc) return NOT_LINKED;
+  const user = toSessionUser(userDoc);
+  if (cmd === "/start") return `👋 ${user.name} 님, HCH 알림봇이에요. 명령어 안내는 /도움말`;
   if (cmd === "/도움말" || cmd === "/help") return HELP;
   if (cmd === "/챗아이디" || cmd === "/chatid") {
     return `이 대화방의 챗 ID: ${chatId}\n\n팀 그룹방이라면 관리자가 [관리자 → 팀 관리]에서 이 ID를 등록하면 매일 아침 팀 브리핑이 와요.`;
   }
-
-  // 이하 명령은 연동된 계정 필요 — 그룹방에서는 보낸 사람(fromId) 기준.
-  // 과거에 같은 챗이 여러 계정에 연동됐다면 가장 최근 계정 우선.
-  const personalId = fromId ?? chatId;
-  const userDoc: any = await User.findOne({ telegramChatId: personalId, status: "active" }).sort({ updatedAt: -1 }).lean();
-  if (!userDoc) {
-    return "❌ 아직 계정이 연결되지 않았어요.\nHCH 설정 → 텔레그램 알림에서 [연동 코드 발급] 후 봇과의 1:1 대화방에서 /연동 123456 을 보내주세요.";
-  }
-  const user = toSessionUser(userDoc);
 
   try {
     switch (cmd) {
@@ -308,18 +306,19 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
 
 // ── /연동 ──
 async function linkAccount(chatId: string, code: string): Promise<string> {
-  if (!/^\d{6}$/.test(code)) return "사용법: /연동 123456\n코드는 HCH 설정 → 텔레그램 알림에서 발급해요.";
+  if (!/^\d{6}$/.test(code)) return "사용법: /연동 123456 (안내받은 6자리 코드)";
   // 무차별 대입 방어 — 같은 챗에서 10분 내 5회 초과 시 차단
   const rl = await rateLimit(`tglink:${chatId}`, 5, 10 * 60 * 1000);
   if (!rl.ok) return `❌ 시도 횟수를 초과했어요. ${Math.ceil(rl.retryAfterSec / 60)}분 후 다시 시도해주세요.`;
   const u: any = await User.findOne({ tgLinkCode: code, tgLinkCodeExp: { $gt: new Date() } });
-  if (!u) return "❌ 코드가 틀렸거나 만료됐어요 (10분 유효). 설정에서 다시 발급해주세요.";
+  if (!u) return "❌ 코드가 틀렸거나 만료됐어요 (10분 유효). 다시 발급받아 보내 주세요.";
   // 한 텔레그램 = 한 계정 — 같은 챗이 다른 계정에 남아 있으면 해제 (등록자 오인 방지)
   await User.updateMany({ _id: { $ne: u._id }, telegramChatId: chatId }, { $set: { telegramChatId: "" } });
   u.telegramChatId = chatId;
   u.tgLinkCode = "";
   u.tgLinkCodeExp = null;
   await u.save();
+  await enableChatMenu(chatId); // 명령 메뉴·☰ 버튼은 연동한 대화방에만
   return `✅ 연동 완료! ${u.name} 님, 이제 알림을 여기로 받고 /일정 /예약 명령을 쓸 수 있어요.\n\n${HELP}`;
 }
 
@@ -906,7 +905,7 @@ export async function handleTelegramCallback(p: {
   };
 
   const userDoc: any = await User.findOne({ telegramChatId: p.fromId, status: "active" }).sort({ updatedAt: -1 }).lean();
-  if (!userDoc) { await answerCallback(p.callbackId, "계정 연동이 필요해요. 설정에서 연동 후 이용해주세요."); return; }
+  if (!userDoc) { await answerCallback(p.callbackId, NOT_LINKED_SHORT); return; }
   const user = toSessionUser(userDoc);
 
   try {

@@ -1,3 +1,4 @@
+import { enableChatMenu, disableChatMenu } from "@/lib/telegram";
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
 import { requireActiveUser, json, badId } from "@/lib/api";
@@ -42,9 +43,14 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       target.teamId = tid;
     }
   }
+  const wasActive = target.status === "active";
   if (d.status) target.status = d.status;
 
   await target.save();
+  // 비활성으로 바꾸면 텔레그램 메뉴를 끄고, 다시 켜면 켠다
+  if (target.telegramChatId && wasActive !== (target.status === "active")) {
+    if (target.status === "active") await enableChatMenu(String(target.telegramChatId)); else await disableChatMenu(String(target.telegramChatId));
+  }
   await logActivity({
     actorId: user.id, actorName: user.name, action: "update", targetType: "user",
     targetTitle: target.name, meta: { detail: "역할·팀·상태 변경" },
@@ -72,6 +78,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   }
 
   await User.deleteOne({ _id: params.id });
+  if (target.telegramChatId) await disableChatMenu(String(target.telegramChatId));
   await logActivity({
     actorId: user.id, actorName: user.name, action: "delete", targetType: "user",
     targetTitle: target.name, meta: { detail: target.status === "pending" ? "가입 거절" : "계정 삭제" },

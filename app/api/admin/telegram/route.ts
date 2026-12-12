@@ -4,20 +4,36 @@ import "@/models/Team";
 import { requireActiveUser, json } from "@/lib/api";
 import { canManageTeams } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity";
-import { setBotCommands, setBotProfile, setBotMenuButton, telegramEnabled, BOT_COMMANDS } from "@/lib/telegram";
+import { Team } from "@/models/Team";
+import { setBotProfile, setBotDefaults, enableChatMenu, disableChatMenu, telegramEnabled, BOT_COMMANDS } from "@/lib/telegram";
 
 
-// POST /api/admin/telegram — 봇 명령 메뉴·프로필(이름·소개 글)·☰ 미니 앱 버튼 등록 (Admin). 텔레그램 / 입력 시 자동완성 메뉴에 표시.
+// POST /api/admin/telegram — 봇 프로필(이름·소개 글) 등록 + 명령 메뉴·☰ 미니 앱 버튼 (Admin).
+// 메뉴는 봇 기본값을 비우고 연동한 사람·등록된 팀 그룹방에만 켠다 — 검색해서 들어온 외부인에겐 아무 메뉴도 안 보이게
 export async function POST() {
   const { user, error } = await requireActiveUser();
   if (error) return error;
   if (!canManageTeams(user)) return json({ error: "권한이 없습니다." }, 403);
   if (!telegramEnabled()) return json({ error: "서버에 봇 토큰(TELEGRAM_BOT_TOKEN)이 설정되지 않았습니다." }, 400);
 
-  // 명령 메뉴 + 봇 프로필(이름·소개 글)을 함께 등록
-  const [ok, profile, menu] = await Promise.all([setBotCommands(BOT_COMMANDS), setBotProfile(), setBotMenuButton()]);
-  if (!ok) return json({ error: "텔레그램 API 호출에 실패했습니다. 서버 로그를 확인하세요." }, 502);
-  return json({ registered: BOT_COMMANDS.length, profile, menu });
+  const [profile, defaults] = await Promise.all([setBotProfile(), setBotDefaults()]);
+  if (!defaults) return json({ error: "텔레그램 API 호출에 실패했습니다. 서버 로그를 확인하세요." }, 502);
+  await connectDB();
+  const users: any[] = await User.find({ telegramChatId: { $nin: ["", null] } }).select("telegramChatId status").lean();
+  const on = new Set(users.filter((u) => u.status === "active").map((u) => String(u.telegramChatId)));
+  const off = Array.from(new Set(users.filter((u) => u.status !== "active").map((u) => String(u.telegramChatId)))).filter((c) => !on.has(c));
+  const groups: any[] = await Team.find({ isActive: true, telegramChatId: { $nin: ["", null] } }).select("telegramChatId").lean();
+  let menus = 0;
+  const jobs: (() => Promise<boolean>)[] = [
+    ...Array.from(on).map((c) => () => enableChatMenu(c)),
+    ...groups.map((g) => () => enableChatMenu(String(g.telegramChatId), { group: true })),
+    ...off.map((c) => () => disableChatMenu(c)),
+  ];
+  for (let i = 0; i < jobs.length; i += 5) { // 텔레그램 속도 제한 — 5개씩
+    const r = await Promise.all(jobs.slice(i, i + 5).map((j) => j()));
+    menus += r.filter(Boolean).length;
+  }
+  return json({ registered: BOT_COMMANDS.length, profile, menu: true, chats: on.size + groups.length, menus });
 }
 
 // GET /api/admin/telegram — 텔레그램 연동 현황 (Admin)
@@ -64,10 +80,12 @@ export async function DELETE(req: Request) {
   if (!target) return json({ error: "사용자를 찾을 수 없습니다." }, 404);
   if (!target.telegramChatId) return json({ error: "이미 연동되어 있지 않습니다." }, 409);
 
+  const oldChat = String(target.telegramChatId);
   target.telegramChatId = "";
   target.tgLinkCode = "";
   target.tgLinkCodeExp = null;
   await target.save();
+  await disableChatMenu(oldChat);
 
   await logActivity({
     actorId: user.id, actorName: user.name, action: "update", targetType: "user",

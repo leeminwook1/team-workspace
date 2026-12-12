@@ -1,3 +1,4 @@
+import { disableChatMenu } from "@/lib/telegram";
 import bcrypt from "bcryptjs";
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
@@ -29,6 +30,7 @@ export async function PATCH(req: Request) {
 
   // 텔레그램 — 여기서는 연동 해제만 (연결은 /연동 코드·미니 앱에서 텔레그램 본인 확인을 거쳐서만)
   const telegramTest: boolean | null = null;
+  const unlinkChat = d.telegramChatId === "" && me.telegramChatId ? String(me.telegramChatId) : "";
   if (d.telegramChatId === "") me.telegramChatId = "";
 
   // 즐겨찾기 장비 — 전체 교체
@@ -43,5 +45,6 @@ export async function PATCH(req: Request) {
   }
 
   await me.save();
+  if (unlinkChat) await disableChatMenu(unlinkChat); // 연동 해제 — 그 대화방 메뉴도 끈다
   return json({ name: me.name, ...(telegramTest !== null ? { telegramTest } : {}) });
 }

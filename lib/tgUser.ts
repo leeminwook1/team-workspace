@@ -12,4 +12,6 @@ export async function findLinkedUser(telegramId: string): Promise<{ user: Sessio
   };
 }
 
-export const NOT_LINKED = "❌ 아직 계정이 연결되지 않았어요.\nHCH 설정 → 텔레그램 알림에서 [연동 코드 발급] 후 봇과의 1:1 대화방에서 /연동 123456 을 보내주세요.";
+// 연동하지 않은 사람(검색해서 들어온 외부인 포함)에게는 무엇을 보내도 이 안내만 — 무슨 봇인지·기능·명령은 드러내지 않는다
+export const NOT_LINKED = "🔒 초대받은 분만 이용할 수 있어요.\n안내받은 연동 코드가 있으면 /연동 123456 처럼 보내 주세요.";
+export const NOT_LINKED_SHORT = "이용 권한이 없어요.";
