@@ -1,7 +1,7 @@
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
-import { canApproveUsers, canManageTeams, canManageCategories, canOpenResourceAdmin, type SessionUser } from "@/lib/permissions";
+import { canApproveUsers, canManageTeams, canManageCategories, canOpenResourceAdmin, canManagePartners, type SessionUser } from "@/lib/permissions";
 import { canManageTemplates } from "@/lib/docs";
 import AdminTabs from "@/components/admin/AdminTabs";
 import AutoRefresh from "@/components/AutoRefresh";
@@ -17,6 +17,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     canApproveUsers(user) && { href: "/admin/pending", label: "가입 승인" },
     canManageTeams(user) && { href: "/admin/teams", label: "과 관리" },
     canManageCategories(user) && { href: "/admin/categories", label: "카테고리" }, // 과장·부과장은 자기 과 분류
+    canManagePartners(user) && { href: "/admin/partners", label: "협력 과" }, // 과장은 우리 과, 부장단·관리자는 모든 과끼리
     canOpenResourceAdmin(user) && { href: "/admin/resources", label: "자원 관리" }, // 과장은 우리 과 장비
     canManageTemplates(user) && { href: "/admin/templates", label: "양식 관리" }, // 회의록·업무 보고 양식 — 부장단·관리자
     canManageTeams(user) && { href: "/admin/users", label: "사용자 관리" },

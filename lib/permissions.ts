@@ -50,6 +50,11 @@ export function isDeptHead(role: Role | string | null | undefined) {
   return role === "leader";
 }
 
+/** 협력 과 연결 (관리자 → 협력 과) — 과장은 우리 과, 부장단·관리자는 모든 과끼리 */
+export function canManagePartners(u: SessionUser) {
+  return u.status === "active" && (u.role === "admin" || BOARD_ROLES.includes(u.role as Role) || (u.role === "leader" && !!u.teamId));
+}
+
 export function isActive(u: SessionUser) {
   return u.status === "active";
 }

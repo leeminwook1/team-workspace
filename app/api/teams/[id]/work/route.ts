@@ -49,7 +49,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
         type: "collab",
         title: `🤝 ${names}과 협력 과로 묶였어요`,
         body: `${user.name ?? ""} 님이 설정했어요. 일정 등록에서 공동 일정을 만들고, 장비를 바로 대여 요청할 수 있어요.`,
-        link: "/settings",
+        link: "/admin/partners",
       });
     }
     // 상대 과 과장·부과장에게 알림 — 일정·장비를 같이 쓰게 됐어요
@@ -59,7 +59,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
         type: "collab",
         title: `🤝 ${team.name}과 협력 과로 묶였어요`,
         body: `${user.name ?? ""} 님이 설정했어요. 일정 등록에서 「${team.name}와 같이」로 공동 일정을 만들고, 장비를 바로 대여 요청할 수 있어요.`,
-        link: "/settings",
+        link: "/admin/partners",
       });
     }
     if (added.length || removed.length) {

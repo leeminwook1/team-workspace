@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 
 type Dept = { id: string; name: string; color: string; partners: string[] };
 
-/** 내 계정 → 과 협력 관계 (부장단) — 어느 과끼리든 협력 과로 묶고 풀기. 양쪽에 함께 저장되고 두 과 과장·부과장에게 알림 */
+/** 관리자 → 협력 과 (부장단·관리자) — 어느 과끼리든 협력 과로 묶고 풀기. 양쪽에 함께 저장되고 두 과 과장·부과장에게 알림 */
 export default function BoardPartnerSettings({ depts: initial }: { depts: Dept[] }) {
   const router = useRouter();
   const [depts, setDepts] = useState<Dept[]>(initial);
@@ -38,9 +38,9 @@ export default function BoardPartnerSettings({ depts: initial }: { depts: Dept[]
 
   return (
     <section className="card settings-card menu-settings">
-      <h2 className="settings-h">과 협력 관계 <span className="menu-team">부장단</span></h2>
+      <h2 className="settings-h">과 협력 관계 <span className="menu-team">모든 과</span></h2>
       <p className="settings-desc">자주 같이 하는 과끼리 묶으면 일정 등록에서 <b>공동 일정</b>을 만들고, 두 과 사람을 담당자로 함께 배치하고,
-        상대 과 장비를 바로 <b>대여 요청</b>할 수 있어요. 양쪽 과에 함께 적용되고, 각 과 과장도 내 계정에서 바꿀 수 있어요.</p>
+        상대 과 장비를 바로 <b>대여 요청</b>할 수 있어요. 양쪽 과에 함께 적용되고, 각 과 과장도 관리자 → 협력 과에서 우리 과 것을 바꿀 수 있어요.</p>
 
       <div className="dws-block">
         <b className="dws-title">지금 묶인 과 {pairs.length ? `(${pairs.length})` : ""}</b>
