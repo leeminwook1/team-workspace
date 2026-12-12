@@ -169,7 +169,13 @@ export async function POST(req: Request) {
   }
   // 전체 과 일정 — 부장단·관리자. 일정은 하나(부장단 달력에 하나로), 모든 과 달력에 보이고 참석 확인은 과마다 따로 모은다
   const allDepts = !!d.allDepts && isOrgUser(user);
-  if (allDepts) {
+  if (allDepts && (d.pickedDepts?.length ?? 0) > 0) {
+    // 여러 과 고르기 — 고른 과들에만 (활성·실제 과만, 고른 순서대로. 첫 과가 주관)
+    const ok = new Set((await getDepts()).filter((x) => !x.isTest).map((x) => x.id));
+    const picked = Array.from(new Set(d.pickedDepts!.map(String))).filter((id) => ok.has(id));
+    if (picked.length < 2) return json({ error: "여러 과에 올리려면 과를 두 개 이상 골라주세요." }, 400);
+    d.teamIds = picked;
+  } else if (allDepts) {
     d.teamIds = [deptId, ...(await getDepts()).filter((x) => !x.isTest && x.id !== deptId).map((x) => x.id)];
   } else {
     // 공동 일정 — 주관 과의 협력 과만 함께 붙일 수 있다 (협력 과에 등록 권한이 없어도 된다)
@@ -183,7 +189,7 @@ export async function POST(req: Request) {
   await connectDB();
   // 담당자는 관여 팀의 활성 소속자만 — 임의 userId 주입·알림 스팸 차단 (join과 동일 정책)
   const validAssignees = await filterValidAssignees(d.assignees ?? [], d.teamIds, { board: true });
-  const { repeat, repeatUntil, repeatDates, resourceIds, resourceOwners, pipelineOn: _pipelineOn, rsvpOn: _rsvpOn, availOn: _availOn, partnerTeamIds: _partners, linkTo, allDepts: _all, ...fields } = d;
+  const { repeat, repeatUntil, repeatDates, resourceIds, resourceOwners, pipelineOn: _pipelineOn, rsvpOn: _rsvpOn, availOn: _availOn, partnerTeamIds: _partners, linkTo, allDepts: _all, pickedDepts: _picked, ...fields } = d;
   void _pipelineOn; void _rsvpOn; void _availOn; void _partners; void _all;
   // 장비별 담당자 — 이 일정의 담당자(또는 등록자)만 허용, 그 외 값은 무시(등록자로 대체)
   const ownerAllowed = new Set([...validAssignees, user.id]);

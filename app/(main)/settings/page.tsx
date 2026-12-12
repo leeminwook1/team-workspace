@@ -1,11 +1,12 @@
+import BoardPartnerSettings from "@/components/BoardPartnerSettings";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
-import { ROLE_LABEL, isDeptHead, type Role, type SessionUser } from "@/lib/permissions";
+import { ROLE_LABEL, isDeptHead, BOARD_ROLES, type Role, type SessionUser } from "@/lib/permissions";
 import AccountSettings from "@/components/AccountSettings";
-import { featuresFor, getDepts } from "@/lib/dept";
+import { featuresFor, getDepts, BOARD_TEAM_NAME } from "@/lib/dept";
 import MenuSettings from "@/components/MenuSettings";
 import DeptWorkSettings from "@/components/DeptWorkSettings";
 import { deptNavChoices, hiddenNavOf } from "@/lib/navAccess";
@@ -28,6 +29,11 @@ export default async function SettingsPage() {
   // 우리 과 협업 — 협력 과·촬영 진행 단계 (과장·부과장)
   const allDepts = teamId ? await getDepts() : [];
   const myDept = allDepts.find((d) => d.id === teamId) ?? null;
+  // 과 협력 관계 — 부장단 (어느 과끼리든 묶기). 부장단·테스트과는 빼고 실제 과만
+  const boardDepts = BOARD_ROLES.includes(su.role)
+    ? (await getDepts()).filter((d) => d.name !== BOARD_TEAM_NAME && !d.isTest)
+        .map((d) => ({ id: d.id, name: d.name, color: d.color, partners: d.partners }))
+    : null;
   const menuItems = navDefs.map((d) => ({ href: d.href, label: d.label, icon: d.icon, desc: d.desc, group: NAV_GROUP_LABEL[d.group], fixed: !!d.fixed }));
 
   return (
@@ -62,7 +68,7 @@ export default async function SettingsPage() {
           )}
           <MenuSettings teamId={teamId} teamName={me.teamId?.name ?? "우리 과"} items={menuItems} initialHidden={hiddenNav} />
         </>
-      ) : null}
+      ) : boardDepts ? <BoardPartnerSettings depts={boardDepts} /> : null}
     />
   );
 }

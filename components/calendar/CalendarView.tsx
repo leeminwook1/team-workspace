@@ -917,6 +917,11 @@ function TaskFormModal({
   const curTeam = teams.find((t) => t.id === teamIds[0]);
   // 전체 과 일정 — 부장단·관리자(과를 여럿 고를 수 있는 사람). 일정은 하나, 모든 과 달력에, 참석 확인은 과별로
   const [allDepts, setAllDepts] = useState(false);
+  // 여러 과 고르기 — 부장단·관리자는 과를 여럿 눌러 고른 과들 달력에만 일정 하나를 올린다 (전체 과 일정과 같은 방식)
+  const canMulti = !isEdit && teams.length > 2;
+  const multi = canMulti && !allDepts && teamIds.length > 1;
+  const wide = allDepts || multi; // 전체 과·여러 과 — 촬영 진행 없음, 참석 확인은 과별로
+  const [teamTouched, setTeamTouched] = useState(false); // 처음 고르기 — 미리 골라 둔 내 소속(부장단)은 다른 과를 누르면 바뀐다
   // 협력 과 — 「○○과와 같이」로 공동 일정을 만든다 (두 과 달력에 함께, 두 과 사람을 담당자로)
   const partnerOpts = useMemo(() => {
     const me = depts.find((d) => d.id === teamIds[0]);
@@ -1304,7 +1309,8 @@ function TaskFormModal({
             Object.entries(resourceOwners).filter(([rid, uid]) => resourceIds.includes(rid) && assignees.has(uid))
           ),
           ...(isEdit ? {} : {
-            allDepts: allDepts || undefined,
+            allDepts: wide || undefined,
+            pickedDepts: multi ? teamIds : undefined,
             repeat: encodeRepeat(repeat, everyN, everyUnit),
             repeatUntil: repeat !== "none" && repeat !== "dates" && repeatUntil ? repeatUntil : undefined,
             repeatDates: repeat === "dates" ? repeatDates.filter((x) => x > startDate) : undefined,
@@ -1373,7 +1379,7 @@ function TaskFormModal({
           {teams.length > 1 && (
             <div className="field">
               <label>과</label>
-              <div className="tf-chips" role="radiogroup" aria-label="과">
+              <div className="tf-chips" role={canMulti ? "group" : "radiogroup"} aria-label="과">
                 {!isEdit && teams.length > 2 && (
                   <button type="button" role="radio" aria-checked={allDepts} className={`chip chip-btn${allDepts ? " sel" : ""}`}
                     onClick={() => { setAllDepts(true); setTeamIds([pickMyTeam(teams, myTid, false) || teams[0].id]); setPartnerIds([]); setAssignees(new Set()); setResourceIds([]); }}>
@@ -1382,15 +1388,22 @@ function TaskFormModal({
                 )}
                 {(isEdit ? teams.filter((t) => teamIds.includes(t.id)) : teams).map((t) => (
                   <button
-                    type="button" role="radio" key={t.id} aria-checked={!allDepts && teamIds.includes(t.id)} disabled={isEdit}
+                    type="button" key={t.id} disabled={isEdit}
+                    {...(canMulti ? { "aria-pressed": !allDepts && teamIds.includes(t.id) } : { role: "radio", "aria-checked": !allDepts && teamIds.includes(t.id) })}
                     className={`chip chip-btn${!allDepts && teamIds.includes(t.id) ? " sel" : ""}`}
-                    onClick={() => { setAllDepts(false); setTeamIds([t.id]); setPartnerIds([]); setAssignees(new Set()); setResourceIds([]); }}
+                    onClick={() => {
+                      // 부장단·관리자: 눌러서 더하고 빼기 (전체 과에서 누르면 그 과 하나부터)
+                      const next = !canMulti || allDepts || !teamTouched ? [t.id] : teamIds.includes(t.id) ? teamIds.filter((x) => x !== t.id) : [...teamIds, t.id];
+                      setTeamTouched(true); setAllDepts(false); setTeamIds(next); setPartnerIds([]); setAssignees(new Set()); setResourceIds([]);
+                    }}
                   >
                     <span className="dot" style={{ background: t.color }} />{t.name}
                   </button>
                 ))}
               </div>
               {allDepts && <p className="pe-hint">모든 과 달력에 이 일정 하나가 올라가요(부장단 달력엔 하나로). 참석 확인을 켜면 과원 전체에게 묻고, 응답은 과마다 따로 모여요.</p>}
+              {multi && <p className="pe-hint">고른 {teamIds.length}개 과 달력에 이 일정 하나가 올라가요(부장단 달력엔 하나로). 참석 확인을 켜면 고른 과 과원에게 묻고, 응답은 과마다 따로 모여요. 과장·부과장은 고치지 못하고 자기 과 참석 확인만 관리해요.</p>}
+              {canMulti && !wide && <p className="pe-hint">과를 더 누르면 여러 과에 일정 하나로 올라가요.</p>}
             </div>
           )}
 
@@ -1496,7 +1509,7 @@ function TaskFormModal({
           {/* 스위치 줄 — 글자를 눌러도 켜고 끈다. 참석 확인은 촬영 진행을 안 쓰는 과·전체 과 일정에도 보인다 */}
           {!isEdit && repeat === "none" && (
             <div className="field">
-              {pipelineAllowed && !allDepts && (
+              {pipelineAllowed && !wide && (
               <div className="switch-row switch-click" onClick={() => { setPipelineTouched(true); setPipelineOn(!pipelineOn); }}>
                 <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
                   촬영 진행 관리 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>{stepsText(curTeam?.steps)}</em>
@@ -1509,9 +1522,9 @@ function TaskFormModal({
                 </button>
               </div>
               )}
-              <div className="switch-row switch-click" style={pipelineAllowed && !allDepts ? { marginTop: 10 } : undefined} onClick={() => { setRsvpTouched(true); setRsvpOn(!rsvpOn); }}>
+              <div className="switch-row switch-click" style={pipelineAllowed && !wide ? { marginTop: 10 } : undefined} onClick={() => { setRsvpTouched(true); setRsvpOn(!rsvpOn); }}>
                 <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
-                  참석 확인 받기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>{allDepts ? "모든 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : "과원 전체에게 참석·불참 묻기"}</em>
+                  참석 확인 받기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>{allDepts ? "모든 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : multi ? "고른 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : "과원 전체에게 참석·불참 묻기"}</em>
                 </span>
                 <button
                   type="button" role="switch" aria-checked={rsvpOn} aria-label="참석 확인 받기"
@@ -1545,7 +1558,7 @@ function TaskFormModal({
               <div className="tf-loading">불러오는 중…</div>
             </div>
           )}
-          {partnerOpts.length > 0 && (
+          {partnerOpts.length > 0 && !wide && (
             <div className="field">
               <label>같이 하는 과 <em className="tf-label-sub">체크하면 두 과 달력에 함께 보이고, 그 과 사람도 담당자로 넣을 수 있어요</em></label>
               <div className="tf-chips" role="group" aria-label="같이 하는 과">
