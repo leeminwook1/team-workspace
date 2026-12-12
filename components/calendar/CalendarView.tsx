@@ -1958,6 +1958,10 @@ function TaskDetailModal({
   const [progFull, setProgFull] = useState(false); // 식순 전체보기(큐시트)
   // 과별 촬영 진행 (상세 조회 후) — 공동 일정이면 과마다 따로
   const [pipes, setPipes] = useState<{ teamId: string; teamName: string; keys: StepKey[]; state: PipelineState | null }[] | null>(null);
+  // 우리 과 촬영으로 가져오기 (부장단 전체 과·여러 과 일정) / 가져온 일정의 원래 부장단 일정 — 상세 조회 후
+  const [adopt, setAdopt] = useState<{ copyId: string | null } | null>(null);
+  const [parent, setParent] = useState<{ id: string; title: string; startDate: string; endDate: string; allDay: boolean; location: string; rsvpOn: boolean; differs: boolean } | null>(null);
+  const [adoptBusy, setAdoptBusy] = useState(false);
 
   // 식순 저장 — 낙관적 반영 후 PATCH. 식순만 바꾸므로 다른 로직(알림·예약·시리즈)은 타지 않는다.
   const persistProgram = useCallback(async (rows: ProgramRow[]) => {
@@ -1978,6 +1982,8 @@ function TaskDetailModal({
         if (!alive) return;
         if (d?.task?.program) setProgram(d.task.program);
         if (d?.task?.pipelines) setPipes(d.task.pipelines);
+        setAdopt(d?.task?.adopt ?? null);
+        setParent(d?.task?.parent ?? null);
         if (d?.task) setProgHydrated(true); // 서버 응답 확인 후에만 식순 영역 판단
       })
       .catch(() => {});
@@ -2142,6 +2148,55 @@ function TaskDetailModal({
             </div>
           );
         })()}
+        {/* 부장단 전체 과·여러 과 일정 → 우리 과 촬영으로 가져오기 (촬영 과 과장·부과장) */}
+        {adopt && (
+          <div className="adopt-box">
+            {adopt.copyId ? (
+              <>
+                <span>📸 우리 과 촬영 일정으로 가져왔어요.</span>
+                {onOpenLinked && <button type="button" className="btn btn-line btn-sm" onClick={() => onOpenLinked(adopt.copyId!)}>우리 과 촬영 일정 열기 ›</button>}
+              </>
+            ) : (
+              <>
+                <span>📸 우리 과 촬영이 필요한 일정이면 가져오세요. 촬영자 배치·촬영 진행·장비는 우리 과 일정에서 하고, 우리 과 달력엔 가져온 일정 하나만 보여요.</span>
+                <button type="button" className="btn btn-primary btn-sm" disabled={adoptBusy} onClick={async () => {
+                  setAdoptBusy(true); setErr("");
+                  const r = await fetch(`/api/tasks/${task.id}/adopt`, { method: "POST" }).catch(() => null);
+                  const d = await r?.json().catch(() => ({})) ?? {};
+                  setAdoptBusy(false);
+                  if (!r?.ok || !d.id) { setErr(d.error ?? "가져오지 못했어요."); return; }
+                  window.location.assign(`/calendar?task=${d.id}`); // 우리 과 일정 열기 (달력도 새로 — 부장단 일정은 숨김)
+                }}>{adoptBusy ? "가져오는 중…" : "우리 과 촬영으로 가져오기"}</button>
+              </>
+            )}
+          </div>
+        )}
+        {/* 가져온 일정 — 원래 부장단 일정과 날짜·시간·장소가 다르면 맞추기 */}
+        {parent && (
+          <div className="adopt-box">
+            <span>🔗 부장단 일정 「{parent.title}」에서 가져온 촬영이에요.{parent.differs && <><br /><b>부장단 일정이 바뀌었어요</b> — {parent.allDay ? `${new Date(parent.startDate).toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" })} 종일` : `${new Date(parent.startDate).toLocaleString("ko-KR", { month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false })} ~ ${new Date(parent.endDate).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false })}`}{parent.location ? ` · ${parent.location}` : ""}</>}</span>
+            {parent.differs && canEdit && (
+              <button type="button" className="btn btn-primary btn-sm" disabled={adoptBusy} onClick={async () => {
+                setAdoptBusy(true); setErr("");
+                const kymd = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+                const body = parent.allDay
+                  ? { startDate: kymd(parent.startDate), endDate: kymd(parent.endDate), allDay: true, location: parent.location }
+                  : { startDate: parent.startDate, endDate: parent.endDate, allDay: false, location: parent.location };
+                const r = await fetch(`/api/tasks/${task.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+                const d = await r?.json().catch(() => ({})) ?? {};
+                setAdoptBusy(false);
+                if (!r?.ok) { setErr(d.error ?? "맞추지 못했어요."); return; }
+                onChanged();
+              }}>부장단 일정에 맞추기</button>
+            )}
+          </div>
+        )}
+        {parent?.rsvpOn && (
+          <div className="adopt-rsvp">
+            <b className="adopt-rsvp-h">부장단 참석 확인</b>
+            <RsvpPanel taskId={parent.id} initialOn canEdit={isLead} onChanged={onChanged} />
+          </div>
+        )}
         <div className="detail-badges">
           <span className="badge" style={{ background: `color-mix(in srgb, ${stColor} 14%, transparent)`, color: stColor }}>
             <span className="badge-dot" style={{ background: stColor }} />

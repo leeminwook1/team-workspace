@@ -1,3 +1,4 @@
+import { hiddenAllDeptsFor } from "@/lib/taskAdopt";
 import { agendaLines } from "@/lib/meeting";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
@@ -108,6 +109,11 @@ export async function GET(req: Request) {
       .lean() as Promise<any[]>,
     getDepts(),
   ]);
+  // 우리 과 촬영으로 가져온 부장단 일정은 과 달력에서 숨긴다 (우리 과 촬영 일정 하나만) — 부장단·관리자는 묶어서 하나로
+  if (scope !== "all") {
+    const hide = await hiddenAllDeptsFor(tasks, user.teamId);
+    if (hide.size) for (let i = tasks.length - 1; i >= 0; i--) if (hide.has(String(tasks[i]._id))) tasks.splice(i, 1);
+  }
   const deptById = new Map(depts.map((d) => [d.id, d]));
   const userIds = new Set<string>();
   for (const t of tasks) {

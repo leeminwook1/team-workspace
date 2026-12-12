@@ -23,6 +23,7 @@ import { taskWindow, findConflicts, conflictMessage, syncTaskReservations, cance
 import { rsvpSummary, sendRsvpRequest, openFor } from "@/lib/rsvp";
 import { serializePipeline } from "@/lib/pipeline";
 import { cleanCertainty, isConfirmed, seesProposed } from "@/lib/certainty";
+import { adoptTeamFor, adoptedCopy, parentOf, notifyAdoptersOfChange } from "@/lib/taskAdopt";
 
 // 변경 알림 본문용 KST 포맷
 const fmtDateTime = (dt: Date | string) =>
@@ -58,6 +59,16 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     .populate("resourceId", "name").populate("reservedBy", "name").select("resourceId reservedBy status").lean();
   const pipesView = await pipelinesView(t);
   const links = (await linksFor([t], user)).get(String(t._id)) ?? [];
+  // 우리 과 촬영으로 가져오기 — 부장단 전체 과·여러 과 일정: 가져올 수 있는 과·이미 가져온 일정
+  const adoptTeam = await adoptTeamFor(user, t);
+  const adopt = adoptTeam ? { copyId: await adoptedCopy(t.linkGroup, adoptTeam) } : null;
+  // 가져온 일정 — 원래 부장단 일정 (날짜·시간·장소가 다르면 맞추기, 참석 확인이 켜져 있으면 여기서 응답)
+  const p: any = await parentOf(t);
+  const parent = p ? {
+    id: String(p._id), title: p.title, startDate: p.startDate, endDate: p.endDate, allDay: p.allDay, location: p.location ?? "",
+    rsvpOn: !!p.rsvp?.on,
+    differs: +new Date(p.startDate) !== +new Date(t.startDate) || +new Date(p.endDate) !== +new Date(t.endDate) || !!p.allDay !== !!t.allDay || (p.location ?? "") !== (t.location ?? ""),
+  } : null;
 
   return json({
     task: {
@@ -83,6 +94,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       location: t.location,
       linkGroup: t.linkGroup ? String(t.linkGroup) : null,
       allDepts: !!t.allDepts,
+      adopt, // 우리 과 촬영으로 가져오기 (가져올 수 있을 때만) — copyId: 이미 가져온 우리 과 일정
+      parent, // 가져온 일정의 원래 부장단 일정
       links, // 다른 과의 같은 일정
       recurrenceId: t.recurrenceId ? String(t.recurrenceId) : null,
       program: (t.program ?? []).map((p: any) => ({ id: String(p._id), time: p.time ?? "", title: p.title, note: p.note ?? "", must: !!p.must })),
@@ -118,7 +131,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const teamIds = (task.teamIds ?? []).map((t: any) => String(t));
   const assigneeIds = (task.assignees ?? []).map((a: any) => String(a));
   // 일정 변경 감지용 원본 시각 (수정 적용 전에 캡처)
-  const oldStart = task.startDate, oldEnd = task.endDate, oldAllDay = task.allDay;
+  const oldStart = task.startDate, oldEnd = task.endDate, oldAllDay = task.allDay, oldLocation = task.location ?? "";
   const d = parsed.data;
   const keys = Object.keys(d);
   const statusOnly = keys.length === 1 && keys[0] === "status";
@@ -278,6 +291,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
         link: `/calendar?task=${String(task._id)}`,
       });
     }
+  }
+  // 부장단 전체 과·여러 과 일정의 날짜·시간·장소가 바뀌면 — 우리 과 촬영으로 가져온 과에 알림 (가져온 일정에서 [부장단 일정에 맞추기])
+  if (task.allDepts && task.linkGroup && (rescheduled || (d.location !== undefined && d.location !== oldLocation))) {
+    const when = task.allDay ? `${fmtDay(task.startDate)} 종일` : `${fmtDateTime(task.startDate)} ~ ${fmtTime(task.endDate)}`;
+    await notifyAdoptersOfChange(task, user.id, `🕑 ${when}${task.location ? ` · 📍 ${task.location}` : ""}`);
   }
   // 반복 시리즈 일괄 수정 — 바꾼 값(제목·담당자·시각 등)을 대상 회차에 함께 적용.
   // 날짜는 회차별로 유지하고, 시각 변경은 이 회차가 이동한 만큼(delta) 동일하게 밀어준다.
