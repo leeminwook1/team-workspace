@@ -51,6 +51,7 @@ type TaskItem = {
   allDepts?: boolean; // 🏢 전체 과 일정 — 과장·부과장은 고치지 못함 (자기 과 참석 확인만 관리)
   links?: TaskLink[]; // 연결된 다른 과 일정
   merged?: TaskItem[]; // 부장단 화면 — 하나로 묶어 보여준 다른 과 일정
+  pastDone?: boolean; // 부장단 화면 — 다른 과의 지난 일정은 완료 처리를 안 했어도 완료처럼 (보이기만)
   rsvp?: { on: boolean; kind?: "meeting" | "shoot"; allYes: boolean; total: number; yes: number; no: number; maybe: number; none: number; isTarget: boolean; mine: "yes" | "no" | "maybe" | null; yesNames?: string[] } | null; // 모임 참석 확인 요약 (+ 참석자 이름)
 };
 
@@ -204,16 +205,21 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
   // 부장단·관리자 — 과마다 따로 등록해 연결한 같은 일정은 하나로 (과 달력은 자기 일정만이라 그대로)
   const filteredTasks = useMemo(() => {
     if (!isOrgEditor) return filteredRaw;
+    // 다른 과의 지난 일정 — 과마다 완료 처리를 하는 곳·안 하는 곳이 있어, 부장단 달력에선 끝난 일정을 완료처럼 흐리게
+    // (종일은 그날 KST 자정까지 — 00:00Z 저장 + 15시간)
+    const now = Date.now();
+    const ended = (t: TaskItem) => new Date(t.endDate).getTime() + (t.allDay ? 15 * 3600_000 : 0) < now;
+    const mark = (t: TaskItem): TaskItem => (t.status !== "done" && t.status !== "hold" && ended(t) && !(user?.teamId && t.teams.some((tm) => tm.id === user.teamId)) ? { ...t, pastDone: true } : t);
     const out: TaskItem[] = [];
     const head = new Map<string, TaskItem>();
     for (const t of filteredRaw) {
-      if (!t.linkGroup) { out.push(t); continue; }
+      if (!t.linkGroup) { out.push(mark(t)); continue; }
       const h = head.get(t.linkGroup);
-      if (!h) { const copy = { ...t, merged: [] as TaskItem[] }; head.set(t.linkGroup, copy); out.push(copy); }
+      if (!h) { const copy = { ...mark(t), merged: [] as TaskItem[] }; head.set(t.linkGroup, copy); out.push(copy); }
       else h.merged!.push(t);
     }
     return out;
-  }, [filteredRaw, isOrgEditor]);
+  }, [filteredRaw, isOrgEditor, user?.teamId]);
 
   // 이 업무를 수정(드래그 이동)할 수 있는지 — 상세 모달과 동일 규칙 (실제 검증은 API에서)
   const canEditTask = useCallback(
@@ -247,10 +253,10 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
             backgroundColor: color + "26",
             borderColor: color, // 월간 도트·리스트 뷰의 점 색상
             textColor: color,
-            classNames: [...(t.status === "done" ? ["ev-done"] : []), ...(t.certainty && t.certainty !== "confirmed" ? ["ev-tentative"] : [])],
+            classNames: [...(t.status === "done" || t.pastDone ? ["ev-done"] : []), ...(t.certainty && t.certainty !== "confirmed" ? ["ev-tentative"] : [])],
             editable: canEditTask(t), // 권한 있는 일정만 드래그 이동·리사이즈
             extendedProps: {
-              taskId: t.id, urgent: t.priority === "urgent", done: t.status === "done", rsvp: t.rsvp ?? null,
+              taskId: t.id, urgent: t.priority === "urgent", done: t.status === "done" || !!t.pastDone, rsvp: t.rsvp ?? null,
               linkN: (t.merged?.length ?? 0) > 0 ? t.merged!.length + 1 : (t.links?.length ?? 0) > 0 ? t.links!.length + 1 : 0, // 연결된 과 수
               // 칸 아래 이름 줄 — 모임은 참석자, 그 외는 담당자
               // 촬영 가능 여부는 담당자가 정해지면 담당자 이름, 그 전엔 가능한 사람
@@ -795,7 +801,7 @@ function MobileMonthCal({ monthDate, tasks, selected, onSelect, onTaskClick, onA
               <span className={`mc-num${c.wd === 0 ? " sun" : c.wd === 6 ? " sat" : ""}`}>{c.num}</span>
               {/* 제목 막대 최대 2개 + 나머지 개수 — 날짜를 안 눌러도 무슨 일정인지 보이게 */}
               {list.slice(0, 2).map((t) => (
-                <span key={t.id} className={`mc-evbar${t.status === "done" ? " done" : ""}${t.certainty && t.certainty !== "confirmed" ? " tentative" : ""}`} style={{ background: taskColor(t) + "24", color: taskColor(t), borderLeftColor: taskColor(t) }}>
+                <span key={t.id} className={`mc-evbar${t.status === "done" || t.pastDone ? " done" : ""}${t.certainty && t.certainty !== "confirmed" ? " tentative" : ""}`} style={{ background: taskColor(t) + "24", color: taskColor(t), borderLeftColor: taskColor(t) }}>
                   {t.title}
                 </span>
               ))}
@@ -815,15 +821,15 @@ function MobileMonthCal({ monthDate, tasks, selected, onSelect, onTaskClick, onA
           <div className="mc-empty">이 날짜엔 일정이 없어요.</div>
         )}
         {dayTasks.map((t) => {
-          const [stLabel] = STATUS_LABEL[t.status] ?? STATUS_LABEL.todo;
+          const [stLabel] = STATUS_LABEL[t.pastDone ? "done" : t.status] ?? STATUS_LABEL.todo; // 부장단: 다른 과 지난 일정은 완료처럼
           return (
-            <button key={t.id} className={`mc-item mc-item-btn${t.status === "done" ? " done" : ""}${t.certainty && t.certainty !== "confirmed" ? " tentative" : ""}`} onClick={() => onTaskClick(t)}>
+            <button key={t.id} className={`mc-item mc-item-btn${t.status === "done" || t.pastDone ? " done" : ""}${t.certainty && t.certainty !== "confirmed" ? " tentative" : ""}`} onClick={() => onTaskClick(t)}>
               <span className="mc-bar" style={{ background: taskColor(t) }} />
               <span className="mc-item-body">
                 <span className="mc-item-title">
                   {t.title}
                   {t.rsvp && <RsvpBadge r={t.rsvp} />}
-                  {t.priority === "urgent" && t.status !== "done" && <b className="ev1c-urgent" style={{ marginLeft: 5 }}>긴급</b>}
+                  {t.priority === "urgent" && t.status !== "done" && !t.pastDone && <b className="ev1c-urgent" style={{ marginLeft: 5 }}>긴급</b>}
                 </span>
                 <span className="mc-item-sub">
                   {t.allDay ? "하루 종일" : `${fmtT(t.startDate)}–${fmtT(t.endDate)}`}
@@ -833,7 +839,7 @@ function MobileMonthCal({ monthDate, tasks, selected, onSelect, onTaskClick, onA
                 {rsvpLine(t) && <span className="mc-item-sub mc-item-att">{rsvpLine(t)}</span>}
                     {(t.work?.length ?? 0) > 0 && <span className="mc-item-sub wk-sub">🧩 {workLine(t.work!)}</span>}
               </span>
-              <span className={`wbadge${t.status === "in_progress" ? " prog" : t.status === "done" ? " done" : ""}`}>{stLabel}</span>
+              <span className={`wbadge${t.pastDone ? " done" : t.status === "in_progress" ? " prog" : t.status === "done" ? " done" : ""}`}>{stLabel}</span>
             </button>
           );
         })}
@@ -871,15 +877,15 @@ function MobileWeekList({ weekStart, tasks, onTaskClick, onAddAt }: {
               {onAddAt && <button type="button" className="mweek-add" aria-label={`${d.getMonth() + 1}월 ${d.getDate()}일 일정 추가`} onClick={() => onAddAt(day)}>+</button>}
             </div>
             {list.map((t) => {
-              const [stLabel] = STATUS_LABEL[t.status] ?? STATUS_LABEL.todo;
+              const [stLabel] = STATUS_LABEL[t.pastDone ? "done" : t.status] ?? STATUS_LABEL.todo; // 부장단: 다른 과 지난 일정은 완료처럼
               return (
-                <button key={t.id} className={`mc-item mc-item-btn${t.status === "done" ? " done" : ""}${t.certainty && t.certainty !== "confirmed" ? " tentative" : ""}`} onClick={() => onTaskClick(t)}>
+                <button key={t.id} className={`mc-item mc-item-btn${t.status === "done" || t.pastDone ? " done" : ""}${t.certainty && t.certainty !== "confirmed" ? " tentative" : ""}`} onClick={() => onTaskClick(t)}>
                   <span className="mc-bar" style={{ background: taskColor(t) }} />
                   <span className="mc-item-body">
                     <span className="mc-item-title">
                       {t.title}
                       {t.rsvp && <RsvpBadge r={t.rsvp} />}
-                      {t.priority === "urgent" && t.status !== "done" && <b className="ev1c-urgent" style={{ marginLeft: 5 }}>긴급</b>}
+                      {t.priority === "urgent" && t.status !== "done" && !t.pastDone && <b className="ev1c-urgent" style={{ marginLeft: 5 }}>긴급</b>}
                     </span>
                     <span className="mc-item-sub">
                       {t.allDay ? "하루 종일" : `${fmtT(t.startDate)}–${fmtT(t.endDate)}`}
@@ -889,7 +895,7 @@ function MobileWeekList({ weekStart, tasks, onTaskClick, onAddAt }: {
                     {rsvpLine(t) && <span className="mc-item-sub mc-item-att">{rsvpLine(t)}</span>}
                     {(t.work?.length ?? 0) > 0 && <span className="mc-item-sub wk-sub">🧩 {workLine(t.work!)}</span>}
                   </span>
-                  <span className={`wbadge${t.status === "in_progress" ? " prog" : t.status === "done" ? " done" : ""}`}>{stLabel}</span>
+                  <span className={`wbadge${t.pastDone ? " done" : t.status === "in_progress" ? " prog" : t.status === "done" ? " done" : ""}`}>{stLabel}</span>
                 </button>
               );
             })}
