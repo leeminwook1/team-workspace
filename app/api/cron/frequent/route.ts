@@ -5,11 +5,13 @@ import { sendEveningBriefs, sendWrapPrompts } from "@/lib/timedNotices";
 import { sendMeetingReminders } from "@/lib/meetings";
 import { sendWeeklyChecks } from "@/lib/tgWeekly";
 import { sendMinutesPrompts, sendMeetingDayGuides } from "@/lib/minutesPrompt";
+import { autoCompletePastTasks } from "@/lib/autoDone";
 
 // GET /api/cron/frequent — 30분마다 (GitHub Actions .github/workflows/cron-frequent.yml 이 호출).
 // Vercel 무료 요금제 크론은 하루 1번뿐이라 시간 맞춤 알림은 외부에서 부른다. Authorization: Bearer <CRON_SECRET> 필수.
 //  · 오전 촬영 전날 저녁 안내 (19~22시 사이 실행분)
 //  · 촬영 끝나고 30분 뒤 진행 버튼·장비 반납 체크리스트
+//  · 밤(KST 0~6시) 지난 일정 자동 완료 (lib/autoDone.ts)
 // 각 알림은 일정에 보낸 표시를 남겨, 늦거나 겹쳐 불려도 한 번만 간다.
 export async function GET(req: Request) {
   if (isRetiredDeployment(req.headers.get("host"))) return json({ skipped: "retired deployment" });
@@ -26,5 +28,6 @@ export async function GET(req: Request) {
   const week = await sendWeeklyChecks(); // 일요일 저녁 — 다음 주 내 일정 확인
   const minutesAsk = await sendMinutesPrompts(); // 회의 끝나고 30분 뒤 — 회의록 쓰기
   const minutesGuide = await sendMeetingDayGuides(); // 회의 당일 시작 무렵 — 회의록은 여기서 (안건 포함)
-  return json({ ok: true, eveningBriefs: eve, wrapPrompts: wrap, meetingReminders: meet, weeklyChecks: week, minutesPrompts: minutesAsk, minutesGuides: minutesGuide });
+  const autoDone = await autoCompletePastTasks(); // 밤(KST 0~6시) — 어제까지 끝난 확정 일정 자동 완료
+  return json({ ok: true, autoDone, eveningBriefs: eve, wrapPrompts: wrap, meetingReminders: meet, weeklyChecks: week, minutesPrompts: minutesAsk, minutesGuides: minutesGuide });
 }

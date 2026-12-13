@@ -64,6 +64,7 @@ const TaskSchema = new Schema(
     repeatUntil: { type: Date, default: null }, // 반복 종료(그날 포함 다음날 자정)
 
     status: { type: String, enum: ["todo", "in_progress", "done", "hold"], default: "todo" },
+    autoDoneAt: { type: Date, default: null }, // 밤 자동 완료 시각 (lib/autoDone.ts) — 사람이 완료한 것과 구분
     priority: { type: String, enum: ["low", "normal", "high", "urgent"], default: "normal" },
 
     tags: [{ type: String }],
