@@ -206,9 +206,10 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
   const filteredTasks = useMemo(() => {
     if (!isOrgEditor) return filteredRaw;
     // 다른 과의 지난 일정 — 과마다 완료 처리를 하는 곳·안 하는 곳이 있어, 부장단 달력에선 끝난 일정을 완료처럼 흐리게
-    // (종일은 그날 KST 자정까지 — 00:00Z 저장 + 15시간)
+    // (종일은 날짜로 — 끝 날짜가 오늘(KST)보다 앞이면. 00:00Z·23:59Z 어느 쪽으로 저장돼도 UTC 날짜 = 그날)
     const now = Date.now();
-    const ended = (t: TaskItem) => new Date(t.endDate).getTime() + (t.allDay ? 15 * 3600_000 : 0) < now;
+    const todayKst = new Date(now + 9 * 3600_000).toISOString().slice(0, 10);
+    const ended = (t: TaskItem) => (t.allDay ? new Date(t.endDate).toISOString().slice(0, 10) < todayKst : new Date(t.endDate).getTime() < now);
     const mark = (t: TaskItem): TaskItem => (t.status !== "done" && t.status !== "hold" && ended(t) && !(user?.teamId && t.teams.some((tm) => tm.id === user.teamId)) ? { ...t, pastDone: true } : t);
     const out: TaskItem[] = [];
     const head = new Map<string, TaskItem>();
@@ -966,6 +967,7 @@ function TaskFormModal({
   const [endTime, setEndTime] = useState(task && !task.allDay ? toTime(task.endDate) : "11:00");
   const [priority, setPriority] = useState(task?.priority ?? "normal");
   const [categoryId, setCategoryId] = useState(task?.category?.id ?? "");
+  const [openCatGroups, setOpenCatGroups] = useState<Set<string>>(new Set()); // 펼친 다른 과 분류 묶음
   // 과를 바꿔 지금 분류를 못 쓰게 되면 비운다
   useEffect(() => {
     if (categoryId && !formCats.some((c) => c.id === categoryId)) setCategoryId("");
@@ -1431,23 +1433,60 @@ function TaskFormModal({
             </div>
           )}
 
-          {formCats.length > 0 && (
-            <div className="field">
-              <label>카테고리</label>
-              <div className="tf-chips" role="radiogroup" aria-label="카테고리">
-                <button type="button" role="radio" aria-checked={categoryId === ""} className={`chip chip-btn${categoryId === "" ? " sel" : ""}`} onClick={() => setCategoryId("")}>없음</button>
-                {formCats.map((c) => (
-                  <button
-                    type="button" role="radio" key={c.id} aria-checked={categoryId === c.id}
-                    className={`chip chip-btn${categoryId === c.id ? " sel" : ""}`}
-                    onClick={() => setCategoryId(c.id)}
-                  >
-                    <span className="dot" style={{ background: c.color }} />{c.name}
-                  </button>
-                ))}
+          {formCats.length > 0 && (() => {
+            const chip = (c: CategoryInfo) => (
+              <button
+                type="button" role="radio" key={c.id} aria-checked={categoryId === c.id}
+                className={`chip chip-btn${categoryId === c.id ? " sel" : ""}`}
+                onClick={() => setCategoryId(c.id)}
+              >
+                <span className="dot" style={{ background: c.color }} />{c.name}
+              </button>
+            );
+            const none = <button type="button" role="radio" aria-checked={categoryId === ""} className={`chip chip-btn${categoryId === "" ? " sel" : ""}`} onClick={() => setCategoryId("")}>없음</button>;
+            // 분류가 적으면 한 줄로. 많으면(전체 과·여러 과) 공통·주관 과는 펼치고, 다른 과 분류는 과별로 접어 둔다
+            if (formCats.length <= 12) {
+              return (
+                <div className="field">
+                  <label>카테고리</label>
+                  <div className="tf-chips" role="radiogroup" aria-label="카테고리">{none}{formCats.map(chip)}</div>
+                </div>
+              );
+            }
+            const order = [null, ...teamIds, ...Array.from(new Set(formCats.map((c) => c.teamId ?? null))).filter((x) => x && !teamIds.includes(x))] as (string | null)[];
+            const groups = order.map((g) => ({ key: g ?? "common", name: g ? deptName(g) || "기타" : "공통", color: g ? depts.find((d) => d.id === g)?.color ?? teams.find((t) => t.id === g)?.color : undefined, cats: formCats.filter((c) => (c.teamId ?? null) === g) })).filter((g) => g.cats.length > 0);
+            const isOpen = (g: { key: string; cats: CategoryInfo[] }) => g.key === "common" || g.key === teamIds[0] || openCatGroups.has(g.key) || g.cats.some((c) => c.id === categoryId);
+            const closed = groups.filter((g) => !isOpen(g));
+            return (
+              <div className="field">
+                <label>카테고리</label>
+                <div className="cat-groups" role="radiogroup" aria-label="카테고리">
+                  <div className="tf-chips">{none}</div>
+                  {groups.filter(isOpen).map((g) => (
+                    <div key={g.key} className="cat-group">
+                      <div className="cat-group-h">
+                        {g.color && <span className="dot" style={{ background: g.color }} />}{g.name}<em>{g.cats.length}</em>
+                        {openCatGroups.has(g.key) && !g.cats.some((c) => c.id === categoryId) && (
+                          <button type="button" className="cat-group-fold" onClick={() => setOpenCatGroups((p) => { const n = new Set(p); n.delete(g.key); return n; })}>접기</button>
+                        )}
+                      </div>
+                      <div className="tf-chips">{g.cats.map(chip)}</div>
+                    </div>
+                  ))}
+                  {closed.length > 0 && (
+                    <div className="cat-more">
+                      <span className="cat-more-h">다른 과 분류</span>
+                      {closed.map((g) => (
+                        <button type="button" key={g.key} className="cat-more-btn" aria-expanded={false} onClick={() => setOpenCatGroups((p) => new Set(p).add(g.key))}>
+                          {g.color && <span className="dot" style={{ background: g.color }} />}{g.name} <em>{g.cats.length}</em> ▾
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           <div className="tf-when">
             <div className="switch-row">
