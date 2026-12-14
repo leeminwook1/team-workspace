@@ -137,7 +137,7 @@ export default function HelpPage() {
       <Sec id="team" icon="users" tint="#12b3a6" title="과원 일정">
         <div className="help-rows">
           <Row k="겹쳐보기">과원들의 개인 일정을 색으로 구분해 한 달력에 모아 봐요. 이름 칩으로 켜고 끌 수 있어요.</Row>
-          <Row k="볼 수 있는 사람">과장·부과장은 우리 과, 부장단은 과를 골라서 봐요.</Row>
+          <Row k="볼 수 있는 사람">과장·부과장은 우리 과, 부장단은 과를 골라서 봐요(다른 과는 과장 일정). 부장단 안에서는 총교관·서무 일정만 서로 보이고, <b>부장 개인 일정은 본인만</b> 봐요.</Row>
           <Row k="모바일">칸마다 시작 시각과 이름이 두 줄로 보이고, 날짜를 누르면 아래에 그날 일정(시간·제목·장소)이 목록으로 나와요.</Row>
         </div>
       </Sec>
@@ -353,7 +353,7 @@ export default function HelpPage() {
               <tr><td>일정 수정</td><td>본인 등록건</td><td>전체</td><td>전체</td><td>전체</td><td>전체</td></tr>
               <tr><td>일정 삭제</td><td>본인 등록건</td><td>전체</td><td>전체</td><td>본인 등록건</td><td>전체</td></tr>
               <tr><td>촬영 진행 체크</td><td>담당 건</td><td>전체</td><td>전체</td><td>전체</td><td>전체</td></tr>
-              <tr><td>개인 캘린더 열람</td><td>본인</td><td>본인·과원</td><td>본인·과원</td><td>본인·과장</td><td>전체</td></tr>
+              <tr><td>개인 캘린더 열람</td><td>본인</td><td>본인·과원</td><td>본인·과원</td><td>본인·과장·총교관·서무 (부장 일정은 본인만)</td><td>전체 (부장 제외)</td></tr>
               <tr><td>TODO</td><td>받기·완료</td><td>과원에게 보내기</td><td>과원에게 보내기·부장단에게 받기</td><td>과장에게 보내기</td><td>전체</td></tr>
               <tr><td>회의록</td><td>쓰기·우리 과·참석한 것 보기</td><td>쓰기·우리 과 수정</td><td>쓰기·우리 과 수정</td><td>전체·양식 관리</td><td>전체</td></tr>
               <tr><td>업무 보고</td><td>쓰기</td><td>쓰기·우리 과 모아 보기</td><td>쓰기·우리 과 모아 보기</td><td>쓰기·전체 모아 보기</td><td>전체</td></tr>

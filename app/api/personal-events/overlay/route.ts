@@ -31,7 +31,8 @@ export async function GET(req: Request) {
   const visible = members.filter((m) =>
     canViewPersonalCalendar(user, { id: String(m._id), teamId: String(m.teamId), role: m.role })
   );
-  const hidden = members.filter((m) => !visible.includes(m)).map((m) => m.name);
+  // 부장 일정은 원래 따로 두는 것이라 "열람 권한 없음" 목록에도 넣지 않는다
+  const hidden = members.filter((m) => !visible.includes(m) && m.role !== "manager").map((m) => m.name);
 
   const q: any = { userId: { $in: visible.map((m) => m._id) } };
   if (from && to) {
