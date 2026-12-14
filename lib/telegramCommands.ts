@@ -820,12 +820,10 @@ async function listWeek(user: SessionUser): Promise<TgReply> {
 
   const q: any = { startDate: { $lt: end }, endDate: { $gt: start } };
   const scope = visibleTeamIds(user);
-  if (only === "all") q.allDepts = true; // /달력 전체의 날짜 버튼 — 전체 과 일정만
-  else if (scope !== "all") {
+  if (scope !== "all") {
     if (scope.length === 0) return "소속 팀이 없어 조회할 일정이 없어요.";
     q.teamIds = { $in: scope };
   }
-  if (only === "mine") { q.allDepts = { $ne: true }; if (user.teamId) q.teamIds = String(user.teamId); } // /달력(우리 과)의 날짜 버튼
   const tasks: any[] = await Task.find({ ...certaintyScope(user), ...q }).populate("teamIds", "name").sort({ allDay: -1, startDate: 1 }).limit(40).lean();
   if (tasks.length === 0) return "이번 주 등록된 일정이 없어요. 🎉";
 
