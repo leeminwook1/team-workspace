@@ -95,6 +95,29 @@ export async function sendTelegram(chatId: string, text: string, opts?: TgSendOp
   });
 }
 
+/** 사진 전송 — PNG 등 버퍼를 multipart로 (/달력 그림). 15초 타임아웃, 실패 시 false */
+export async function sendTelegramPhoto(chatId: string, png: Buffer, caption?: string, buttons?: TgButton[][]): Promise<boolean> {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token || !chatId) return false;
+  try {
+    const fd = new FormData();
+    fd.append("chat_id", chatId);
+    if (caption) fd.append("caption", caption);
+    const markup = replyMarkup(buttons);
+    if (markup) fd.append("reply_markup", JSON.stringify(markup));
+    fd.append("photo", new Blob([new Uint8Array(png)], { type: "image/png" }), "calendar.png");
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    const res = await fetch(`${API}/bot${token}/sendPhoto`, { method: "POST", body: fd, signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!res.ok) { console.error("[telegram] sendPhoto 실패", res.status, (await res.text().catch(() => "")).slice(0, 200)); return false; }
+    return true;
+  } catch (e) {
+    console.error("[telegram] sendPhoto 오류:", e);
+    return false;
+  }
+}
+
 /** 여러 명에게 전송 — 개별 실패는 무시 */
 export async function sendTelegramMany(chatIds: string[], text: string, opts?: TgSendOpts) {
   if (!telegramEnabled() || chatIds.length === 0) return;
@@ -154,6 +177,7 @@ export const BOT_COMMANDS = [
   { command: "today", description: "📅 오늘 일정" },
   { command: "tomorrow", description: "🌅 내일 일정" },
   { command: "week", description: "🗓 이번 주 일정" },
+  { command: "month", description: "🗓 이번 달 달력 그림 (/달력)" },
   { command: "weekly", description: "📋 주간 촬영 보고 — 지난주·이번 주 촬영" },
   { command: "mytasks", description: "📌 내 담당 업무" },
   { command: "complete", description: "✅ 업무 완료 처리 — /내일정 번호" },

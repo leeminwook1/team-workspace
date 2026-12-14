@@ -58,7 +58,7 @@ const HELP = `📖 사용법
 /예약 장비명[, 장비명2] 날짜 [시간]
   예) /예약 캐논 R6, 배터리(7-1) 내일 14-16
 
-/오늘 · /내일 · /이번주 — 일정 조회
+/오늘 · /내일 · /이번주 — 일정 조회 · /달력 — 이번 달 달력 그림
 /주간보고 — 지난주 촬영 + 이번 주 촬영 예정 (날짜·장소·촬영 인원, 매주 월 09시 과장에게 자동 발송)
 /내일정 — 내가 담당인 업무 (번호 표시)
 /완료 3 — /내일정의 3번 업무 완료 처리 (제목 일부로도 가능)
@@ -294,6 +294,7 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
       case "/오늘": case "/today": return await listDay(user, 0);
       case "/내일": case "/tomorrow": return await listDay(user, 1);
       case "/이번주": case "/week": return await listWeek(user);
+      case "/달력": case "/month": return await (await import("./tgMonth")).sendMonthCalendar(user, chatId); // 이번 달 달력 그림
       case "/주간보고": case "/weekly": {
         // 우리 과 (부장단·관리자는 @과명, 없으면 촬영 진행을 쓰는 첫 과 — 부장단 소속은 촬영 과가 아니므로 건너뜀)
         const orgRole = ["admin", "manager", "deputy", "secretary"].includes(user.role);
