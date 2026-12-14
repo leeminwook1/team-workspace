@@ -49,19 +49,28 @@ async function shootCategories(user: SessionUser) {
   return cats.map((c) => ({ id: String(c._id), name: c.name as string }));
 }
 
-/** "@사진과"처럼 과 이름과 맞는 @단어는 과 지정으로 떼어낸다 (부장단·관리자용). 나머지 @단어는 장소로 남김 */
-async function splitDept(text: string): Promise<{ text: string; dept: { id: string; name: string } | null }> {
-  for (const m of Array.from(text.matchAll(/(^|\s)@(\S+)/g))) {
-    const d = await deptByName(m[2]);
-    if (d) return { text: (text.slice(0, m.index) + " " + text.slice(m.index! + m[0].length)).replace(/\s+/g, " ").trim(), dept: { id: d.id, name: d.name } };
+/** "@사진과"처럼 과 이름과 맞는 @단어는 과 지정으로 떼어낸다 (부장단·관리자용). 나머지 @단어는 장소로 남김.
+ *  @전체 · 여러 @과 · !참석 · !과장 · !부과장 도 함께 (부장단 — 여러 과에 일정 하나로 / 누구나 — 참석 확인) */
+async function splitDept(text: string): Promise<{ text: string; dept: { id: string; name: string } | null; depts: { id: string; name: string }[]; all: boolean; rsvp: boolean; audience: "" | "heads" | "leads" }> {
+  const depts: { id: string; name: string }[] = [];
+  let all = false, rsvp = false, audience: "" | "heads" | "leads" = "";
+  const kept: string[] = [];
+  const words = text.split(/\s+/).filter(Boolean);
+  for (let i = 0; i < words.length; i++) { const w = words[i];
+    if (/^@(전체|전체과|모든과)$/.test(w)) { all = true; continue; }
+    if (i > 0 && w === "!참석") { rsvp = true; continue; } // 첫 단어 !…는 "!제목"일 수 있어 옵션으로 안 봄
+    if (i > 0 && w === "!과장") { audience = "heads"; rsvp = true; continue; }
+    if (i > 0 && w === "!부과장") { audience = "leads"; rsvp = true; continue; }
+    if (w.startsWith("@")) { const d = await deptByName(w.slice(1)); if (d) { if (!depts.some((x) => x.id === d.id)) depts.push({ id: d.id, name: d.name }); continue; } }
+    kept.push(w);
   }
-  return { text, dept: null };
+  return { text: kept.join(" "), dept: depts[0] ?? null, depts, all, rsvp, audience };
 }
 
 /** 1:1 대화방의 / 없는 문장 */
 export async function handleQuickText(user: SessionUser, rawText: string): Promise<TgReply> {
   if (/^(매주|고정)\s/.test(rawText.trim())) return handleWeeklyText(user, rawText); // 매주 반복 → 고정 일정
-  const { text, dept } = await splitDept(rawText);
+  const { text, dept, depts: pickedDepts, all, rsvp, audience } = await splitDept(rawText);
   const p = parseKst(text);
   // 날짜도 시간도 없는 말(인사 등)은 등록 제안을 하지 않는다
   if (!p.dateFound && p.allDay) return "✍️ 일정을 등록하려면 날짜나 시간을 같이 적어주세요.\n예) 내일 오후 3시~5시 촬영 연습\n\n명령어 안내는 /도움말";
@@ -83,11 +92,11 @@ export async function handleQuickText(user: SessionUser, rawText: string): Promi
   // 직급으로 판단 — 부장단도 '부장단' 소속(teamId)이 생겼으므로 teamId로 보면 안 된다
   const orgUser = ["admin", "manager", "deputy", "secretary"].includes(user.role);
   const depts = (await getDepts()).filter((d) => d.name !== BOARD_TEAM_NAME);
-  const deptHint = orgUser && !dept && depts.length > 1
-    ? `\n\n💡 과를 안 적으면 부장단 일정으로 올라가요. 다른 과 일정이면 과를 같이 적어주세요. 예) ${esc(p.title)} 내일 3시 @${esc(depts[0].name)}`
+  const deptHint = orgUser && !dept && !all && !audience && depts.length > 1
+    ? `\n\n💡 과를 안 적으면 부장단 일정으로 올라가요. 모든 과에 올리려면 <b>@전체</b>, 몇 과만이면 <b>@${esc(depts[0].name)} @${esc(depts[1]?.name ?? depts[0].name)}</b>, 참석 확인은 <b>!참석</b> (부장단·과장만 <b>!과장</b>)\n예) ${esc(p.title)} 내일 3시 @전체 !참석`
     : "";
   return {
-    text: `📝 이렇게 등록할까요?\n<b>${esc(p.title)}</b>\n📅 ${label(p)}${p.location ? `\n📍 ${esc(p.location)}` : ""}${dept ? `\n🏢 ${esc(dept.name)}` : ""}${note}\n\n어디에 등록할지 골라주세요. 📸 촬영은 촬영 진행 관리가 켜져서 촬영 후 진행 버튼이 와요.${deptHint}`,
+    text: `📝 이렇게 등록할까요?\n<b>${esc(p.title)}</b>\n📅 ${label(p)}${p.location ? `\n📍 ${esc(p.location)}` : ""}${audience ? `\n👔 부장단·${audience === "heads" ? "과장" : "과장·부과장"} 모임` : all ? "\n🏢 전체 과" : pickedDepts.length > 1 ? `\n🏢 ${esc(pickedDepts.map((d) => d.name).join("·"))}` : dept ? `\n🏢 ${esc(dept.name)}` : ""}${rsvp ? "\n🙋 참석 확인" : ""}${note}\n\n어디에 등록할지 골라주세요. 📸 촬영은 촬영 진행 관리가 켜져서 촬영 후 진행 버튼이 와요.${deptHint}`,
     html: true,
     buttons,
   };
@@ -110,7 +119,7 @@ export async function handleQuickCallback(p: { user: SessionUser; chatId: string
   }
   await clearDraft(p.user.id); // 두 번 눌러도 한 번만 등록
   await answerCallback(p.callbackId);
-  const { text: cleanText, dept } = await splitDept(draft.text);
+  const { text: cleanText, dept, depts: pickedDepts, all, rsvp, audience } = await splitDept(draft.text);
   const q = parseKst(cleanText);
   const d = toDates(q);
 
@@ -124,7 +133,8 @@ export async function handleQuickCallback(p: { user: SessionUser; chatId: string
       const c = cats.find((x) => x.id === catId);
       if (c) { categoryId = c.id; catLabel = c.name; }
     }
-    reply = await createTaskCore(p.user, { title: q.title, ...d, location: q.location, categoryId, catLabel, pipelineOn: kind === "s", teamName: dept?.name });
+    reply = await createTaskCore(p.user, { title: q.title, ...d, location: q.location, categoryId, catLabel, pipelineOn: kind === "s", teamName: dept?.name,
+      wideAll: all, teamNames: pickedDepts.map((x) => x.name), rsvpOn: rsvp, audience });
   }
   const r = typeof reply === "string" ? { text: reply } : reply;
   await editTelegramMessage(p.chatId, p.messageId, r.text, { html: typeof reply !== "string" && reply.html, buttons: typeof reply !== "string" ? reply.buttons : undefined });

@@ -6,7 +6,7 @@ import { Category } from "@/models/Category";
 import { Task } from "@/models/Task";
 import { Resource } from "@/models/Resource";
 import { ResourceSet } from "@/models/ResourceSet";
-import { applyResponse, parseRsvpCode, refreshRsvpMessages, teamOpen, teamOfUser } from "./rsvp";
+import { applyResponse, parseRsvpCode, refreshRsvpMessages, teamOpen, teamOfUser, rsvpTargetsWithTeam, defaultRsvpDeadline, sendRsvpRequest, headsTargets } from "./rsvp";
 import { Reservation } from "@/models/Reservation";
 import { PersonalEvent } from "@/models/PersonalEvent";
 import {
@@ -43,7 +43,8 @@ const HELP = `📖 사용법
 /일정 제목 날짜 [시간] [옵션] [담당:이름] [장비:이름]
   · 날짜: 7/20, 오늘, 내일, 모레, 금요일, 다음주 화요일, 7/20-7/22(기간)
   · 시간: 14-16, 14:00-16:00, 14시-16시 (없으면 종일)
-  · 옵션: #카테고리 !긴급 !높음 장소:내용 @과명(부장단만 — 어느 과 일정인지)
+  · 옵션: #카테고리 !긴급 !높음 !참석(참석 확인) 장소:내용 @과명(부장단만 — 어느 과 일정인지)
+  · 부장단: @전체(모든 과) · @과 @과(여러 과) · !과장(부장단·과장 모임, !부과장 — 부과장까지)
   · 담당: 장비: 는 맨 뒤에 — 쉼표로 여러 명·여러 개
   · 줄을 바꿔 여러 개 적으면 한 번에 등록 (최대 30건)
   · 우리 과에 비슷한 일정이 이미 있으면 알려줘요 —
@@ -410,6 +411,11 @@ async function createTask(user: SessionUser, args: string): Promise<TgReply> {
 · 담당:이름,이름2 — 담당자 지정 (알림도 감)
 · 장비:캐논 R6, 배터리 — 장비 예약도 함께
 
+부장단 — 여러 과에 일정 하나로
+· @전체 — 모든 과 · @사진과 @음향과 — 고른 과만
+· !참석 — 참석 확인(과별로 모아 봄) · !과장 — 부장단·과장만 (!부과장 — 부과장까지)
+예) /일정 연말 감사 모임 12/20 19-21 @전체 !참석
+
 여러 개를 한 번에 (줄바꿈, 최대 30건)
 /일정 주간회의 내일 14-16
 회식 금요일 18-21 장소:역전할머니
@@ -429,12 +435,19 @@ async function createTask(user: SessionUser, args: string): Promise<TgReply> {
   let date: DateRange | null = null;
   let time: ReturnType<typeof parseTimeToken> = null;
   let teamName = "", catName = "", priority = "normal", location = loc.location;
+  const teamNames: string[] = []; // @과 여러 개 (부장단 — 여러 과에 일정 하나로)
+  let wideAll = false, rsvpOn = false, audience: "" | "heads" | "leads" = "";
   const titleParts: string[] = [];
 
   for (const t of tokens) {
     if (!date && (date = parseDateToken(t, now))) continue;
     if (!time && (time = parseTimeToken(t))) continue; // 시간은 날짜 앞뒤 어디든 OK
-    if (t.startsWith("@")) { teamName = t.slice(1); continue; }
+    if (t === "@전체" || t === "@전체과" || t === "@모든과") { wideAll = true; continue; }
+    if (t.startsWith("@")) { teamName = teamName || t.slice(1); teamNames.push(t.slice(1)); continue; }
+    // !참석·!과장·!부과장 — 첫 단어면 "!제목"(중복 무시 강제 등록)일 수 있어 옵션으로 보지 않는다
+    if (t === "!참석" && t !== tokens[0]) { rsvpOn = true; continue; }
+    if (t === "!과장" && t !== tokens[0]) { audience = "heads"; rsvpOn = true; continue; }
+    if (t === "!부과장" && t !== tokens[0]) { audience = "leads"; rsvpOn = true; continue; }
     if (t.startsWith("#")) { catName = t.slice(1); continue; }
     if (t === "!긴급") { priority = "urgent"; continue; }
     if (t === "!높음") { priority = "high"; continue; }
@@ -472,7 +485,7 @@ async function createTask(user: SessionUser, args: string): Promise<TgReply> {
 
   const reply = await createTaskCore(user, {
     title, startDate, endDate, allDay, priority, location, categoryId, catLabel: catName, teamName,
-    assigneeNames, equipNames, force,
+    assigneeNames, equipNames, force, wideAll, teamNames, rsvpOn, audience,
   });
   if (!catWarn) return reply;
   return typeof reply === "string" ? `${reply}
@@ -487,7 +500,11 @@ export async function createTaskCore(user: SessionUser, f: {
   title: string; startDate: Date; endDate: Date; allDay: boolean;
   priority?: string; location?: string; categoryId?: string | null; catLabel?: string;
   assigneeNames?: string[]; equipNames?: string[]; force?: boolean; pipelineOn?: boolean; teamName?: string;
+  wideAll?: boolean; teamNames?: string[]; rsvpOn?: boolean; audience?: "" | "heads" | "leads"; // 부장단 — 전체 과·여러 과·부장단+과장 모임 / 누구나 — !참석
 }): Promise<TgReply> {
+  // 부장단·관리자: @전체 / @과 여러 개 / !과장 — 웹의 🏢 전체 과·여러 과·참석 대상과 같은 일정 하나로
+  const org = ["admin", "manager", "deputy", "secretary"].includes(user.role);
+  if (org && (f.wideAll || (f.teamNames?.length ?? 0) > 1 || f.audience)) return createWideTask(user, f);
   const { title, startDate, endDate, allDay, force } = f;
   const priority = f.priority ?? "normal";
   const location = f.location ?? "";
@@ -553,9 +570,12 @@ export async function createTaskCore(user: SessionUser, f: {
     if (conflicts.length > 0) return `❌ ${conflictMessage(conflicts)}`;
   }
 
+  // !참석 — 이 과 과원 전체에게 참석 확인 (웹의 '참석 확인 받기'와 같음)
+  const rsvpTargets = f.rsvpOn ? (await rsvpTargetsWithTeam([teamId])).map((x) => x.id) : [];
   const task = await Task.create({
     title, teamIds: [teamId], categoryId, assignees: assignees.map((a) => a.id), createdBy: user.id,
     startDate, endDate, allDay, priority, location,
+    ...(f.rsvpOn ? { rsvp: { on: true, kind: "meeting", targets: rsvpTargets, deadline: defaultRsvpDeadline(startDate), responses: [] } } : {}),
     // 촬영 진행 관리 — 촬영으로 등록하면 켜서 촬영 후 텔레그램 진행 버튼이 오게 (보고 마감 기본: 종료 + 7일)
     ...(f.pipelineOn ? { pipeline: { on: true, reportDue: defaultReportDue(endDate) } } : {}),
   });
@@ -563,6 +583,7 @@ export async function createTaskCore(user: SessionUser, f: {
     await syncTaskReservations(task, equipment.map((p) => p.id), window, user.id);
   }
   await logActivity({ actorId: user.id, actorName: user.name ?? "", action: "create", targetTitle: `${task.title} (텔레그램)` });
+  if (f.rsvpOn && rsvpTargets.length) await sendRsvpRequest(task, rsvpTargets);
   // 담당자 알림 — 웹 등록과 동일 (본인 제외)
   if (assignees.length > 0) {
     await notify(assignees.map((a) => a.id).filter((id) => id !== user.id), {
@@ -574,11 +595,58 @@ export async function createTaskCore(user: SessionUser, f: {
   }
 
   const { when, timeStr } = whenLabel(startDate, endDate, allDay);
-  const extras = [catName && `#${esc(catName)}`, f.pipelineOn && "📸 촬영 진행 관리", priority === "urgent" && "🔴긴급", priority === "high" && "🟠높음", location && `📍${esc(location)}`].filter(Boolean).join(" ");
+  const extras = [catName && `#${esc(catName)}`, f.pipelineOn && "📸 촬영 진행 관리", f.rsvpOn && `🙋 참석 확인 ${rsvpTargets.length}명`, priority === "urgent" && "🔴긴급", priority === "high" && "🟠높음", location && `📍${esc(location)}`].filter(Boolean).join(" ");
   const assigneeLine = assignees.length > 0 ? `\n👤 담당: ${esc(assignees.map((a) => a.name).join(", "))}` : "";
   const equipLine = equipment.length > 0 ? `\n📦 장비 예약: ${esc(equipment.map((p) => p.name).join(", "))}` : "";
   return {
-    text: `✅ 일정 등록: <b>${esc(title)}</b> (${esc(user.name ?? "")})\n${when} ${timeStr} · ${esc(teamLabel)}${extras ? `\n${extras}` : ""}${assigneeLine}${equipLine}`,
+    text: `✅ 일정 등록: <b>${esc(title)}</b> (${esc(user.name ?? "")})\n${when} ${timeStr} · ${esc(teamLabel)}${extras ? `\n${extras}` : ""}${assigneeLine}${equipLine}${org && !f.teamName ? `\n\n💡 부장단 일정으로 올렸어요. 모든 과에 올리려면 <b>@전체</b>, 몇 과만이면 <b>@사진과 @음향과</b>처럼 붙여요. 참석 확인은 <b>!참석</b> (부장단·과장만 <b>!과장</b>)` : ""}`,
+    html: true,
+    buttons: [[{ text: "↩ 방금 등록 취소", data: `undo:${task._id}` }]],
+  };
+}
+
+// 부장단 넓은 일정 — 전체 과(@전체) / 여러 과(@과 @과) / 부장단+과장 모임(!과장·!부과장). 웹 등록(app/api/tasks)과 같은 모양으로
+async function createWideTask(user: SessionUser, f: Parameters<typeof createTaskCore>[1]): Promise<TgReply> {
+  const { title, startDate, endDate, allDay } = f;
+  if ((f.assigneeNames?.length ?? 0) > 0 || (f.equipNames?.length ?? 0) > 0) return "❌ 여러 과에 올리는 일정은 담당:·장비: 없이 보내 주세요. (담당·장비는 웹에서 정해요)";
+  const real = (await getDepts()).filter((d) => !d.isTest);
+  const boardTeam = user.teamId ? String(user.teamId) : real[0]?.id;
+  if (!boardTeam) return "❌ 과가 없어요.";
+  const picked: string[] = [];
+  for (const n of f.teamNames ?? []) {
+    const d = await deptByName(n);
+    if (!d || d.isTest) return `❌ '${esc(n)}' 과를 찾지 못했어요. 과: ${real.map((x) => `@${x.name}`).join(" ")}`;
+    if (!picked.includes(d.id)) picked.push(d.id);
+  }
+  const audience = f.audience || "";
+  let teamIds: string[], headTeams: string[] = [];
+  if (audience) {
+    headTeams = (picked.length ? picked : real.map((d) => d.id)).filter((id) => id !== boardTeam);
+    teamIds = [boardTeam];
+  } else if (f.wideAll) teamIds = [boardTeam, ...real.map((d) => d.id).filter((id) => id !== boardTeam)];
+  else teamIds = picked;
+  if (!audience && teamIds.length < 2) return "❌ 여러 과에 올리려면 과를 두 개 이상 적거나 @전체 를 써 주세요.";
+
+  const withTeam = f.rsvpOn || audience ? (audience ? await headsTargets(audience, headTeams, boardTeam) : await rsvpTargetsWithTeam(teamIds)) : [];
+  const targets = withTeam.map((x) => x.id);
+  const task = await Task.create({
+    title, teamIds, allDepts: !audience, audience, categoryId: f.categoryId ?? null, createdBy: user.id,
+    startDate, endDate, allDay, priority: f.priority ?? "normal", location: f.location ?? "",
+    ...(withTeam.length ? { rsvp: {
+      on: true, kind: "meeting", targets, deadline: defaultRsvpDeadline(startDate), responses: [],
+      split: true, askedTeams: Array.from(new Set(withTeam.map((x) => x.teamId))), closedTeams: [], teamOf: Object.fromEntries(withTeam.map((x) => [x.id, x.teamId])),
+    } } : {}),
+  });
+  await logActivity({ actorId: user.id, actorName: user.name ?? "", action: "create", targetTitle: `${task.title} (텔레그램)` });
+  await touchChanged("task");
+  if (targets.length) await sendRsvpRequest(task, targets);
+  const { when, timeStr } = whenLabel(startDate, endDate, allDay);
+  const names = new Map((await getDepts()).map((d) => [d.id, d.name]));
+  const scope = audience
+    ? `👔 부장단·${audience === "heads" ? "과장" : "과장·부과장"} 모임 (${headTeams.length === real.length - 1 ? "모든 과" : headTeams.map((id) => names.get(id)).join("·")}) — 과원 달력엔 안 보여요`
+    : f.wideAll ? `🏢 전체 과 (${teamIds.length}개 과 달력에 하나로)` : `🏢 ${teamIds.map((id) => names.get(id)).join("·")}`;
+  return {
+    text: `✅ 일정 등록: <b>${esc(title)}</b> (${esc(user.name ?? "")})\n${when} ${timeStr}\n${esc(scope)}${f.location ? `\n📍${esc(f.location)}` : ""}${targets.length ? `\n🙋 참석 확인 ${targets.length}명 — 과별로 모여요` : "\n(참석 확인을 받으려면 !참석 을 붙여요)"}`,
     html: true,
     buttons: [[{ text: "↩ 방금 등록 취소", data: `undo:${task._id}` }]],
   };

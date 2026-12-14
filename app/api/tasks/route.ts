@@ -1,6 +1,7 @@
 import { taskIssues } from "@/lib/taskChecks";
 import { hiddenAllDeptsFor } from "@/lib/taskAdopt";
 import { agendaLines } from "@/lib/meeting";
+import { headsTargets } from "@/lib/rsvp";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
 import { Task } from "@/models/Task";
@@ -68,18 +69,6 @@ function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: str
   };
 }
 
-
-/** 부장단·과장 모임 참석 대상 — 부장단 사람 + 고른 과의 과장(heads) / 과장·부과장(leads). 과별로 모아 보게 소속 과와 함께 */
-async function headsTargets(audience: "heads" | "leads", teams: string[], boardTeam: string): Promise<{ id: string; teamId: string }[]> {
-  const us: any[] = await User.find({
-    status: "active",
-    $or: [
-      { role: { $in: ["manager", "deputy", "secretary"] } },
-      { role: audience === "heads" ? "leader" : { $in: ["leader", "vice_leader"] }, teamId: { $in: teams } },
-    ],
-  }).select("_id teamId").lean();
-  return us.map((u) => ({ id: String(u._id), teamId: u.teamId ? String(u.teamId) : boardTeam }));
-}
 
 // GET /api/tasks?from=&to=&team= — 기간·팀별 업무 조회 (조회 범위는 역할에 따름)
 export async function GET(req: Request) {

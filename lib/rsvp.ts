@@ -48,6 +48,18 @@ export async function rsvpTargetsWithTeam(teamIds: string[]): Promise<{ id: stri
   const us: any[] = await User.find({ status: "active", teamId: { $in: teamIds }, role: { $in: ["leader", "vice_leader", "member"] } }).select("_id teamId").lean();
   return us.map((u) => ({ id: String(u._id), teamId: String(u.teamId) }));
 }
+export /** 부장단·과장 모임 참석 대상 — 부장단 사람 + 고른 과의 과장(heads) / 과장·부과장(leads). 과별로 모아 보게 소속 과와 함께 */
+async function headsTargets(audience: "heads" | "leads", teams: string[], boardTeam: string): Promise<{ id: string; teamId: string }[]> {
+  const us: any[] = await User.find({
+    status: "active",
+    $or: [
+      { role: { $in: ["manager", "deputy", "secretary"] } },
+      { role: audience === "heads" ? "leader" : { $in: ["leader", "vice_leader"] }, teamId: { $in: teams } },
+    ],
+  }).select("_id teamId").lean();
+  return us.map((u) => ({ id: String(u._id), teamId: u.teamId ? String(u.teamId) : boardTeam }));
+}
+
 /** 이 사람의 소속 과 (과별 묻기에서) */
 export const teamOfUser = (rsvp: any, userId: string): string | null => (rsvp?.teamOf ? rsvp.teamOf[userId] ?? null : null);
 /** 이 과에 지금 묻는 중인가 */
