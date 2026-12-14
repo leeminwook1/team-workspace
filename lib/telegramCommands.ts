@@ -69,6 +69,19 @@ const HELP = `📖 사용법
 /연동 123456 — 계정 연결 (코드는 HCH 설정에서 발급)
 /챗아이디 — 이 대화방 챗 ID (팀 그룹방 브리핑 등록용)
 
+📝 /할일 — 받은 TODO (번호 버튼으로 완료)
+📤 /지시 할 일 @이름 [날짜] — TODO 보내기 (과장·부과장·부장단)
+  예) /지시 연말 사진 정리 @이민욱 @강준혁 12/20
+🙋 /응답 — 아직 답 안 한 참석 확인 (버튼으로 답하기)
+🔎 /점검 — 내가 맡긴 일 중 확인할 것
+💬 /요청 — 나에게 온 확인 요청 (확인됨·답하기)
+🔍 /확인 내용 @이름 [날짜] — 확인 요청 보내기 (이름 없으면 내 메모)
+🏖 /부재 연차 12/24-12/26 [메모] — 연차·오전반차·오후반차·출장·교육·기타
+🎪 /행사 — 진행 중 행사 D-day·진행·내 할 일
+🗣 /면담 — 내 면담
+📢 /공지 — 최근 공지
+🗒 /일보 내용 — 오늘 일간 보고에 적기
+
 ✍️ / 없이 그냥 써도 돼요 (1:1 대화방): "내일 오후 3시~5시 촬영 연습" → 개인·과 일정·촬영 중 골라 등록
 📸 사진을 보내면 과제로 제출할 수 있어요 (앨범도 가능)
 📦 반납 버튼을 누르면 배터리·메모리·이상 유무를 체크하고 반납돼요
@@ -295,8 +308,12 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
       // 동적 import — tgFree가 이 파일의 파서를 쓰므로 순환 참조를 피한다
       case "/빈장비": case "/free": return await (await import("./tgFree")).listFree(user, args);
       case "/내예약": case "/mybookings": return await listMyReservations(user);
-      default:
+      default: {
+        // 2차 명령 (/할일·/지시·/응답·/점검·/요청·/확인·/부재·/행사·/면담·/공지·/일보) — 순환 참조를 피해 동적 import
+        const more = await (await import("./tgMore")).handleMoreCommand(cmd, user, args, chatId);
+        if (more !== null) return more;
         return `모르는 명령이에요: ${cmd}\n\n${HELP}`;
+      }
     }
   } catch (e) {
     console.error("[telegram] 명령 처리 오류:", e);

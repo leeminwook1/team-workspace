@@ -9,11 +9,11 @@ import { requireActiveUser, json } from "@/lib/api";
 import { canCreateDirective, canUseDirectives, isBoardRole } from "@/lib/permissions";
 import { directiveCreateSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
-import { notify } from "@/lib/notify";
 import { resolveDeptId } from "@/lib/dept";
 import { directiveScope } from "@/lib/directives";
 import { filterValidAssignees } from "@/lib/assignees";
 import { touchChanged } from "@/lib/changes";
+import { notifyDirectiveAssignees } from "@/lib/directiveDone";
 
 function serialize(d: any) {
   return {
@@ -115,7 +115,7 @@ export async function POST(req: Request) {
       const assignments = users.map((u) => ({ userId: u, note: d.assignments.find((a) => a.userId === u)?.note ?? "", done: false }));
       const c = await Directive.create({ title: d.title, body: d.body, teamId, priority: d.priority, dueDate: d.dueDate ? new Date(d.dueDate) : null, createdBy: user.id, assignments });
       ids.push(String(c._id));
-      await notifyAssignees(user, c, assignments, d.body);
+      await notifyDirectiveAssignees(user, c, assignments, d.body);
     }
     await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetType: "directive", targetTitle: d.title });
     return json({ id: ids[0], ids }, 201);
@@ -150,22 +150,7 @@ export async function POST(req: Request) {
   });
   await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetType: "directive", targetTitle: created.title });
 
-  await notifyAssignees(user, created, assignments, d.body);
+  await notifyDirectiveAssignees(user, created, assignments, d.body);
   return json({ id: String(created._id) }, 201);
 }
 
-// 받는 사람에게 알림 (각자 담당 내용 포함)
-async function notifyAssignees(user: { id: string; name?: string | null; role: any }, created: any, assignments: { userId: string; note: string }[], body: string) {
-  const due = created.dueDate
-    ? `\n⏰ ${new Date(created.dueDate).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric" })}까지`
-    : "";
-  for (const a of assignments) {
-    if (a.userId === user.id) continue;
-    await notify([a.userId], {
-      type: "directive",
-      title: `📝 새 TODO — ${created.title}`,
-      body: `${user.name ?? (isBoardRole(user.role) ? "부장단" : "과장")}님이 보냈어요${a.note ? `\n👉 ${a.note}` : ""}${body ? `\n${body.slice(0, 200)}` : ""}${due}`,
-      link: `/directives?q=${encodeURIComponent(created.title)}`,
-    });
-  }
-}

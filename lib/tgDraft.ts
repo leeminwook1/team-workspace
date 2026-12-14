@@ -13,7 +13,8 @@ export type Draft =
   | { kind: "photo"; group: string; files: { id: string; uid: string }[]; caption: string; at: Date }
   | { kind: "issue"; target: string; bits: string; at: Date }
   | { kind: "rsvpReason"; taskId: string; at: Date }
-  | { kind: "weekly"; pattern: WeeklyBusy; at: Date };
+  | { kind: "weekly"; pattern: WeeklyBusy; at: Date }
+  | { kind: "memoAnswer"; memoId: string; at: Date }; // /요청 [✍️ 답하기] — 다음 메시지가 답
 
 export async function getDraft(userId: string): Promise<Draft | null> {
   const u: any = await User.findById(userId).select("tgDraft").lean();
