@@ -140,6 +140,9 @@ const TaskSchema = new Schema(
     // 과 달력엔 자기 일정만, 부장단·관리자 달력엔 묶음을 하나로 보여준다
     linkGroup: { type: Schema.Types.ObjectId, default: null },
     allDepts: { type: Boolean, default: false }, // 🏢 전체 과 일정 (부장단·관리자가 올림) — 고치기·지우기는 부장단·관리자·올린 사람만
+    // 부장단·과장 모임 — 부장단 일정으로 두고 부장단 + 고른 과 과장(heads) / 과장·부과장(leads)에게만 참석 확인.
+    // 과원 달력엔 안 보이고, 물어본 과장은 달력·상세에서 본다 (app/api/tasks)
+    audience: { type: String, enum: ["", "heads", "leads"], default: "" },
 
     deletedAt: { type: Date, default: null }, // 소프트 삭제 — 30일 내 복구 가능, 이후 크론이 완전 삭제
   },

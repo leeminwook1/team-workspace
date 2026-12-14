@@ -977,6 +977,7 @@ function TaskFormModal({
   const [pipelineTouched, setPipelineTouched] = useState(false);
   // 참석 확인 — 새 단건 일정만. "모임" 카테고리를 고르면 자동으로 켬
   const [rsvpOn, setRsvpOn] = useState(false);
+  const [rsvpAudience, setRsvpAudience] = useState<"all" | "heads" | "leads">("all"); // 부장단·관리자 — 참석 확인 대상
   const [rsvpTouched, setRsvpTouched] = useState(false);
   // 촬영 가능 여부 묻기 — 새 단건 촬영을 담당자 없이 올릴 때 (기본 켬). 과원 전체에게 가능·불가를 묻고 담당자를 고른다
   const [availOn, setAvailOn] = useState(true);
@@ -1334,6 +1335,7 @@ function TaskFormModal({
             repeatDates: repeat === "dates" ? repeatDates.filter((x) => x > startDate) : undefined,
             certainty,
             pipelineOn: repeat === "none" ? pipelineOn : false, rsvpOn: repeat === "none" ? rsvpOn : false,
+            rsvpAudience: canMulti && repeat === "none" && rsvpOn && rsvpAudience !== "all" ? rsvpAudience : undefined,
             availOn: repeat === "none" && availOn && (pipelineOn || shootCat) && assignees.size === 0,
             // 다른 과의 같은 일정과 연결 — 지금도 비슷한 일정 목록에 있을 때만 (제목·시간을 바꿨으면 자동으로 풀린다)
             linkTo: repeat === "none" && linkTo && similar.some((x) => x.id === linkTo.id) ? linkTo.id : undefined,
@@ -1587,7 +1589,7 @@ function TaskFormModal({
               )}
               <div className="switch-row switch-click" style={pipelineAllowed && !wide ? { marginTop: 10 } : undefined} onClick={() => { setRsvpTouched(true); setRsvpOn(!rsvpOn); }}>
                 <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
-                  참석 확인 받기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>{allDepts ? "모든 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : multi ? "고른 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : "과원 전체에게 참석·불참 묻기"}</em>
+                  참석 확인 받기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>{canMulti && rsvpAudience !== "all" ? `부장단과 ${rsvpAudience === "heads" ? "과장" : "과장·부과장"}에게만 참석·불참 묻기 (과별로 모아 봐요)` : allDepts ? "모든 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : multi ? "고른 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : "과원 전체에게 참석·불참 묻기"}</em>
                 </span>
                 <button
                   type="button" role="switch" aria-checked={rsvpOn} aria-label="참석 확인 받기"
@@ -1596,6 +1598,20 @@ function TaskFormModal({
                   <span className="toggle-knob" />
                 </button>
               </div>
+              {/* 부장단·관리자 — 참석 대상: 과원 전체 / 부장단+과장만 / 부장단+과장·부과장 */}
+              {canMulti && rsvpOn && (
+                <div className="rsvp-aud">
+                  <span className="rsvp-aud-k">참석 대상</span>
+                  <div className="seg seg-fill">
+                    {([["all", "과원 전체"], ["heads", "부장단+과장"], ["leads", "과장·부과장까지"]] as const).map(([k, l]) => (
+                      <button type="button" key={k} className={rsvpAudience === k ? "on" : ""} onClick={() => setRsvpAudience(k)}>{l}</button>
+                    ))}
+                  </div>
+                  {rsvpAudience !== "all" && (
+                    <p className="pe-hint">부장단 일정으로 올라가고, 부장단과 {wide ? "고른 과" : "모든 과"} {rsvpAudience === "heads" ? "과장" : "과장·부과장"}에게만 참석을 물어요. 과원 달력엔 안 보이고, 응답은 과별로 모여요.</p>
+                  )}
+                </div>
+              )}
             </div>
           )}
           {/* 촬영 가능 여부 묻기 — 촬영인데 담당자를 아직 안 골랐을 때만 */}

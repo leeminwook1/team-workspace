@@ -54,7 +54,8 @@ async function detail(task: any, user: SessionUser) {
   }
   // 과별 — 일정 과마다 한 칸 (내 과 먼저)
   const depts = await getDepts();
-  const teamIds: string[] = (task.teamIds ?? []).map(String);
+  // 일정 과 + 물어본 과 — 부장단·과장 모임은 부장단 일정이지만 과마다 과장에게 물으니 그 과들도 칸으로
+  const teamIds: string[] = Array.from(new Set([...(task.teamIds ?? []).map(String), ...(task.rsvp?.askedTeams ?? []).map(String)]));
   const asked = new Set((task.rsvp.askedTeams ?? []).map(String));
   const mineFirst = [...teamIds].sort((a, b) => (a === String(user.teamId) ? -1 : b === String(user.teamId) ? 1 : 0));
   const teams = await Promise.all(mineFirst.map(async (tid) => ({

@@ -52,7 +52,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   const scope = visibleTeamIds(user);
   if (scope !== "all") {
     const ids = (t.teamIds ?? []).map((x: any) => String(x._id ?? x));
-    if (!ids.some((id: string) => scope.includes(id))) return json({ error: "조회 권한이 없습니다." }, 403);
+    const askedMe = !!t.audience && (t.rsvp?.targets ?? []).some((x: any) => String(x?._id ?? x) === user.id); // 부장단·과장 모임에 물어본 사람
+    if (!askedMe && !ids.some((id: string) => scope.includes(id))) return json({ error: "조회 권한이 없습니다." }, 403);
   }
 
   const linked: any[] = await Reservation.find({ relatedTaskId: t._id, status: { $in: ["booked", "pending"] } })

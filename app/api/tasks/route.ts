@@ -69,6 +69,18 @@ function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: str
 }
 
 
+/** 부장단·과장 모임 참석 대상 — 부장단 사람 + 고른 과의 과장(heads) / 과장·부과장(leads). 과별로 모아 보게 소속 과와 함께 */
+async function headsTargets(audience: "heads" | "leads", teams: string[], boardTeam: string): Promise<{ id: string; teamId: string }[]> {
+  const us: any[] = await User.find({
+    status: "active",
+    $or: [
+      { role: { $in: ["manager", "deputy", "secretary"] } },
+      { role: audience === "heads" ? "leader" : { $in: ["leader", "vice_leader"] }, teamId: { $in: teams } },
+    ],
+  }).select("_id teamId").lean();
+  return us.map((u) => ({ id: String(u._id), teamId: u.teamId ? String(u.teamId) : boardTeam }));
+}
+
 // GET /api/tasks?from=&to=&team= — 기간·팀별 업무 조회 (조회 범위는 역할에 따름)
 export async function GET(req: Request) {
   const { user, error } = await requireActiveUser();
@@ -96,7 +108,8 @@ export async function GET(req: Request) {
     if (team) q.teamIds = team;
   } else {
     if (scope.length === 0) return json({ tasks: [] });
-    q.teamIds = team && scope.includes(team) ? team : { $in: scope };
+    // 부장단·과장 모임에 물어본 사람은 우리 과 일정이 아니어도 본다
+    q.$or = [{ teamIds: team && scope.includes(team) ? team : { $in: scope } }, ...(team ? [] : [{ audience: { $in: ["heads", "leads"] }, "rsvp.targets": user.id }])];
   }
 
   Object.assign(q, certaintyScope(user)); // 제안 일정은 부장단·과장만
@@ -178,7 +191,9 @@ export async function POST(req: Request) {
     return json({ error: "일정을 등록할 권한이 없습니다." }, 403);
   }
   // 전체 과 일정 — 부장단·관리자. 일정은 하나(부장단 달력에 하나로), 모든 과 달력에 보이고 참석 확인은 과마다 따로 모은다
-  const allDepts = !!d.allDepts && isOrgUser(user);
+  let allDepts = !!d.allDepts && isOrgUser(user);
+  // 부장단·과장 모임 — 참석 확인을 부장단과 과장(·부과장)에게만. 일정은 부장단 일정 하나로 두고 과원 달력엔 올리지 않는다
+  const audience: "" | "heads" | "leads" = isOrgUser(user) && d.rsvpOn && (d.rsvpAudience === "heads" || d.rsvpAudience === "leads") ? d.rsvpAudience : "";
   if (allDepts && (d.pickedDepts?.length ?? 0) > 0) {
     // 여러 과 고르기 — 고른 과들에만 (활성·실제 과만, 고른 순서대로. 첫 과가 주관)
     const ok = new Set((await getDepts()).filter((x) => !x.isTest).map((x) => x.id));
@@ -191,6 +206,15 @@ export async function POST(req: Request) {
     // 공동 일정 — 주관 과의 협력 과만 함께 붙일 수 있다 (협력 과에 등록 권한이 없어도 된다)
     const partnerIds = await validPartners(deptId, d.partnerTeamIds);
     d.teamIds = [deptId, ...partnerIds];
+  }
+  // 모임 대상 과 — 전체 과·여러 과를 골랐으면 그 과들, 부장단 일정이면 모든 과, 다른 한 과면 그 과
+  let headTeams: string[] = [];
+  const boardTeam = user.teamId ? String(user.teamId) : String(deptId);
+  if (audience) {
+    const real = (await getDepts()).filter((x) => !x.isTest && x.id !== boardTeam).map((x) => x.id);
+    headTeams = (allDepts || d.teamIds.length > 1 ? d.teamIds.map(String) : String(deptId) === boardTeam ? real : [String(deptId)]).filter((id) => id !== boardTeam);
+    d.teamIds = [boardTeam];
+    allDepts = false;
   }
   if (new Date(d.endDate) < new Date(d.startDate)) {
     return json({ error: "종료가 시작보다 빠를 수 없습니다." }, 400);
@@ -218,6 +242,7 @@ export async function POST(req: Request) {
   const base = {
     ...fields,
     allDepts,
+    audience,
     certainty,
     assignees: validAssignees,
     categoryId: d.categoryId || null,
@@ -283,13 +308,13 @@ export async function POST(req: Request) {
     const askOn = availOn || rsvpOn;
     // 공동 촬영의 촬영 가능 여부는 과별로 — 올린 과에만 먼저 묻고, 협력 과는 그 과 과장이 일정 상세에서 [우리 과에 묻기]
     // 전체 과 일정은 모든 과에 한 번에 묻고, 응답은 과마다 따로 모은다
-    const split = (availOn && (d.teamIds ?? []).length > 1) || (allDepts && askOn);
+    const split = (availOn && (d.teamIds ?? []).length > 1) || (allDepts && askOn) || !!audience;
     const askTeams = split && !allDepts ? [deptId] : d.teamIds; // 모임 참석 확인은 공동 일정이면 두 과 모두
-    const withTeam = askOn ? await rsvpTargetsWithTeam(askTeams.map(String)) : [];
+    const withTeam = audience ? await headsTargets(audience, headTeams, boardTeam) : askOn ? await rsvpTargetsWithTeam(askTeams.map(String)) : [];
     const rsvpTargets = withTeam.map((x) => x.id);
     const rsvp = askOn ? {
       on: true, kind: availOn ? "shoot" : "meeting", targets: rsvpTargets, deadline: defaultRsvpDeadline(start), responses: [],
-      ...(split ? { split: true, askedTeams: allDepts ? d.teamIds.map(String) : [deptId], closedTeams: [], teamOf: Object.fromEntries(withTeam.map((x) => [x.id, x.teamId])) } : {}),
+      ...(split ? { split: true, askedTeams: audience ? Array.from(new Set(withTeam.map((x) => x.teamId))) : allDepts ? d.teamIds.map(String) : [deptId], closedTeams: [], teamOf: Object.fromEntries(withTeam.map((x) => [x.id, x.teamId])) } : {}),
     } : undefined;
     const doc: any = { ...base, startDate: start, endDate: end, ...(pipeline ? { pipeline } : {}), ...(rsvp ? { rsvp } : {}), ...(link ? { linkGroup: link.group } : {}) };
     await syncTeamPipes(doc); // 공동 일정 — 촬영 진행을 쓰는 협력 과에도 진행을 따로 만든다
