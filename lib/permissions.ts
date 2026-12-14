@@ -179,12 +179,12 @@ export function canSubmitAssignment(u: SessionUser, teamId: string) {
 
 // ── 개인 캘린더 ──
 // 본인 + 과장·부과장(자기 과원 것) + admin + (부장단은 과장·총교관·서무 것) 열람. 수정은 본인만.
-// 부장 개인 일정은 본인만 본다 (관리자·다른 부장단도 못 봄, 2026-12-14 요청)
+// 부장 개인 일정은 본인과 관리자만 본다 (다른 부장단은 못 봄, 2026-12-14 요청). 관리자는 전부
 export function canViewPersonalCalendar(viewer: SessionUser, target: { id: string; teamId: string | null; role?: Role }) {
   if (!isActive(viewer)) return false;
   if (String(viewer.id) === String(target.id)) return true;
-  if (target.role === "manager") return false;
   if (viewer.role === "admin") return true;
+  if (target.role === "manager") return false;
   // 부장단 → 과장 개인 캘린더, 부장단 안에서는 총교관·서무 것 (부과장·과원은 과장이 본다)
   if (BOARD_ROLES.includes(viewer.role) && (target.role === "leader" || target.role === "deputy" || target.role === "secretary")) return true;
   return isDeptLead(viewer.role) && viewer.teamId != null && target.teamId != null
