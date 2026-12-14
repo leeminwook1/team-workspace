@@ -58,7 +58,7 @@ const HELP = `📖 사용법
 /예약 장비명[, 장비명2] 날짜 [시간]
   예) /예약 캐논 R6, 배터리(7-1) 내일 14-16
 
-/오늘 · /내일 · /이번주 — 일정 조회 · /달력 — 이번 달 달력 그림
+/오늘 · /내일 · /이번주 — 일정 조회 · /달력 — 이번 달 우리 과 달력 그림 · /달력 전체 — 부장단이 전체 과로 올린 일정
 /주간보고 — 지난주 촬영 + 이번 주 촬영 예정 (날짜·장소·촬영 인원, 매주 월 09시 과장에게 자동 발송)
 /내일정 — 내가 담당인 업무 (번호 표시)
 /완료 3 — /내일정의 3번 업무 완료 처리 (제목 일부로도 가능)
@@ -294,7 +294,7 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
       case "/오늘": case "/today": return await listDay(user, 0);
       case "/내일": case "/tomorrow": return await listDay(user, 1);
       case "/이번주": case "/week": return await listWeek(user);
-      case "/달력": case "/month": return await (await import("./tgMonth")).sendMonthCalendar(user, chatId); // 이번 달 달력 그림
+      case "/달력": case "/month": return await (await import("./tgMonth")).sendMonthCalendar(user, chatId, /^(전체|all)/.test(args.trim()) ? "all" : "mine"); // 이번 달 달력 그림 — 우리 과 / 전체 과 일정
       case "/주간보고": case "/weekly": {
         // 우리 과 (부장단·관리자는 @과명, 없으면 촬영 진행을 쓰는 첫 과 — 부장단 소속은 촬영 과가 아니므로 건너뜀)
         const orgRole = ["admin", "manager", "deputy", "secretary"].includes(user.role);
@@ -780,7 +780,7 @@ async function createReservation(user: SessionUser, args: string): Promise<TgRep
 }
 
 // ── /오늘 /내일 ──
-async function listDay(user: SessionUser, offset: number): Promise<TgReply> {
+export async function listDay(user: SessionUser, offset: number, only?: "mine" | "all"): Promise<TgReply> {
   const kst = new Date(Date.now() + KST);
   const day = { y: kst.getUTCFullYear(), m: kst.getUTCMonth() + 1, d: kst.getUTCDate() + offset };
   const start = kstDate(day, 0, 0);
@@ -788,12 +788,16 @@ async function listDay(user: SessionUser, offset: number): Promise<TgReply> {
 
   const q: any = { startDate: { $lt: end }, endDate: { $gt: start } };
   const scope = visibleTeamIds(user);
-  if (scope !== "all") {
+  if (only === "all") q.allDepts = true; // /달력 전체의 날짜 버튼 — 전체 과 일정만
+  else if (scope !== "all") {
     if (scope.length === 0) return "소속 팀이 없어 조회할 일정이 없어요.";
     q.teamIds = { $in: scope };
   }
-  const tasks: any[] = await Task.find({ ...certaintyScope(user), ...q }).populate("teamIds", "name").sort({ allDay: -1, startDate: 1 }).limit(15).lean();
-  const label = offset === 0 ? "오늘" : "내일";
+  if (only === "mine") { q.allDepts = { $ne: true }; if (user.teamId) q.teamIds = String(user.teamId); } // /달력(우리 과)의 날짜 버튼
+  const tasks: any[] = await Task.find({ ...certaintyScope(user), ...q }).populate("teamIds", "name").sort({ allDay: -1, startDate: 1 }).limit(40).lean();
+  // 오늘·내일, 그 밖의 날(/달력 날짜 버튼)은 "12/13(토)"
+  const dk = new Date(start.getTime() + KST);
+  const label = offset === 0 ? "오늘" : offset === 1 ? "내일" : `${dk.getUTCMonth() + 1}/${dk.getUTCDate()}(${"일월화수목금토"[dk.getUTCDay()]})`;
   if (tasks.length === 0) return `${label}은 등록된 일정이 없어요. 🎉`;
 
   const lines = tasks.map((t) => {
@@ -816,10 +820,12 @@ async function listWeek(user: SessionUser): Promise<TgReply> {
 
   const q: any = { startDate: { $lt: end }, endDate: { $gt: start } };
   const scope = visibleTeamIds(user);
-  if (scope !== "all") {
+  if (only === "all") q.allDepts = true; // /달력 전체의 날짜 버튼 — 전체 과 일정만
+  else if (scope !== "all") {
     if (scope.length === 0) return "소속 팀이 없어 조회할 일정이 없어요.";
     q.teamIds = { $in: scope };
   }
+  if (only === "mine") { q.allDepts = { $ne: true }; if (user.teamId) q.teamIds = String(user.teamId); } // /달력(우리 과)의 날짜 버튼
   const tasks: any[] = await Task.find({ ...certaintyScope(user), ...q }).populate("teamIds", "name").sort({ allDay: -1, startDate: 1 }).limit(40).lean();
   if (tasks.length === 0) return "이번 주 등록된 일정이 없어요. 🎉";
 
