@@ -36,6 +36,7 @@ export async function notify(
     if (telegramEnabled() && !opts?.skipTelegram) {
       const linked: any[] = await User.find({
         _id: { $in: ids },
+        status: "active", // 비활성화한 계정에는 보내지 않는다
         telegramChatId: { $nin: ["", null] },
       }).select("telegramChatId notifyPrefs").lean();
       const prefKey = PREF_KEY[n.type ?? ""];

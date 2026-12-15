@@ -3,7 +3,7 @@ import { put, del } from "@vercel/blob";
 import { connectDB } from "@/lib/mongodb";
 import { Event } from "@/models/Event";
 import { json, requireActiveUser, badId, limitWrites } from "@/lib/api";
-import { canManageEventDoc } from "@/lib/permissions";
+import { canManageEventDoc, canOwnEvent } from "@/lib/permissions";
 import { blobEnabled } from "@/lib/assignmentPhotos";
 import { allowedType, FILE_CATS, MAX_FILE, MAX_EVENT_TOTAL } from "@/lib/eventFiles";
 import { thumbPath } from "@/lib/photoResize";
@@ -68,7 +68,8 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
   if (!ev) return json({ error: "행사를 찾을 수 없어요." }, 404);
   const f = (ev.files ?? []).find((x: any) => String(x._id) === fid);
   if (!f) return json({ error: "자료를 찾을 수 없어요." }, 404);
-  if (String(f.uploadedBy) !== user.id && !canManageEventDoc(user, (ev.teamIds ?? []).map(String))) return json({ error: "지울 권한이 없어요." }, 403);
+  // 올린 사람·행사 주인(주관 과·부장단·만든 사람)만 — 합류한 다른 과가 남의 원본을 지우던 문제 (보안 점검 2026-12-15)
+  if (String(f.uploadedBy) !== user.id && !canOwnEvent(user, ev)) return json({ error: "자료는 올린 사람이나 주관 과만 지울 수 있어요." }, 403);
   if (f.pathname && blobEnabled()) await del([f.pathname, thumbPath(f.pathname)]).catch(() => {});
   ev.files = ev.files.filter((x: any) => String(x._id) !== fid);
   await ev.save();

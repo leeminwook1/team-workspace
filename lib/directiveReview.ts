@@ -22,8 +22,8 @@ export async function sendReviewRequest(dir: any, doneBy: string) {
     link: `/directives?q=${encodeURIComponent(dir.title)}`,
   }, { skipTelegram: true });
   if (!telegramEnabled()) return;
-  const u: any = await User.findById(owner).select("telegramChatId").lean();
-  if (!u?.telegramChatId) return;
+  const u: any = await User.findById(owner).select("telegramChatId status").lean();
+  if (!u?.telegramChatId || u.status !== "active") return;
   const names = ((await User.find({ _id: { $in: (dir.assignments ?? []).map((a: any) => a.userId) } }).select("name").lean()) as any[]).map((x) => x.name);
   const buttons: TgButton[][] = [
     [{ text: "✅ 확인 완료", data: `dr:${String(dir._id)}:ok` }, { text: "↩ 다시 요청", data: `dr:${String(dir._id)}:no` }],

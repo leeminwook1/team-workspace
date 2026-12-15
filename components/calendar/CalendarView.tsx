@@ -2097,7 +2097,9 @@ function TaskDetailModal({
   const isLead = role === "leader" || role === "vice_leader";
   // 🏢 전체 과 일정 — 과장·부과장은 고치기·지우기 없이 자기 과 참석 확인만 관리
   const canEdit = isOrgEditor || (isLead && inTaskTeam && !task.allDepts) || isCreator;
-  const canDelete = role === "admin" || (task.allDepts && isOrgEditor) || (isLead && inTaskTeam && !task.allDepts) || isCreator;
+  // 삭제는 주관 과(첫 과)만 — 합류한 과는 고치기만 (서버 canDeleteTaskDoc과 같게)
+  const inHostTeam = user?.teamId != null && teamIds[0] === user.teamId;
+  const canDelete = role === "admin" || (task.allDepts && isOrgEditor) || (isLead && inHostTeam && !task.allDepts) || isCreator;
   const canRsvp = canEdit || (isLead && inTaskTeam);
   const isAssignee = task.assignees.some((a) => a.id === user?.id);
   const canStatus = canEdit || (role === "member" && inTaskTeam && isAssignee);

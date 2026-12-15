@@ -304,6 +304,10 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if ((seriesScope === "following" || seriesScope === "all") && task.recurrenceId) {
     const sq: any = { recurrenceId: task.recurrenceId, _id: { $ne: task._id }, deletedAt: null };
     if (seriesScope === "following") sq.startDate = { $gt: oldStart };
+    // 주관 과·올린 사람이 아니면(합류한 과) 우리 과가 붙은 회차에만 반영
+    if (!canEditTaskDoc(user, teamIds.slice(0, 1), task.createdBy ? String(task.createdBy) : null, !!task.allDepts)) {
+      sq.teamIds = user.teamId ?? new mongoose.Types.ObjectId(); // 과 없으면 아무 회차에도 안 맞게
+    }
     const siblings: any[] = await Task.find(sq).select("_id startDate status");
     const timeChanged2 = d.startDate !== undefined || d.endDate !== undefined || d.allDay !== undefined;
     const startDelta = task.startDate.getTime() - new Date(oldStart).getTime();

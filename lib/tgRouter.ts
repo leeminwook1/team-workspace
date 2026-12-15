@@ -26,6 +26,10 @@ export async function sendReply(chatId: string, reply: TgReply) {
   if (reply?.text) await sendTelegram(chatId, reply.text, { html: reply.html, buttons: reply.buttons });
 }
 
+const PRIVATE_CMDS = new Set([
+  "/할일", "/todo", "/요청", "/requests", "/면담", "/meetings", "/응답", "/rsvp", "/점검", "/review", "/내일정", "/mine", "/부재", "/absence",
+]);
+
 export async function routeMessage(msg: any) {
   const chatId = msg?.chat?.id ? String(msg.chat.id) : "";
   const fromId = msg?.from?.id ? String(msg.from.id) : undefined;
@@ -33,6 +37,16 @@ export async function routeMessage(msg: any) {
   const text: string | undefined = typeof msg.text === "string" ? msg.text : undefined;
 
   if (text?.startsWith("/")) {
+    // 그룹방에서 개인 목록(할 일·요청·면담·참석 확인·점검·부재)을 부르면 답은 개인 대화로 — 그룹 사람들에게 내용이 보이지 않게 (보안 점검 2026-12-15)
+    const cmd = text.split(/[\s@]/)[0].toLowerCase();
+    if (fromId && chatId !== fromId && PRIVATE_CMDS.has(cmd)) {
+      await connectDB();
+      if (await findLinkedUser(fromId)) {
+        await sendReply(fromId, await handleTelegramCommand(fromId, text, fromId));
+        await sendTelegram(chatId, "🔒 개인 내용이라 봇과의 1:1 대화로 보냈어요.");
+        return;
+      }
+    }
     await sendReply(chatId, await handleTelegramCommand(chatId, text, fromId));
     return;
   }

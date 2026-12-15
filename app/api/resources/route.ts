@@ -2,7 +2,8 @@ import { connectDB } from "@/lib/mongodb";
 import { Resource } from "@/models/Resource";
 import "@/models/ResourceCategory";
 import "@/models/Team";
-import "@/models/User";
+import { User } from "@/models/User";
+import mongoose from "mongoose";
 import { requireActiveUser, json } from "@/lib/api";
 import { canManageResourceOf, canOpenResourceAdmin } from "@/lib/permissions";
 import { resourceSchema } from "@/lib/validations";
@@ -61,6 +62,12 @@ export async function POST(req: Request) {
     ? (d.ownerTeamId && (await getDeptById(d.ownerTeamId)) ? d.ownerTeamId : null)
     : String(user.teamId); // 과장은 우리 과 장비만
   if (!canManageResourceOf(user, owner)) return json({ error: "자원 등록 권한이 없습니다." }, 403);
+  // 담당자 — 과장은 우리 과 사람만 (수정과 같게. 다른 과 사람이 반납 처리 권한을 얻던 문제)
+  const mgr = (d as any).managerId;
+  if (mgr && user.role !== "admin") {
+    const m: any = mongoose.isValidObjectId(mgr) ? await User.findById(mgr).select("teamId").lean() : null;
+    if (!m || String(m.teamId) !== String(owner)) return json({ error: "담당자는 우리 과 사람만 지정할 수 있어요." }, 400);
+  }
   const r = await Resource.create({ ...d, ownerTeamId: owner });
   return json({ id: String(r._id) }, 201);
 }

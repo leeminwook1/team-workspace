@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
 import { Event } from "@/models/Event";
 import { json, requireActiveUser, badId } from "@/lib/api";
-import { canManageEventDoc } from "@/lib/permissions";
+import { canManageEventDoc, canOwnEvent } from "@/lib/permissions";
 import { cleanBlocks } from "@/lib/eventFiles";
 import { touchChanged } from "@/lib/changes";
 
@@ -37,7 +37,7 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   if (cur) { cur.title = title; cur.blocks = blocks; cur.updatedBy = user.id; cur.updatedAt = new Date(); ev.markModified("docs"); }
   else {
     if ((ev.docs ?? []).length >= 20) return json({ error: "문서는 행사당 20개까지예요." }, 400);
-    ev.docs.push({ title, blocks, updatedBy: user.id, updatedAt: new Date() });
+    ev.docs.push({ title, blocks, createdBy: user.id, updatedBy: user.id, updatedAt: new Date() });
   }
   await ev.save();
   await touchChanged("event");
@@ -52,6 +52,10 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
   const docId = new URL(req.url).searchParams.get("doc") ?? "";
   const { ev, err } = await load(params.id, user);
   if (err) return err;
+  // 지우기는 만든 사람·행사 주인(주관 과·부장단·만든 사람)만 — 동의 없이 합류한 과가 남의 문서를 지우던 문제 (보안 점검 2026-12-15)
+  const doc = (ev.docs ?? []).find((d: any) => String(d._id) === docId);
+  if (!doc) return json({ error: "문서를 찾을 수 없어요." }, 404);
+  if (String(doc.createdBy ?? "") !== user.id && !canOwnEvent(user, ev)) return json({ error: "문서는 만든 사람이나 주관 과만 지울 수 있어요." }, 403);
   ev.docs = (ev.docs ?? []).filter((d: any) => String(d._id) !== docId);
   await ev.save();
   await touchChanged("event");

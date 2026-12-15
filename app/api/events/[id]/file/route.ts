@@ -38,10 +38,13 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   }
   const r = await get(f.pathname, { access: "private" }).catch(() => null);
   if (!r || r.statusCode !== 200) return json({ error: "파일을 찾을 수 없어요." }, 404);
-  const inline = isImage(f.contentType) || isPdf(f.contentType);
+  // 올릴 때 브라우저가 보낸 형식을 그대로 믿지 않는다 — 그림·PDF만 그 형식으로, 나머지는 내려받기 전용 (보안 점검 2026-12-15)
+  const inline = (isImage(f.contentType) && !/svg/i.test(f.contentType)) || isPdf(f.contentType);
   return new Response(r.stream, {
     headers: {
-      "Content-Type": f.contentType || "application/octet-stream",
+      "Content-Type": inline ? f.contentType : "application/octet-stream",
+      ...(isPdf(f.contentType) ? {} : { "Content-Security-Policy": "sandbox" }), // PDF는 sandbox면 크롬 뷰어가 안 열림
+      "X-Content-Type-Options": "nosniff",
       "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
       ...cache,
     },

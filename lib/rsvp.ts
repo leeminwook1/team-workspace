@@ -171,7 +171,7 @@ export async function sendRsvpRequest(t: any, userIds: string[], opts?: { remind
   }, { skipTelegram: true });
 
   if (!telegramEnabled()) return;
-  const linked: any[] = await User.find({ _id: { $in: userIds }, telegramChatId: { $nin: ["", null] } }).select("telegramChatId").lean();
+  const linked: any[] = await User.find({ _id: { $in: userIds }, status: "active", telegramChatId: { $nin: ["", null] } }).select("telegramChatId").lean();
   if (linked.length === 0) return;
   const sent: { userId: string; chatId: string; messageId: number }[] = [];
   const names = t.rsvp?.split ? await teamNames() : null;

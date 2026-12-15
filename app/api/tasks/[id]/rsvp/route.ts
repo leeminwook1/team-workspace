@@ -220,6 +220,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
 
   // ── 한 번에 묻기 (모임 참석 확인·한 과 일정) ──
+  // 🏢 전체 과 일정을 한 번에 켜기·다시 알림은 부장단·관리자·올린 사람만 — 아무 과장이 전 직원에게 알림 보내던 문제 (보안 점검 2026-12-15)
+  // (과별 묻기는 위에서 자기 과 몫만 관리)
+  if (!canEditTaskDoc(user, teamIds, task.createdBy ? String(task.createdBy) : null, !!task.allDepts)) {
+    return json({ error: "전체 과 일정의 참석 확인은 부장단이 관리해요." }, 403);
+  }
   // 담당자 지정 — 촬영 가능 여부에서 고른 사람 (응답과 무관하게 대상자면 지정 가능)
   if (typeof body.assign === "string") {
     const uid = body.assign;

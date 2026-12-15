@@ -7,6 +7,7 @@ const UserSchema = new Schema(
   {
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true },
+    mustChangePassword: { type: Boolean, default: false }, // 관리자가 임시 비밀번호를 발급하면 true — 본인이 바꿀 때까지 화면 위에 안내
     name: { type: String, required: true, trim: true },
     role: {
       type: String,

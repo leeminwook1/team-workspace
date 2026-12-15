@@ -135,8 +135,8 @@ export async function GET(_req: Request, { params }: { params: { token: string }
     headers: {
       "Content-Type": "text/calendar; charset=utf-8",
       "Content-Disposition": 'attachment; filename="chq.ics"',
-      // 캘린더 앱이 수 시간 간격으로 읽어감 — 5분 캐시로 서버 부담 최소화
-      "Cache-Control": "public, s-maxage=300, max-age=300",
+      // 캘린더 앱이 수 시간 간격으로 읽어감 — 개인 일정이라 공유 캐시(CDN)에는 두지 않는다 (주소 재발급 즉시 막히게)
+      "Cache-Control": "private, max-age=300",
     },
   });
 }

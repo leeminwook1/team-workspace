@@ -62,6 +62,8 @@ export function canSeeNote(u: SessionUser, m: any) {
   if (!isActive(u)) return false;
   if (u.role === "admin") return true;
   if (String(m.hostId?._id ?? m.hostId) === u.id) return true;
+  // 면담받은 사람은 과장이어도 못 본다 — 부장단이 과장을 면담하면 면담이 그 과 소속이 돼 본인 메모를 보던 문제 (보안 점검 2026-12-15)
+  if (String(m.guestId?._id ?? m.guestId) === u.id) return false;
   return u.role === "leader" && String(u.teamId) === String(m.teamId);
 }
 /** 면담 고치기(시간 정하기·취소·메모) — 면담한 사람, 그 과 과장, 관리자 */

@@ -12,7 +12,12 @@ const m = envText.match(/^MONGODB_URI\s*=\s*"?([^"\r\n]+)"?/m);
 if (!m) throw new Error(".env.local 에서 MONGODB_URI 를 찾지 못했습니다.");
 const uri = m[1];
 
-const ADMIN = { email: "admin@team.com", password: "admin1234!", name: "최고관리자" };
+// 초기 관리자 비밀번호 — 공개 저장소라 코드에 적지 않는다. SEED_ADMIN_PW 로 주거나, 없으면 무작위로 만들어 화면에 한 번 보여준다
+const ADMIN = {
+  email: "admin@team.com",
+  password: process.env.SEED_ADMIN_PW || (await import("crypto")).randomBytes(9).toString("base64url"),
+  name: "최고관리자",
+};
 
 const TEAMS = [
   { name: "사진", slug: "photo", color: "#e8951b" },

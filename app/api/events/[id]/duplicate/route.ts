@@ -14,7 +14,7 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
   if (error) return error;
 
   await connectDB();
-  const src: any = await Event.findById(params.id).lean();
+  const src: any = await Event.findOne({ _id: params.id, deletedAt: null }).lean(); // 삭제한 행사는 복제하지 않는다
   if (!src) return json({ error: "행사를 찾을 수 없습니다." }, 404);
   if (!canManageEventDoc(user, (src.teamIds ?? []).map(String))) return json({ error: "행사를 복제할 권한이 없습니다." }, 403);
 

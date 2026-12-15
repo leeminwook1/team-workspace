@@ -26,6 +26,7 @@ export async function PATCH(req: Request) {
     const ok = await bcrypt.compare(d.currentPassword, me.passwordHash);
     if (!ok) return json({ error: "현재 비밀번호가 일치하지 않습니다." }, 400);
     me.passwordHash = await bcrypt.hash(d.newPassword, 10);
+    me.mustChangePassword = false;
   }
 
   // 텔레그램 — 여기서는 연동 해제만 (연결은 /연동 코드·미니 앱에서 텔레그램 본인 확인을 거쳐서만)

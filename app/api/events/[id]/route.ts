@@ -12,6 +12,7 @@ import { notify } from "@/lib/notify";
 import { touchChanged } from "@/lib/changes";
 import { EVENT_TEMPLATES, milestoneDate } from "@/lib/eventTemplates";
 import { canSeeItem, cleanVis } from "@/lib/itemVisibility";
+import { filterValidAssignees } from "@/lib/assignees";
 import type { SessionUser } from "@/lib/permissions";
 
 function serializeFull(e: any, u?: SessionUser) {
@@ -192,7 +193,33 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.ongoing !== undefined) ev.ongoing = d.ongoing;
   if (d.onHold !== undefined) ev.onHold = d.onHold;
   if (d.stage !== undefined) ev.stage = d.stage;
+  const prevManagerId = ev.managerId ? String(ev.managerId) : ""; // 아래 담당자 검사에서 '원래 있던 사람' 판단용 (바꾸기 전 값)
   if (d.managerId !== undefined) ev.managerId = d.managerId || null; // 총괄 책임자
+  // 목록 전체 비우기(있던 것 → 0)는 행사 주인만 — 할 일(items)과 같은 규칙. 합류한 과가 포지션·식순·마일스톤을 통째로 지우던 문제 (보안 점검 2026-12-15)
+  {
+    const wipes =
+      (d.positions !== undefined && d.positions.length === 0 && (ev.positions ?? []).length > 0) ||
+      (d.program !== undefined && d.program.length === 0 && (ev.program ?? []).length > 0) ||
+      (d.milestones !== undefined && d.milestones.length === 0 && (ev.milestones ?? []).some((m: any) => canSeeItem(user, m)));
+    if (wipes && !canDeleteEvent(user, ev)) return json({ error: "목록 전체를 비우려면 행사 삭제 권한이 필요합니다." }, 403);
+  }
+  // 담당자·포지션·총괄 — 이 행사에 합류한 과(부장단 포함)의 활성 사용자만. 아무 사용자 ID로 알림·내 캘린더 끼워 넣기 차단
+  {
+    const ids = new Set<string>();
+    if (d.managerId) ids.add(d.managerId);
+    for (const p of d.positions ?? []) for (const u of p.userIds ?? []) ids.add(u);
+    for (const it of d.items ?? []) if (it.assigneeId) ids.add(it.assigneeId);
+    const evTeamIds = (ev.teamIds ?? []).map(String);
+    if (ids.size && evTeamIds.length) { // 과 없는 행사는 예전처럼
+      const okIds = new Set(await filterValidAssignees(Array.from(ids).filter((x) => mongoose.isValidObjectId(x)), evTeamIds, { board: true }));
+      // 이미 들어 있던 사람은 그대로 허용 (예전 데이터·과를 옮긴 사람 때문에 저장이 막히지 않게)
+      for (const p of ev.positions ?? []) for (const u of p.userIds ?? []) okIds.add(String(u));
+      for (const it of ev.items ?? []) if (it.assigneeId) okIds.add(String(it.assigneeId));
+      if (prevManagerId) okIds.add(prevManagerId);
+      const bad = Array.from(ids).filter((x) => !okIds.has(x));
+      if (bad.length) return json({ error: "이 행사에 합류한 과 사람만 지정할 수 있어요." }, 400);
+    }
+  }
   // 마일스톤 — 통째로 갱신 (_id 유지). 행사일 기준(offset)이 아니면 날짜를 직접
   if (d.milestones !== undefined) {
     const prevDone = new Map((ev.milestones ?? []).map((m: any) => [String(m._id), m.doneAt]));

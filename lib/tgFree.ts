@@ -8,7 +8,7 @@ import { findConflicts, findUnavailableResources, postCreateGuard } from "./task
 import { logActivity, reservationLabel } from "./activity";
 import { touchChanged } from "./changes";
 import { resolveDeptId } from "./dept";
-import { resourceScope, foreignResources } from "./resourceAccess";
+import { resourceScope, foreignResources, tooLongReservation, MAX_RESERVATION_DAYS } from "./resourceAccess";
 import { ownOrSharedFilter } from "./scope";
 import { parseDateToken, parseTimeToken, kstDate, fmtT, type TgReply } from "./telegramCommands";
 
@@ -87,6 +87,8 @@ export async function handleBookSetCallback(p: { user: SessionUser; chatId: stri
   if (!teamId) { await answerCallback(p.callbackId, "어느 과 예약인지 정할 수 없어요. 공용 세트는 웹에서 과를 골라 예약해주세요."); return; }
   if (!canReserve(p.user, teamId)) { await answerCallback(p.callbackId, "이 과 장비를 예약할 권한이 없어요."); return; }
   if (endAt.getTime() < Date.now()) { await answerCallback(p.callbackId, "이미 지난 시간이에요."); return; }
+  // 웹·/예약과 같은 최대 기간 — /빈장비 1/1-12/31 버튼으로 세트를 1년 묶던 문제 (보안 점검 2026-12-15)
+  if (tooLongReservation(startAt, endAt)) { await answerCallback(p.callbackId, `예약은 한 번에 ${MAX_RESERVATION_DAYS}일까지예요.`); return; }
 
   const ids: string[] = (set.resourceIds ?? []).map(String);
   if ((await foreignResources(ids, teamId)).length) { await answerCallback(p.callbackId, "다른 과 전용 장비가 들어 있는 세트예요."); return; }

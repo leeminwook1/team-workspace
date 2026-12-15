@@ -15,7 +15,7 @@ import {
 } from "./permissions";
 import { taskWindow, findConflicts, conflictMessage, syncTaskReservations, postCreateGuard, cancelTaskReservations, returnTaskReservations, findUnavailableResources, unavailableMessage } from "./taskReservations";
 import { logActivity, reservationLabel } from "./activity";
-import { rateLimit } from "./rateLimit";
+import { rateLimit, isBlocked, recordFailure } from "./rateLimit";
 import { notify } from "./notify";
 import { touchChanged } from "./changes";
 import { NOT_LINKED, NOT_LINKED_SHORT } from "./tgUser";
@@ -329,8 +329,14 @@ async function linkAccount(chatId: string, code: string): Promise<string> {
   // 무차별 대입 방어 — 같은 챗에서 10분 내 5회 초과 시 차단
   const rl = await rateLimit(`tglink:${chatId}`, 5, 10 * 60 * 1000);
   if (!rl.ok) return `❌ 시도 횟수를 초과했어요. ${Math.ceil(rl.retryAfterSec / 60)}분 후 다시 시도해주세요.`;
+  // 전체 실패 상한 — 텔레그램 계정을 여러 개 써서 대화방별 제한을 우회하는 무차별 대입 차단 (보안 점검 2026-12-15)
+  const GLOBAL_KEY = "tglink:all-fail";
+  if (await isBlocked(GLOBAL_KEY, 30)) return "❌ 지금은 연동 시도가 너무 많아요. 잠시 후(최대 30분) 다시 시도해주세요.";
   const u: any = await User.findOne({ tgLinkCode: code, tgLinkCodeExp: { $gt: new Date() } });
-  if (!u) return "❌ 코드가 틀렸거나 만료됐어요 (10분 유효). 다시 발급받아 보내 주세요.";
+  if (!u) {
+    await recordFailure(GLOBAL_KEY, 30 * 60 * 1000);
+    return "❌ 코드가 틀렸거나 만료됐어요 (10분 유효). 다시 발급받아 보내 주세요.";
+  }
   // 한 텔레그램 = 한 계정 — 같은 챗이 다른 계정에 남아 있으면 해제 (등록자 오인 방지)
   await User.updateMany({ _id: { $ne: u._id }, telegramChatId: chatId }, { $set: { telegramChatId: "" } });
   u.telegramChatId = chatId;

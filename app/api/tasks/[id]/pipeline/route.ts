@@ -27,7 +27,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const teamIds = (task.teamIds ?? []).map(String);
   const assignees = (task.assignees ?? []).map(String);
   const createdBy = task.createdBy ? String(task.createdBy) : null;
-  const canEdit = canEditTaskDoc(user, teamIds, createdBy);
+  const canEdit = canEditTaskDoc(user, teamIds, createdBy, !!task.allDepts); // 🏢 전체 과 일정의 진행 켜기·마감은 부장단·올린 사람만
   const canStep = canEdit || canChangeStatusAny(user, teamIds, assignees);
 
   // 어느 과 진행인지 — 일정에 붙은 과만

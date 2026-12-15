@@ -17,7 +17,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const task: any = await Task.findById(params.id);
   if (!task) return json({ error: "일정을 찾을 수 없어요." }, 404);
   const isAssignee = (task.assignees ?? []).some((a: any) => String(a) === user.id);
-  if (!isAssignee && !canEditTaskDoc(user, (task.teamIds ?? []).map(String), task.createdBy ? String(task.createdBy) : null)) {
+  if (!isAssignee && !canEditTaskDoc(user, (task.teamIds ?? []).map(String), task.createdBy ? String(task.createdBy) : null, !!task.allDepts)) {
     return json({ error: "담당자나 일정을 고칠 수 있는 사람만 체크해요." }, 403);
   }
   const work = task.work ?? [];

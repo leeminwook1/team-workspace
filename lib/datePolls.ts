@@ -135,7 +135,7 @@ export async function sendPollRequests(p: any, userIds: string[], creatorName: s
     link: "/polls",
   }, { skipTelegram: true });
   if (!telegramEnabled()) return;
-  const users: any[] = await User.find({ _id: { $in: userIds }, telegramChatId: { $nin: ["", null] } }).select("telegramChatId").lean();
+  const users: any[] = await User.find({ _id: { $in: userIds }, status: "active", telegramChatId: { $nin: ["", null] } }).select("telegramChatId").lean();
   const sent: { userId: string; chatId: string; messageId: number }[] = [];
   await Promise.allSettled(users.map(async (u) => {
     const uid = String(u._id);

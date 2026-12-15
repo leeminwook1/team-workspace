@@ -60,7 +60,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
     unreadNoticeCount(user),
     getDeptById(user.teamId),
     pendingCollabCount(user).catch(() => 0),
-    User.findById(user.id).select("mobileNav").lean().catch(() => null) as Promise<any>,
+    User.findById(user.id).select("mobileNav mustChangePassword").lean().catch(() => null) as Promise<any>,
   ]);
   // 브랜드 — 소속 과 이름 (부장단·관리자는 앱 이름)
   const brandName = myDept?.name ?? APP_NAME;
@@ -132,7 +132,15 @@ export default async function MainLayout({ children }: { children: React.ReactNo
         </div>
       </header>
 
-      <main className="main"><TgOpenWeb />{children}</main>
+      <main className="main">
+        <TgOpenWeb />
+        {meNav?.mustChangePassword && (
+          <Link href="/settings" className="banner-warn" style={{ display: "block", margin: "0 0 12px", padding: "10px 14px", borderRadius: 12, background: "var(--warn-bg, #fff4e5)", color: "var(--warn-fg, #b25e00)", fontWeight: 600, textDecoration: "none" }}>
+            🔑 임시 비밀번호로 로그인했어요. 내 계정에서 새 비밀번호로 바꿔 주세요 →
+          </Link>
+        )}
+        {children}
+      </main>
       <ErrorReporter />
 
       {/* ── 모바일 하단 탭바 ── */}

@@ -62,6 +62,7 @@ const EventDocSchema = new Schema(
   {
     title: { type: String, required: true, trim: true, maxlength: 100 },
     blocks: { type: Schema.Types.Mixed, default: [] }, // [{ type: "text", text } | { type: "table", rows: string[][] }]
+    createdBy: { type: Schema.Types.ObjectId, ref: "User", default: null }, // 만든 사람 — 지우기는 만든 사람·행사 주인만
     updatedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     updatedAt: { type: Date, default: Date.now },
   },

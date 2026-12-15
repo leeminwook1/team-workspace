@@ -19,7 +19,8 @@ export async function GET(req: Request) {
   const from = new Date(url.searchParams.get("from") ?? "");
   const to = new Date(url.searchParams.get("to") ?? "");
   // 최소 2자 — 짧은 질의로 광범위 스캔·열거하는 것 차단
-  if (title.trim().length < 2 || isNaN(from.getTime()) || isNaN(to.getTime()) || to <= from) {
+  // 기간은 등록하려는 일정 길이 정도(최대 31일) — 1년치를 훑어 다른 과 일정 번호·제목을 모으는 것 차단 (보안 점검 2026-12-15)
+  if (title.trim().length < 2 || isNaN(from.getTime()) || isNaN(to.getTime()) || to <= from || to.getTime() - from.getTime() > 31 * 86_400_000) {
     return json({ similar: [] });
   }
 

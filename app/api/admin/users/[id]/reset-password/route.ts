@@ -30,6 +30,7 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
 
   const tempPassword = generateTempPassword();
   target.passwordHash = await bcrypt.hash(tempPassword, 10);
+  target.mustChangePassword = true; // 로그인하면 바꾸라는 안내가 계속 뜬다
   await target.save();
 
   await logActivity({

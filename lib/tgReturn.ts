@@ -66,7 +66,8 @@ export async function handleReturnCallback(p: { user: SessionUser; chatId: strin
   const list = await loadTarget(p.user, target);
   if (list.length === 0) {
     await answerCallback(p.callbackId, "반납할 장비가 없어요 (이미 반납됐거나 권한이 없어요).");
-    await editTelegramMessage(p.chatId, p.messageId, "✅ 반납할 장비가 없어요. 이미 반납 처리됐거나 반납 권한이 없는 예약이에요.");
+    // 그룹방(챗 ID 음수)에서는 메시지를 고치지 않는다 — 권한 없는 사람이 남의 반납 메시지를 지워 버리지 못하게
+    if (!p.chatId.startsWith("-")) await editTelegramMessage(p.chatId, p.messageId, "✅ 반납할 장비가 없어요. 이미 반납 처리됐거나 반납 권한이 없는 예약이에요.");
     return;
   }
 

@@ -310,7 +310,8 @@ export function canEditTaskDoc(u: SessionUser, teamIds: string[], createdById: s
 }
 export function canDeleteTaskDoc(u: SessionUser, teamIds: string[], createdById: string | null, allDepts = false) {
   if (allDepts) return (isActive(u) && ORG_ROLES.includes(u.role)) || isCreator(u, createdById);
-  return canDeleteTaskAny(u, teamIds) || isCreator(u, createdById);
+  // 삭제는 주관 과(teamIds[0])만 — 합류한 과는 함께 고칠 수는 있어도 지우지는 못한다 (보안 점검 2026-12-15)
+  return canDeleteTaskAny(u, teamIds.slice(0, 1)) || isCreator(u, createdById);
 }
 export function canChangeStatusAny(u: SessionUser, teamIds: string[], assigneeIds: string[]) {
   return teamIds.some((id) => canChangeStatus(u, id, assigneeIds));
