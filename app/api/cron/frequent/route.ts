@@ -7,10 +7,12 @@ import { sendWeeklyChecks } from "@/lib/tgWeekly";
 import { sendMinutesPrompts, sendMeetingDayGuides } from "@/lib/minutesPrompt";
 import { autoCompletePastTasks } from "@/lib/autoDone";
 import { sendTeamBriefs, waitForBriefTime } from "@/lib/teamBrief";
+import { claimDailyRun, runDailyJobs } from "@/lib/dailyJobs";
 
 export const maxDuration = 300; // 8:57 실행분이 9시까지 기다릴 수 있게
 
-// GET /api/cron/frequent — 30분마다 (GitHub Actions .github/workflows/cron-frequent.yml 이 호출).
+// GET /api/cron/frequent — 30분마다 (cron-job.org가 호출, GitHub Actions cron-frequent.yml은 예비).
+//  · 9시 실행분: 과 그룹방 아침 브리핑 + 하루 한 번 아침 알림 묶음(lib/dailyJobs) — Vercel 하루 1번 크론은 빠진 날만
 // Vercel 무료 요금제 크론은 하루 1번뿐이라 시간 맞춤 알림은 외부에서 부른다. Authorization: Bearer <CRON_SECRET> 필수.
 //  · 오전 촬영 전날 저녁 안내 (19~22시 사이 실행분)
 //  · 촬영 끝나고 30분 뒤 진행 버튼·장비 반납 체크리스트
@@ -26,7 +28,12 @@ export async function GET(req: Request) {
   }
   await connectDB();
   // 과 그룹방 아침 브리핑 — 8:57 실행분은 9시까지 기다렸다가 보낸다 (하루 한 번, lib/teamBrief)
-  const morning = (await waitForBriefTime()) ? await sendTeamBriefs() : 0;
+  const nineOk = await waitForBriefTime();
+  const morning = nineOk ? await sendTeamBriefs() : 0;
+  // 하루 한 번 아침 알림 묶음 (오늘 마감·촬영 당일·예약·주간 보고 등) — 9시 실행분이 돌리고 하루 한 번만 (lib/dailyJobs)
+  const daily = nineOk && (await claimDailyRun())
+    ? await runDailyJobs().catch((e) => ({ error: String(e?.message ?? e) })) // 실패해도 아래 30분 알림은 계속
+    : null;
   const eve = await sendEveningBriefs();
   const wrap = await sendWrapPrompts();
   const meet = await sendMeetingReminders(); // 면담 전날·1시간 전
@@ -34,5 +41,5 @@ export async function GET(req: Request) {
   const minutesAsk = await sendMinutesPrompts(); // 회의 끝나고 30분 뒤 — 회의록 쓰기
   const minutesGuide = await sendMeetingDayGuides(); // 회의 당일 시작 무렵 — 회의록은 여기서 (안건 포함)
   const autoDone = await autoCompletePastTasks(); // 밤(KST 0~6시) — 어제까지 끝난 확정 일정 자동 완료
-  return json({ ok: true, teamBriefings: morning, autoDone, eveningBriefs: eve, wrapPrompts: wrap, meetingReminders: meet, weeklyChecks: week, minutesPrompts: minutesAsk, minutesGuides: minutesGuide });
+  return json({ ok: true, teamBriefings: morning, daily, autoDone, eveningBriefs: eve, wrapPrompts: wrap, meetingReminders: meet, weeklyChecks: week, minutesPrompts: minutesAsk, minutesGuides: minutesGuide });
 }
