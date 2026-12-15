@@ -27,10 +27,10 @@ import { AppSetting } from "@/models/AppSetting";
 const DAILY_KEY = "dailyJobsOn";
 export const DAILY_HOUR = 9;
 
-/** 오늘(KST) 아직 안 돌렸고 9시가 지났으면 표시를 잡고 true — 이미 돌렸거나 이르면 false */
+/** 오늘(KST) 아직 안 돌렸고 9~12시 사이면 표시를 잡고 true — 이미 돌렸거나 이르면 false */
 export async function claimDailyRun(): Promise<boolean> {
   const k = new Date(Date.now() + 9 * 3600_000);
-  if (k.getUTCHours() < DAILY_HOUR) return false;
+  if (k.getUTCHours() < DAILY_HOUR || k.getUTCHours() >= 12) return false; // 아침에만 (늦은 실행이 오후에 마감 알림을 보내지 않게)
   const today = `${k.getUTCFullYear()}-${String(k.getUTCMonth() + 1).padStart(2, "0")}-${String(k.getUTCDate()).padStart(2, "0")}`;
   try {
     const r = await AppSetting.updateOne({ key: DAILY_KEY, value: { $ne: today } }, { $set: { value: today } }, { upsert: true });
