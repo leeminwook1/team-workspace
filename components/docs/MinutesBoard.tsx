@@ -9,6 +9,7 @@ import { useConfirm } from "@/components/ConfirmProvider";
 import { LoadError } from "@/components/LoadError";
 import { Icon } from "@/components/icons";
 import { useAutoRefresh } from "@/components/useAutoRefresh";
+import "./minutes.css";
 
 // 회의록 — 양식(관리자 > 양식 관리)을 골라 항목별로 채운다.
 // 부장단·관리자는 모든 과 회의록 + 과 밖 회의(부장단 회의), 그 외는 우리 과·내가 참석·내가 쓴 회의록
@@ -96,7 +97,18 @@ export default function MinutesBoard({ teams, seesAll }: { teams: Team[]; seesAl
       </div>
 
       {loading ? <p className="muted-note">불러오는 중…</p> : loadErr ? <LoadError onRetry={load} /> : list.length === 0 ? (
-        <p className="muted-note">{q ? "찾는 회의록이 없어요." : "아직 회의록이 없어요. 오른쪽 위 ‘회의록 쓰기’로 시작하세요."}</p>
+        q || team ? <p className="muted-note">{q ? `‘${q}’에 맞는 회의록이 없어요.` : "이 회의 회의록이 아직 없어요."}</p> : (
+          <div className="card mn-intro">
+            <b>아직 회의록이 없어요</b>
+            <p>회의에서 나온 이야기·정한 것·할 일을 양식에 맞춰 남겨 두는 곳이에요. 우리 과 사람과 참석자가 나중에 다시 찾아볼 수 있어요.</p>
+            <ul>
+              <li>📅 달력의 회의·모임 일정에서 <b>📝 회의록</b>을 누르면 제목·날짜·참석자·안건이 채워져서 열려요.</li>
+              <li>✅ <b>할 일</b> 칸에 <code>· 포스터 시안 · 홍길동 · 12/20</code>처럼 적으면 저장한 뒤 담당자에게 TODO로 보낼 수 있어요.</li>
+              <li>💾 쓰다가 창을 닫아도 이 기기에 임시 저장돼요.</li>
+            </ul>
+            <button className="btn btn-primary btn-sm" onClick={() => setEdit("new")}><Icon name="plus" size={15} strokeWidth={2.4} /> 첫 회의록 쓰기</button>
+          </div>
+        )
       ) : (
         <div className="mn-list">
           {list.map((m) => (
@@ -175,6 +187,7 @@ function MinutesEditor({ initial, draft, teams, seesAll, onClose, onSaved }: {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [restored, setRestored] = useState(false); // 임시 저장본을 불러왔는지
+  const [tplLoaded, setTplLoaded] = useState(!!initial); // 양식(항목 칸) 불러왔는지
   const [mention, setMention] = useState<{ i: number; q: string } | null>(null); // @이름 자동완성 중인 칸
   const refs = useRef<(HTMLTextAreaElement | null)[]>([]);
 
@@ -212,10 +225,15 @@ function MinutesEditor({ initial, draft, teams, seesAll, onClose, onSaved }: {
         const def = t.find((x) => x.isDefault) ?? t[0];
         // 일정에 적은 안건은 '안건' 칸에 미리 넣는다
         if (def) { setTplId(def.id); setSections(def.sections.map((s) => ({ title: s.title, body: draft?.agenda && /안건/.test(s.title) ? draft.agenda : "", hint: s.hint }))); }
+        else setSections([{ title: "내용", body: draft?.agenda ?? "", hint: "회의에서 나온 이야기·정한 것" }]);
       }
       restoreLocal();
       loadedRef.current = true;
-    }).catch(() => { loadedRef.current = true; });
+      setTplLoaded(true);
+    }).catch(() => {
+      if (!initial) setSections([{ title: "내용", body: draft?.agenda ?? "", hint: "회의에서 나온 이야기·정한 것" }]);
+      loadedRef.current = true; setTplLoaded(true);
+    });
     fetch("/api/users").then((r) => r.json()).then((d) => setPeople(d.users ?? [])).catch(() => {});
   }, [initial]);
 
@@ -358,6 +376,7 @@ function MinutesEditor({ initial, draft, teams, seesAll, onClose, onSaved }: {
               </div>
             );
           })}
+          {!tplLoaded && <p className="muted-note">양식 불러오는 중…</p>}
           {err && <p className="err-msg">{err}</p>}
           <div className="modal-actions">
             <button type="button" className="btn btn-line" onClick={onClose}>취소</button>

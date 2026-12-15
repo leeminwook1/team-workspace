@@ -229,7 +229,7 @@ async function absenceAdd(user: SessionUser, args: string): Promise<TgReply> {
   const start = ymd(range.start), end = half ? start : ymd(range.end);
   if (end < start) return "끝나는 날이 시작보다 빨라요.";
   const dup = await Absence.findOne({ userId: user.id, startDate: { $lte: new Date(end) }, endDate: { $gte: new Date(start) } }).lean();
-  if (dup) return "그 기간에 이미 등록된 부재가 있어요. (웹 → 과원 일정에서 확인)";
+  if (dup) return "그 기간에 이미 등록된 부재가 있어요. (웹 → 달력 위 🏖 부재에서 확인)";
   const note = after.slice(1).join(" ").slice(0, 200);
   await Absence.create({ userId: user.id, teamId: user.teamId ?? null, type, startDate: new Date(start), endDate: new Date(end), note, createdBy: user.id });
   await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetType: "absence", targetTitle: `${user.name} ${ABSENCE_LABEL[type]} (${start}~${end})` });
