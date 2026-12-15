@@ -43,7 +43,10 @@ export async function GET() {
     .populate("createdBy", "name").sort({ status: 1, createdAt: -1 }).limit(50).lean();
   const ids = Array.from(new Set(list.flatMap((p) => (p.targets ?? []).map(String))));
   const names = new Map(((await User.find({ _id: { $in: ids } }).select("name").lean()) as any[]).map((u) => [String(u._id), u.name]));
-  return json({ canCreate: canCreatePoll(user), polls: list.map((p) => serialize(p, user, names)) });
+  const canCreate = canCreatePoll(user);
+  // 만들 때 "우리 과 N명에게 물어봐요" 안내용
+  const teamSize = canCreate ? (await rsvpTargetIds([String(user.teamId)])).length : 0;
+  return json({ canCreate, teamSize, meId: user.id, polls: list.map((p) => serialize(p, user, names)) });
 }
 
 // POST /api/polls — { title, candidates: [{ start, allDay }], durationMin?, location?, note?, deadline? }
@@ -62,10 +65,12 @@ export async function POST(req: Request) {
     .map((c: any) => ({ start: new Date(c?.start), allDay: !!c?.allDay }))
     .filter((c: any) => !isNaN(c.start.getTime()) && c.start.getTime() > Date.now() - 86_400_000)
     .sort((a: any, b: any) => a.start.getTime() - b.start.getTime())
+    .filter((c: any, i: number, arr: any[]) => i === 0 || c.start.getTime() !== arr[i - 1].start.getTime()) // 같은 시각 두 번은 하나로
     .slice(0, 10);
   if (candidates.length < 2) return json({ error: "후보 날짜를 2개 이상 넣어 주세요." }, 400);
   const durationMin = Math.min(720, Math.max(15, Number(body?.durationMin) || 120));
   const deadline = body?.deadline ? new Date(body.deadline) : null;
+  if (deadline && !isNaN(deadline.getTime()) && deadline.getTime() < Date.now()) return json({ error: "응답 마감이 이미 지났어요." }, 400);
 
   await connectDB();
   const targets = await rsvpTargetIds([String(user.teamId)]);

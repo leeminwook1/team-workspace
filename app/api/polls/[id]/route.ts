@@ -4,6 +4,7 @@ import { User } from "@/models/User";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { touchChanged } from "@/lib/changes";
 import { notify } from "@/lib/notify";
+import { cleanPlaceUrl } from "@/lib/meetings";
 import {
   canSeePoll, canManagePoll, setPick, decidePoll, refreshPollMessages, sendPollRequests, answered,
 } from "@/lib/datePolls";
@@ -12,6 +13,7 @@ import {
 //  pick { idx, v: "y"|"n"|"m" }  내 응답 (같은 걸 다시 누르면 지움)
 //  decide { idx }                이 날로 정하기 → 과 달력에 모임 + 참석 확인 (만든 사람·과장·부과장)
 //  remind                        아직 안 알려 준 사람에게 다시 묻기
+//  edit { title?, location?, locationUrl?, note?, deadline? }  고치기 (진행 중일 때만 · 후보 날짜는 못 바꿈)
 //  cancel                        취소
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
   { const bad = badId(params.id); if (bad) return bad; }
@@ -54,13 +56,34 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     await sendPollRequests(p, pending, creator?.name ?? "", true);
     return json({ ok: true, sent: pending.length });
   }
+  if (body?.action === "edit") {
+    if (p.status !== "open") return json({ error: "진행 중인 날짜 정하기만 고칠 수 있어요." }, 409);
+    if (typeof body.title === "string") {
+      const t = body.title.trim().slice(0, 120);
+      if (!t) return json({ error: "모임 이름을 적어 주세요." }, 400);
+      p.title = t;
+    }
+    if (typeof body.location === "string") p.location = body.location.trim().slice(0, 120);
+    if (typeof body.locationUrl === "string") p.locationUrl = cleanPlaceUrl(body.locationUrl);
+    if (typeof body.note === "string") p.note = body.note.trim().slice(0, 500);
+    if ("deadline" in (body ?? {})) {
+      const d = body.deadline ? new Date(body.deadline) : null;
+      if (d && isNaN(d.getTime())) return json({ error: "마감 날짜가 올바르지 않아요." }, 400);
+      if (d && (!p.deadline || +d !== +p.deadline)) p.remindedAt = null; // 마감이 바뀌면 마감 날 아침 알림 다시
+      p.deadline = d;
+    }
+    await p.save();
+    await refreshPollMessages(p);
+    await touchChanged("poll");
+    return json({ ok: true });
+  }
   if (body?.action === "cancel") {
     if (p.status !== "open") return json({ error: "진행 중인 날짜 정하기가 아니에요." }, 409);
     p.status = "cancelled";
     await p.save();
     await refreshPollMessages(p);
     const told = (p.responses ?? []).map((r: any) => String(r.userId)).filter((id: string) => id !== user.id);
-    await notify(told, { type: "poll", title: `📅 ${p.title} 날짜 정하기가 취소됐어요`, body: "", link: "/polls" });
+    await notify(told, { type: "poll", title: `📅 ${p.title} 날짜 정하기가 취소됐어요`, body: "", link: `/polls?id=${p._id}` });
     await touchChanged("poll");
     return json({ ok: true });
   }

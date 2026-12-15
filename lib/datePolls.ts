@@ -85,8 +85,9 @@ export function tally(p: any) {
     return { y, n, m, none: targets.length - y - n - m };
   });
 }
-/** 응답했나 (한 후보라도 직접 고름) */
-export const answered = (p: any, userId: string) => (p.responses ?? []).some((x: any) => String(x.userId) === userId);
+/** 응답했나 (한 후보라도 직접 고름 — 다 지우면 다시 '아직') */
+export const answered = (p: any, userId: string) =>
+  (p.responses ?? []).some((x: any) => String(x.userId) === userId && (x.picks ?? []).some((v: any) => v === "y" || v === "n" || v === "m"));
 
 // ── 텔레그램 ──
 function pollText(p: any, userId: string, creatorName: string) {
@@ -121,7 +122,7 @@ function pollButtons(p: any, userId: string): TgButton[][] | undefined {
   ]);
   const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
   rows.push(...placeBtn);
-  if (base) rows.push([{ text: "🔗 웹에서 보기", url: `${base}/polls` }]);
+  if (base) rows.push([{ text: "🔗 웹에서 보기", url: `${base}/polls?id=${id}` }]);
   return rows;
 }
 
@@ -132,7 +133,7 @@ export async function sendPollRequests(p: any, userIds: string[], creatorName: s
     type: "poll",
     title: `${reminder ? "⏰ 아직 안 알려 주셨어요 — " : "📅 "}${p.title} 날짜 정하기`,
     body: (p.candidates ?? []).map((c: any) => `· ${candLabel(c)}`).join("\n"),
-    link: "/polls",
+    link: `/polls?id=${p._id}`,
   }, { skipTelegram: true });
   if (!telegramEnabled()) return;
   const users: any[] = await User.find({ _id: { $in: userIds }, status: "active", telegramChatId: { $nin: ["", null] } }).select("telegramChatId").lean();
@@ -155,16 +156,37 @@ export async function refreshPollMessages(p: any, onlyUser?: string) {
   ));
 }
 
-/** 응답 기록 — 한 후보 (m은 mongoose 문서) */
+/** 응답 기록 — 한 후보 (p는 mongoose 문서)
+ *  여러 날짜를 빠르게 눌러도(웹·텔레그램 동시) 서로 덮어쓰지 않게 그 칸만 원자적으로 바꾼다. 끝나면 p를 최신으로 맞춘다. */
 export async function setPick(p: any, userId: string, idx: number, v: Pick) {
-  const cur = picksOf(p, userId);
-  cur[idx] = cur[idx] === v ? "" : v; // 같은 걸 다시 누르면 지움
-  const r = (p.responses ?? []).find((x: any) => String(x.userId) === userId);
-  if (r) { r.picks = cur; r.at = new Date(); }
-  else p.responses.push({ userId, picks: cur, at: new Date() });
-  if (!(p.targets ?? []).some((t: any) => String(t) === userId)) p.targets.push(userId); // 대상이 아니던 과원도 응답하면 넣는다
-  p.markModified("responses");
-  await p.save();
+  const at = new Date();
+  const key = `picks.${idx}`;
+  // 같은 걸 다시 누르면 지움
+  const cleared = await DatePoll.updateOne(
+    { _id: p._id, responses: { $elemMatch: { userId, [key]: v } } },
+    { $set: { [`responses.$.${key}`]: "", "responses.$.at": at } }
+  );
+  if (cleared.modifiedCount === 0) {
+    const set = await DatePoll.updateOne(
+      { _id: p._id, "responses.userId": userId },
+      { $set: { [`responses.$.${key}`]: v, "responses.$.at": at } }
+    );
+    if (set.matchedCount === 0) {
+      // 처음 응답 — 일정 있어 미리 '불가'로 채운 값에서 시작
+      const first = picksOf(p, userId);
+      first[idx] = first[idx] === v ? "" : v; // 일정 있어 미리 불가였던 칸에 불가를 누르면 지움 (예전과 같게)
+      const pushed = await DatePoll.updateOne(
+        { _id: p._id, "responses.userId": { $ne: userId } },
+        { $push: { responses: { userId, picks: first, at } } }
+      );
+      if (pushed.modifiedCount === 0) { // 그 사이 다른 요청이 먼저 만들었으면 그 칸만
+        await DatePoll.updateOne({ _id: p._id, "responses.userId": userId }, { $set: { [`responses.$.${key}`]: v, "responses.$.at": at } });
+      }
+    }
+  }
+  await DatePoll.updateOne({ _id: p._id }, { $addToSet: { targets: userId } }); // 대상이 아니던 과원도 응답하면 넣는다
+  const fresh: any = await DatePoll.findById(p._id).select("responses targets").lean();
+  if (fresh) { p.responses = fresh.responses; p.targets = fresh.targets; }
 }
 
 /** 날짜 정하기 — 과 달력에 모임 일정 + 참석 확인 (가능 → 참석, 불가 → 불참으로 미리 채움) */
