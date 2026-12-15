@@ -110,11 +110,22 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   // 동시 편집 막기 — 마지막으로 불러온(또는 내가 저장한) 시점. 저장할 때 함께 보낸다
   const baseRef = useRef<string | undefined>(undefined);
   const [conflict, setConflict] = useState("");
+  const [saveErr, setSaveErr] = useState(""); // 저장 실패 — 조용히 되돌아가던 것을 위에 알린다
+  // 저장은 한 줄로 세워 차례로 보내고, 저장 중에 받은(또는 저장 전에 출발한) 목록은 버린다.
+  // 느린 서버에서 할 일을 추가하자마자 자동 새로고침이 옛 목록을 덮어써 할 일이 사라지고,
+  // 그 상태로 다른 할 일을 체크하면 새 할 일이 서버에서도 지워지던 것 (QA 12/15)
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const pendingSaves = useRef(0);
+  const saveGen = useRef(0);
+  const [saving, setSaving] = useState(false);
   const load = useCallback(async () => {
+    if (pendingSaves.current > 0) return; // 저장이 끝나면 마지막 저장이 다시 불러온다
+    const gen = saveGen.current;
     try {
       const res = await fetch(`/api/events/${eventId}`);
       if (!res.ok) throw new Error(String(res.status));
       const e = (await res.json()).event;
+      if (gen !== saveGen.current || pendingSaves.current > 0) return; // 그사이 저장이 있었다 — 옛 목록
       baseRef.current = e?.updatedAt;
       setEv(e);
       setLoadErr(false);
@@ -172,20 +183,28 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   }, [filtered]);
 
   // 행사 저장 — 불러온 시점을 함께 보내고, 다른 사람이 먼저 고쳤으면(409) 알리고 최신으로 다시 불러온다
-  const saveEvent = useCallback(async (body: any): Promise<Response | null> => {
-    const res = await fetch(`/api/events/${eventId}`, {
-      method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...body, baseUpdatedAt: baseRef.current }),
-    }).catch(() => null);
-    if (res?.status === 409) {
-      const d = await res.clone().json().catch(() => ({}));
-      if (d?.conflict) setConflict(d.error);
-    } else if (res?.ok) {
-      setConflict("");
-      const d = await res.clone().json().catch(() => ({}));
-      if (d?.updatedAt) baseRef.current = d.updatedAt;
-    }
-    return res;
+  const saveEvent = useCallback((body: any): Promise<Response | null> => {
+    pendingSaves.current++; saveGen.current++; setSaving(true);
+    const run = saveQueue.current.then(async () => {
+      const res = await fetch(`/api/events/${eventId}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, baseUpdatedAt: baseRef.current }),
+      }).catch(() => null);
+      if (res?.status === 409) {
+        const d = await res.clone().json().catch(() => ({}));
+        if (d?.conflict) setConflict(d.error);
+      } else if (res?.ok) {
+        setConflict(""); setSaveErr("");
+        const d = await res.clone().json().catch(() => ({}));
+        if (d?.updatedAt) baseRef.current = d.updatedAt;
+      } else {
+        const d = res ? await res.clone().json().catch(() => ({})) : {};
+        setSaveErr(d?.error ?? (res ? "저장하지 못했어요. 잠시 후 다시 해 주세요." : "네트워크 오류로 저장하지 못했어요."));
+      }
+      return res;
+    });
+    saveQueue.current = run.catch(() => null);
+    return run.finally(() => { if (--pendingSaves.current === 0) setSaving(false); });
   }, [eventId]);
 
   const persist = useCallback(async (items: Item[]) => {
@@ -200,19 +219,15 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
     load();
   }, [saveEvent, load]);
 
-  const [posErr, setPosErr] = useState("");
   const persistPositions = useCallback(async (positions: Position[]) => {
-    setPosErr("");
     setEv((prev) => (prev ? { ...prev, positions } : prev));
-    const res = await saveEvent({ positions: positions.map((p) => ({ id: p.id, name: p.name, note: p.note, userIds: p.people.map((x) => x.id) })) });
-    if (!res?.ok && res?.status !== 409) setPosErr((await res?.json().catch(() => null))?.error ?? "포지션을 저장하지 못했어요.");
+    await saveEvent({ positions: positions.map((p) => ({ id: p.id, name: p.name, note: p.note, userIds: p.people.map((x) => x.id) })) });
     load();
   }, [saveEvent, load]);
 
-  // 행사 필드 하나 바꾸기 (단계·총괄·마일스톤·템플릿)
+  // 행사 필드 하나 바꾸기 (단계·총괄·마일스톤·템플릿) — 실패 문구는 saveEvent가 위에 띄운다
   const patchEvent = useCallback(async (body: any) => {
-    const res = await saveEvent(body);
-    if (!res?.ok && res?.status !== 409) setPosErr((await res?.json().catch(() => null))?.error ?? "저장하지 못했어요.");
+    await saveEvent(body);
     load();
   }, [saveEvent, load]);
   async function applyTemplate(t: EventType) {
@@ -319,11 +334,31 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
 
   return (
     <div className="events">
-      {ev.parent ? (
-        <Link href={`/events/${ev.parent.id}`} className="ev-back"><Icon name="chevronL" size={15} /> {ev.parent.title}</Link>
-      ) : (
-        <Link href="/events" className="ev-back"><Icon name="chevronL" size={15} /> 행사 목록</Link>
-      )}
+      {/* 맨 윗줄 — 뒤로 · (저장 중) · 수정 · 관리. 복제·보류·종료·삭제는 관리 메뉴 안에 (삭제가 늘 수정 옆에 보이고, 모바일에선 버튼 다섯 개가 한 줄을 차지하던 것) */}
+      <div className="evd-top">
+        {ev.parent ? (
+          <Link href={`/events/${ev.parent.id}`} className="ev-back"><Icon name="chevronL" size={15} /> {ev.parent.title}</Link>
+        ) : (
+          <Link href="/events" className="ev-back"><Icon name="chevronL" size={15} /> 행사 목록</Link>
+        )}
+        {saving && <span className="evd-saving" role="status">저장 중…</span>}
+        {canManage && (
+          <div className="evd-actions">
+            <button className="btn btn-line btn-sm" onClick={() => setEditEvent(true)}>수정</button>
+            <MoreMenu>
+              {(close) => <>
+                <button type="button" role="menuitem" disabled={actBusy} onClick={() => { close(); duplicateEvent(); }}>📋 복제<small>할 일·문서 틀을 복사해 새 행사로</small></button>
+                {canOwn && <>
+                  <button type="button" role="menuitem" onClick={() => { close(); patchEvent({ onHold: !ev.onHold }); }}>{ev.onHold ? "▶ 보류 풀기" : "⏸ 보류"}<small>{ev.onHold ? "다시 진행 중으로" : "잠시 멈춤 — 목록 아래로 내려가요"}</small></button>
+                  <button type="button" role="menuitem" disabled={actBusy} onClick={() => { close(); toggleClosed(); }}>{ev.closedAt ? "↩ 재개" : "✅ 행사 종료"}<small>{ev.closedAt ? "다시 진행 중으로" : "끝난 행사로 보관해요"}</small></button>
+                  <hr />
+                  <button type="button" role="menuitem" className="danger" disabled={actBusy} onClick={() => { close(); deleteEvent(); }}>🗑 삭제</button>
+                </>}
+              </>}
+            </MoreMenu>
+          </div>
+        )}
+      </div>
 
       {/* 헤더 — 제목 + D-day, 아래에 날짜·장소·집합·내 포지션 칩 */}
       <div className="evd-head">
@@ -333,6 +368,10 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
             {ev.onHold ? <span className="kb-dday past">⏸ 보류</span> : ev.ongoing && !ev.eventDate ? <span className="kb-dday far">상시</span> : dday && <span className={`kb-dday ${dday.tone}`}>{dday.label}</span>}
           </div>
           <div className="evd-meta">
+            {/* 행사일이 없으면 다음 할 일을 바로 — 날짜가 있어야 D-n 마일스톤·달력 올리기가 된다 */}
+            {!ev.eventDate && !ev.ongoing && (canManage
+              ? <button type="button" className="evd-chip evd-chip-todo" onClick={() => setEditEvent(true)}><Icon name="calendar" size={14} />행사일 정하기</button>
+              : <span className="evd-chip"><Icon name="calendar" size={14} />날짜 미정</span>)}
             {ev.eventDate && <span className="evd-chip"><Icon name="calendar" size={14} />{new Date(ev.eventDate).toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" })}</span>}
             {ev.location && <span className="evd-chip"><Icon name="mapPin" size={14} />{ev.location}</span>}
             {(ev.meetTime || ev.meetPlace) && <span className="evd-chip"><Icon name="clock" size={14} />집합 {[fmtMeet(ev.meetTime), ev.meetPlace].filter(Boolean).join(" · ")}</span>}
@@ -343,20 +382,23 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
             </button>
           </div>
         </div>
-        {canManage && (
-          <div className="evd-actions">
-            <button className="btn btn-line btn-sm" onClick={() => setEditEvent(true)}>수정</button>
-            <button className="btn btn-line btn-sm" disabled={actBusy} onClick={duplicateEvent}>복제</button>
-            {canOwn && <>
-              <button className="btn btn-line btn-sm" onClick={() => patchEvent({ onHold: !ev.onHold })}>{ev.onHold ? "보류 풀기" : "보류"}</button>
-              <button className="btn btn-line btn-sm" disabled={actBusy} onClick={toggleClosed}>{ev.closedAt ? "재개" : "종료"}</button>
-              <button className="btn btn-danger btn-sm" disabled={actBusy} onClick={deleteEvent}>삭제</button>
-            </>}
-          </div>
-        )}
       </div>
 
+      {/* 종료·보류 안내 — 어느 탭에서든 맨 위에 (개요 아래에 끼어 있어 다른 탭에선 묻히던 것) */}
+      {ev.closedAt && (
+        <p className="pc-banner evd-state">
+          <Icon name="check" size={14} /> 종료된 행사예요 ({new Date(ev.closedAt).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })} 종료)
+          {canOwn && <button type="button" className="evd-link" disabled={actBusy} onClick={toggleClosed}>재개</button>}
+        </p>
+      )}
+      {!ev.closedAt && ev.onHold && (
+        <p className="pc-banner evd-state">
+          ⏸ 보류 중인 행사예요
+          {canOwn && <button type="button" className="evd-link" onClick={() => patchEvent({ onHold: false })}>보류 풀기</button>}
+        </p>
+      )}
       {conflict && <p className="err-msg evp-conflict" role="alert">⚠ {conflict}</p>}
+      {saveErr && <p className="err-msg evp-conflict" role="alert">⚠ {saveErr}</p>}
       {/* 프로젝트 요약 — 단계 + 전체·과별 진행 (과를 누르면 그 과 할 일로) */}
       <div className="card evp-summary">
         <StageBar stage={ev.stage ?? "plan"} closed={!!ev.closedAt} canEdit={canOwn && !ev.closedAt}
@@ -409,12 +451,6 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
         />
       )}
 
-      {ev.closedAt && (
-        <p className="pc-banner" style={{ marginBottom: 12 }}>
-          <Icon name="check" size={14} /> 종료된 행사입니다 ({new Date(ev.closedAt).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })} 종료)
-        </p>
-      )}
-
       {/* 당일 — 알아야 할 내용 · 포지션 · 식순 (넓은 화면에선 나란히, 비어 있으면 작게) */}
       {tab === "day" && <div className="evd-grid">
         {(() => {
@@ -456,7 +492,6 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
               <h2>🎯 포지션{ev.positions.length > 0 && <span className="evd-count">{ev.positions.length}</span>}</h2>
               {canManage && <button className="evd-link" onClick={() => setPositionsOpen(true)}>{ev.positions.length ? "편집" : "+ 배치"}</button>}
             </div>
-            {posErr && <p className="err-msg">{posErr}</p>}
             {ev.positions.length === 0 ? (
               <p className="evd-empty">중앙·상수·하수·부감·3층처럼 촬영 당일 서 있을 위치에 사람을 정해요.</p>
             ) : (
@@ -550,7 +585,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
           onToggle={(it) => setStatus(it, it.status === "done" ? "todo" : "done")}
         />
       ) : view === "board" ? (
-        <div className="kanban">
+        <div className="kanban kanban-5">
           {COLS.map((c, ci) => (
             <div
               key={c.key}
@@ -570,7 +605,8 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
                 </span>
               </div>
               <div className="kb-cards">
-                {byCol[c.key].length === 0 && <div className="kb-empty">{dragOver === c.key ? "여기에 놓기" : "비어 있음"}</div>}
+                {/* 빈 칸 — 끌고 있을 때만 놓을 자리를 보여 준다 (추가 버튼이 있는데 '비어 있음' 상자까지 겹쳐 보이던 것) */}
+                {byCol[c.key].length === 0 && (dragId || !canAddItem) && <div className="kb-empty">{dragOver === c.key ? "여기에 놓기" : dragId ? "여기로 옮기기" : "비어 있음"}</div>}
                 {byCol[c.key].map((it) => (
                   <ItemCard
                     key={it.id} item={it} colIdx={ci} canManage={canEditItem(it)}
@@ -651,7 +687,7 @@ function ItemCard({
       {(item.assignee || due) && (
         <div className="kb-card-meta">
           {due && <span className={`due-badge${due.overdue ? " overdue" : due.soon ? " soon" : ""}`}>{due.overdue ? "지연 " : ""}{due.label}</span>}
-          {item.assignee && <span>· {item.assignee.name}</span>}
+          {item.assignee && <span>{due ? "· " : "👤 "}{item.assignee.name}</span>}
         </div>
       )}
       {item.note && <div className="kb-card-note">{item.note}</div>}
@@ -712,19 +748,20 @@ function ItemModal({
               </div>
             </div>
           )}
+          {/* 담당자·마감일을 나란히 (담당자 칸만 반쪽으로 덩그러니 있던 것) */}
           <div className="form-grid-2">
             <div className="field">
               <label>담당자</label>
               <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
-                <option value="">없음</option>
+                <option value="">정하지 않음</option>
                 {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 {item?.assignee && !members.some((m) => m.id === item.assignee!.id) && <option value={item.assignee.id}>{item.assignee.name}</option>}
               </select>
             </div>
-          </div>
-          <div className="field">
-            <label>마감일 (선택)</label>
-            <DateField value={dueDate} onChange={(v) => setDueDate(v)} clearable placeholder="마감일 없음" />
+            <div className="field">
+              <label>마감일 <em className="evf-opt">선택</em></label>
+              <DateField value={dueDate} onChange={(v) => setDueDate(v)} clearable placeholder="마감일 없음" />
+            </div>
           </div>
           <div className="field">
             <label>상태</label>
@@ -735,8 +772,8 @@ function ItemModal({
             </div>
           </div>
           <div className="field">
-            <label>메모 (선택)</label>
-            <textarea value={note} onChange={(e) => setNote(e.target.value)} />
+            <label>메모 <em className="evf-opt">선택</em></label>
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="참고할 내용·링크" />
           </div>
           <div className="field">
             <label>공개 범위</label>
@@ -751,7 +788,8 @@ function ItemModal({
           <div className="detail-actions">
             {onDelete && <button type="button" className="btn btn-danger btn-sm" onClick={onDelete}>삭제</button>}
             <div className="detail-actions-right">
-              <button className="btn btn-primary btn-sm">저장</button>
+              <button type="button" className="btn btn-line btn-sm" onClick={onClose}>취소</button>
+              <button className="btn btn-primary btn-sm">{item ? "저장" : "추가"}</button>
             </div>
           </div>
         </form>
@@ -905,10 +943,31 @@ function PositionsModal({ initial, members, onClose, onSave }: {
           )}
           {err && <p className="err-msg">{err}</p>}
           <div className="modal-actions">
+            <button type="button" className="btn btn-line" onClick={onClose}>취소</button>
             <button className="btn btn-primary">저장</button>
           </div>
         </form>
       </div>
+    </div>
+  );
+}
+
+/* ── 관리 메뉴 — 바깥을 누르거나 Esc면 닫힌다 ── */
+function MoreMenu({ children }: { children: (close: () => void) => React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: Event) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  return (
+    <div className="evd-more" ref={ref}>
+      <button type="button" className="btn btn-line btn-sm" aria-haspopup="menu" aria-expanded={open} aria-label="행사 관리 메뉴" onClick={() => setOpen((v) => !v)}>관리 <span aria-hidden>▾</span></button>
+      {open && <div className="evd-more-menu" role="menu">{children(() => setOpen(false))}</div>}
     </div>
   );
 }
@@ -922,6 +981,9 @@ function EventShareBar({ ev, allTeams, canJoin, pickTeam, onChanged }: {
   const [pick, setPick] = useState(""); // 부장단·관리자: 합류시킬 과
   const joinedIds = new Set(ev.teams.map((t) => t.id));
   const notJoined = allTeams.filter((t) => !joinedIds.has(t.id));
+  // 고를 수 있는 과 = 합류한 과 + 나머지 (목록에 없는 과가 합류해 있으면 이름이 빠져 '달력에 올리기'만 보이던 것)
+  const pickable = [...ev.teams, ...notJoined];
+  const teamName = (id?: string) => pickable.find((t) => t.id === id)?.name ?? "";
   const onCal = new Set(ev.onCalendar ?? []);
 
   async function call(key: string, url: string, body: any) {
@@ -949,9 +1011,9 @@ function EventShareBar({ ev, allTeams, canJoin, pickTeam, onChanged }: {
       <div className="evd-share-actions">
         {canJoin && (pickTeam ? notJoined.length > 0 && (
           <>
-            <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="과 선택">
-              <option value="">과 선택…</option>
-              {allTeams.map((t) => <option key={t.id} value={t.id}>{t.name}{joinedIds.has(t.id) ? " (합류)" : ""}</option>)}
+            <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="과 선택 — 합류시키거나 달력에 올릴 과">
+              <option value="">과 고르기…</option>
+              {pickable.map((t) => <option key={t.id} value={t.id}>{t.name}{joinedIds.has(t.id) ? " (합류함)" : " — 합류시키기"}</option>)}
             </select>
             {pick && !joinedIds.has(pick) && (
               <button className="btn btn-primary btn-xs" disabled={!!busy} onClick={() => call("join", `/api/events/${ev.id}/join`, { teamId: pick })}>{busy === "join" ? "합류 중…" : "이 과 합류"}</button>
@@ -962,7 +1024,7 @@ function EventShareBar({ ev, allTeams, canJoin, pickTeam, onChanged }: {
         ))}
         {ev.eventDate && (ev.joined || pickTeam) && !myOnCal && (
           <button className="btn btn-line btn-xs" disabled={!!busy} onClick={() => call("team", `/api/events/${ev.id}/calendar`, { target: "team", teamId: calTeam })}>
-            📅 {pickTeam && calTeam ? `${allTeams.find((t) => t.id === calTeam)?.name ?? ""} ` : "우리 과 "}달력에 올리기
+            📅 {pickTeam && calTeam ? `${teamName(calTeam)} ` : "우리 과 "}달력에 올리기
           </button>
         )}
         {ev.eventDate && (

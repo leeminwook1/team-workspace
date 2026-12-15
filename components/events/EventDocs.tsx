@@ -87,7 +87,7 @@ export default function EventDocs({ eventId, docs, files, canEdit, meId, onChang
       <section className="card evd-card">
         <div className="evd-card-head">
           <h2>📎 자료{files.length > 0 && <span className="evd-count">{files.length}</span>}</h2>
-          <span className="evdoc-used">{fmtSize(used)} / {fmtSize(MAX_EVENT_TOTAL)}</span>
+          {used > 0 && <span className="evdoc-used">{fmtSize(used)} / {fmtSize(MAX_EVENT_TOTAL)}</span>}
         </div>
         {canEdit && (
           <div className="evdoc-up">
@@ -183,11 +183,12 @@ function DocEditor({ eventId, doc, onClose, onSaved }: { eventId: string; doc: E
     setErr("");
     if (!title.trim()) { setErr("문서 제목을 적어 주세요."); return; }
     setBusy(true);
-    const r = await fetch(`/api/events/${eventId}/docs`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: doc?.id, title, blocks, baseUpdatedAt: doc?.updatedAt }) });
-    const d = await r.json().catch(() => ({}));
-    setBusy(false);
-    if (!r.ok) { setErr(d.error ?? "저장하지 못했어요."); return; }
-    onSaved();
+    try {
+      const r = await fetch(`/api/events/${eventId}/docs`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: doc?.id, title, blocks, baseUpdatedAt: doc?.updatedAt }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { setErr(d.error ?? "저장하지 못했어요."); return; }
+      onSaved();
+    } catch { setErr("네트워크 오류로 저장하지 못했어요. 잠시 후 다시 해 주세요."); } finally { setBusy(false); }
   }
 
   return (
@@ -260,11 +261,17 @@ function LinkModal({ eventId, cat, onClose, onSaved }: { eventId: string; cat: s
   const [name, setName] = useState("");
   const [category, setCategory] = useState(cat);
   const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false); // 두 번 눌러 같은 링크가 두 개 붙던 것
   async function save() {
-    const r = await fetch(`/api/events/${eventId}/files`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "link", url, name, category }) });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) { setErr(d.error ?? "저장하지 못했어요."); return; }
-    onSaved();
+    if (busy) return;
+    if (!url.trim()) { setErr("링크 주소를 붙여 넣어 주세요."); return; }
+    setBusy(true); setErr("");
+    try {
+      const r = await fetch(`/api/events/${eventId}/files`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "link", url, name, category }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { setErr(d.error ?? "저장하지 못했어요."); return; }
+      onSaved();
+    } catch { setErr("네트워크 오류로 저장하지 못했어요."); } finally { setBusy(false); }
   }
   return (
     <div className="modal-overlay">
@@ -272,7 +279,7 @@ function LinkModal({ eventId, cat, onClose, onSaved }: { eventId: string; cat: s
         <ModalClose onClose={onClose} />
         <h2>🔗 링크 붙이기</h2>
         <p className="page-sub" style={{ marginTop: -6 }}>구글 드라이브·네이버 MYBOX·노션 등 큰 원본은 링크로 모아 두세요.</p>
-        <div className="field"><label>주소</label><input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" autoFocus /></div>
+        <div className="field"><label>주소</label><input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" autoFocus inputMode="url" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} /></div>
         <div className="field"><label>이름 (선택)</label><input value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 리허설 영상 원본" maxLength={200} /></div>
         <div className="field"><label>분류</label>
           <select value={category} onChange={(e) => setCategory(e.target.value)}>{FILE_CATS.map((c) => <option key={c.key} value={c.key}>{c.emoji} {c.label}</option>)}</select>
@@ -280,7 +287,7 @@ function LinkModal({ eventId, cat, onClose, onSaved }: { eventId: string; cat: s
         {err && <p className="err-msg">{err}</p>}
         <div className="modal-actions">
           <button className="btn btn-line" onClick={onClose}>취소</button>
-          <button className="btn btn-primary" onClick={save}>붙이기</button>
+          <button className="btn btn-primary" disabled={busy} onClick={save}>{busy ? "붙이는 중…" : "붙이기"}</button>
         </div>
       </div>
     </div>

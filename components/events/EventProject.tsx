@@ -54,7 +54,8 @@ export function TeamProgress({ teams, items, onPick }: { teams: Team[]; items: I
         {total > 0 && <span>{done}/{total} 완료</span>}
         {late > 0 && <span className="evp-late">⚠ 지연 {late}</span>}
       </div>
-      {teams.length > 0 && total > 0 && (
+      {/* 과가 하나면 전체 진행과 같은 숫자라 과별 줄은 뺀다 */}
+      {teams.length > 1 && total > 0 && (
         <div className="evp-prog-teams">
           {teams.map((t) => {
             const mine = items.filter((i) => teamOfItem(i, teams) === t.id);
