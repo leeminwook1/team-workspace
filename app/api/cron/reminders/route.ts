@@ -3,28 +3,24 @@ import { Task } from "@/models/Task";
 import { Directive } from "@/models/Directive";
 import { Event } from "@/models/Event";
 import { User } from "@/models/User";
-import { Team } from "@/models/Team";
 import { Reservation } from "@/models/Reservation";
 import { Comment } from "@/models/Comment";
 import "@/models/Resource";
 import { json } from "@/lib/api";
 import { notify } from "@/lib/notify";
-import { sendTelegram, telegramEnabled, esc } from "@/lib/telegram";
-import { section } from "@/lib/tgCard";
 import { addInterval, RECUR_BATCH_CAP } from "@/lib/recurrence";
-import { Absence } from "@/models/Absence";
-import { ABSENCE_LABEL, type AbsenceType } from "@/lib/absenceTypes";
 import { isRetiredDeployment } from "@/lib/deployment";
 import { sendShootBriefs } from "@/lib/shootBrief";
 import { sendEventDayBriefs } from "@/lib/eventBrief";
 import { sendAssignmentWeekReminders } from "@/lib/assignmentReminder";
-import { rsvpSummary, sendRsvpRequest, openFor } from "@/lib/rsvp";
+import { sendRsvpRequest, openFor } from "@/lib/rsvp";
 import { sendWeeklyReports } from "@/lib/weeklyReport";
 import { anyPipeQuery, activePipes } from "@/lib/pipelines";
 import { sendPollReminders } from "@/lib/datePolls";
 import { getDepts } from "@/lib/dept";
 import { DEFAULT_STEPS, STEP_LABEL } from "@/lib/pipeline";
 import { CONFIRMED } from "@/lib/certainty";
+import { sendTeamBriefs } from "@/lib/teamBrief";
 
 // 여러 팀의 팀장·부팀장을 한 번의 쿼리로 조회 → teamId별 사용자 id 목록 (N+1 방지)
 async function leadersByTeam(teamIds: string[]): Promise<Map<string, string[]>> {
@@ -228,63 +224,8 @@ export async function GET(req: Request) {
     pickupNotified += 1;
   }
 
-  // 6) 팀 그룹방 아침 브리핑 — 그룹 챗 ID를 등록한 팀에 오늘 일정·장비 대여 요약
-  let briefed = 0;
-  if (telegramEnabled()) {
-    const teams: any[] = await Team.find({ isActive: true, telegramChatId: { $nin: ["", null] } })
-      .select("name telegramChatId")
-      .lean();
-    const kstDay = new Date(Date.now() + 9 * 3600_000).getUTCDay();
-    const kstDow = ["일", "월", "화", "수", "목", "금", "토"][kstDay];
-    const isMonday = kstDay === 1;
-    const weekEnd = new Date(start.getTime() + 7 * 86_400_000); // 월~일
-    const fmtT = (d: Date) =>
-      new Date(d).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false });
-    const dowOf = (d: Date) => ["일", "월", "화", "수", "목", "금", "토"][new Date(new Date(d).getTime() + 9 * 3600_000).getUTCDay()];
-    for (const team of teams) {
-      // 팀별 읽기 쿼리는 서로 독립 — 병렬로 묶어 라운드트립 단축 (전송만 순차: 텔레그램 rate limit 보호)
-      const [dayTasks, dayResv, weekTasks, dayAbs]: any[][] = await Promise.all([
-        Task.find({ ...CONFIRMED,  teamIds: team._id, startDate: { $lt: end }, endDate: { $gt: start } })
-          .sort({ allDay: -1, startDate: 1 }).limit(12).select("title allDay startDate status rsvp").lean(),
-        Reservation.find({ teamId: team._id, status: "booked", startAt: { $lt: end }, endAt: { $gt: start } })
-          .populate("resourceId", "name").populate("reservedBy", "name").sort({ startAt: 1 }).limit(12).lean(),
-        isMonday
-          ? Task.find({ ...CONFIRMED,  teamIds: team._id, startDate: { $lt: weekEnd }, endDate: { $gt: end } })
-              .sort({ startDate: 1 }).limit(20).select("title allDay startDate").lean()
-          : Promise.resolve([] as any[]),
-        Absence.find({ teamId: team._id, startDate: { $lt: end }, endDate: { $gte: start } })
-          .populate("userId", "name").limit(12).lean(),
-      ]);
-
-      // 월요일 주간 섹션 — 오늘 이후 요일별 일정
-      let weekSection = "";
-      if (isMonday && weekTasks.length > 0) {
-        weekSection = section(`🗓 이번 주 일정 ${weekTasks.length}건`, weekTasks.map((t) =>
-          `${dowOf(t.startDate)} ${t.allDay ? "종일" : fmtT(t.startDate)}  ${esc(t.title)}`));
-      }
-
-      // 일정이 없는 날도 짧게 보낸다 — 안 오면 등록이 잘못된 건지 알 수 없어서
-      const empty = dayTasks.length === 0 && dayResv.length === 0 && dayAbs.length === 0 && !weekSection;
-
-      const taskLines = dayTasks.map((t) => {
-        const r = rsvpSummary(t.rsvp, undefined, undefined, String(team._id ?? team.id)); // 과별 묻기면 이 과 몫
-        const rsvpPart = !r ? "" : r.allYes ? `\n      👥 전원 참석 (${r.total}명)` : `\n      👥 참석 ${r.yes} · 불참 ${r.no}${r.maybe ? ` · 미정 ${r.maybe}` : ""} · 미응답 ${r.none}`;
-        return `${t.allDay ? "종일" : fmtT(t.startDate)}  ${esc(t.title)}${t.status === "done" ? " ✔" : ""}${rsvpPart}`;
-      });
-      const resvLines = dayResv.map((r) =>
-        `${esc(r.resourceId?.name ?? "?")}  ${fmtT(r.startAt)}~${fmtT(r.endAt)}${r.reservedBy?.name ? ` · ${esc(r.reservedBy.name)}` : ""}`);
-      // 카드 모양 — 머리(브리핑·날짜) + 묶음별 인용 블록 (lib/tgCard.ts)
-      const text = [
-        `☀️ ${isMonday ? "주간" : "오늘"} 브리핑 · ${kst.getUTCMonth() + 1}/${kst.getUTCDate()} (${kstDow})\n<b>${esc(team.name)}</b>`,
-        section(`🏖 부재 ${dayAbs.length}명`, dayAbs.map((a) => `${esc(a.userId?.name ?? "?")} · ${ABSENCE_LABEL[a.type as AbsenceType] ?? a.type}`)),
-        section(`📅 오늘 일정 ${dayTasks.length}건`, taskLines),
-        section(`📦 장비 대여 ${dayResv.length}건`, resvLines),
-        weekSection,
-        empty ? "오늘은 예정된 일정·장비 대여·부재가 없어요." : "",
-      ].filter(Boolean).join("\n\n");
-      if (await sendTelegram(team.telegramChatId, text, { html: true })) briefed += 1;
-    }
-  }
+  // 6) 과 그룹방 아침 브리핑 — lib/teamBrief (9시 정각은 /api/cron/frequent가 먼저 보내고, 여기선 못 보낸 과만)
+  const briefed = await sendTeamBriefs();
 
   // 6-0) 월요일 — 주간 촬영 보고 (지난주 촬영 + 이번 주 예정) → 과장·부과장
   const weeklySent = new Date(Date.now() + 9 * 3600_000).getUTCDay() === 1 ? await sendWeeklyReports() : 0;

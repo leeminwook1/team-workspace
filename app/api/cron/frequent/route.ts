@@ -6,6 +6,9 @@ import { sendMeetingReminders } from "@/lib/meetings";
 import { sendWeeklyChecks } from "@/lib/tgWeekly";
 import { sendMinutesPrompts, sendMeetingDayGuides } from "@/lib/minutesPrompt";
 import { autoCompletePastTasks } from "@/lib/autoDone";
+import { sendTeamBriefs, waitForBriefTime } from "@/lib/teamBrief";
+
+export const maxDuration = 300; // 8:57 실행분이 9시까지 기다릴 수 있게
 
 // GET /api/cron/frequent — 30분마다 (GitHub Actions .github/workflows/cron-frequent.yml 이 호출).
 // Vercel 무료 요금제 크론은 하루 1번뿐이라 시간 맞춤 알림은 외부에서 부른다. Authorization: Bearer <CRON_SECRET> 필수.
@@ -22,6 +25,8 @@ export async function GET(req: Request) {
     return json({ error: "CRON_SECRET이 설정되지 않았습니다." }, 401); // 외부에서 불리는 경로 — 시크릿 없이 열지 않는다
   }
   await connectDB();
+  // 과 그룹방 아침 브리핑 — 8:57 실행분은 9시까지 기다렸다가 보낸다 (하루 한 번, lib/teamBrief)
+  const morning = (await waitForBriefTime()) ? await sendTeamBriefs() : 0;
   const eve = await sendEveningBriefs();
   const wrap = await sendWrapPrompts();
   const meet = await sendMeetingReminders(); // 면담 전날·1시간 전
@@ -29,5 +34,5 @@ export async function GET(req: Request) {
   const minutesAsk = await sendMinutesPrompts(); // 회의 끝나고 30분 뒤 — 회의록 쓰기
   const minutesGuide = await sendMeetingDayGuides(); // 회의 당일 시작 무렵 — 회의록은 여기서 (안건 포함)
   const autoDone = await autoCompletePastTasks(); // 밤(KST 0~6시) — 어제까지 끝난 확정 일정 자동 완료
-  return json({ ok: true, autoDone, eveningBriefs: eve, wrapPrompts: wrap, meetingReminders: meet, weeklyChecks: week, minutesPrompts: minutesAsk, minutesGuides: minutesGuide });
+  return json({ ok: true, teamBriefings: morning, autoDone, eveningBriefs: eve, wrapPrompts: wrap, meetingReminders: meet, weeklyChecks: week, minutesPrompts: minutesAsk, minutesGuides: minutesGuide });
 }
