@@ -238,6 +238,7 @@ export async function confirmMeeting(m: any, start: Date, actor: SessionUser) {
   m.confirmedBy = byGuest ? "guest" : "host";
   m.confirmedAt = new Date();
   m.ackAt = byGuest ? new Date() : null;
+  if (!byGuest) m.seenAt = null; // 새로 정한 시간 — 상대가 다시 봐야 '👀 봤음'
   await syncPersonalEvents(m);
   await m.save();
   const title = `🗣 면담 시간이 정해졌어요 — ${whenLabel(m.startAt, m.durationMin)}`;

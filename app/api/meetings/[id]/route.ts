@@ -58,6 +58,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (isNaN(d.getTime())) return json({ error: "시각을 골라 주세요." }, 400);
     if (typeof body.place === "string") m.place = body.place.trim().slice(0, 120);
     if (body.placeUrl !== undefined) m.placeUrl = cleanPlaceUrl(body.placeUrl);
+    if (body.durationMin) m.durationMin = Math.min(240, Math.max(15, Number(body.durationMin) || 60)); // 다시 잡으며 시간 길이를 바꾼 경우
     await confirmMeeting(m, d, user);
     return json({ ok: true });
   }
@@ -69,6 +70,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     m.seenAt = null; m.confirmedBy = null; m.confirmedAt = null; m.ackAt = null; // 새 후보 — 확인 표시 처음부터
     if (typeof body.place === "string") m.place = body.place.trim().slice(0, 120);
     if (body.placeUrl !== undefined) m.placeUrl = cleanPlaceUrl(body.placeUrl);
+    if (body.durationMin) m.durationMin = Math.min(240, Math.max(15, Number(body.durationMin) || 60)); // 다시 잡으며 시간 길이를 바꾼 경우
     await resyncMeeting(m); // 이전에 확정된 일정이 있었으면 내 캘린더에서 뺀다
     const host: any = await User.findById(m.hostId).select("name").lean();
     await sendProposal(m, { id: String(m.hostId), name: host?.name ?? "" });
@@ -113,6 +115,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   const m: any = await Meeting.findById(params.id);
   if (!m || !canManageMeeting(user, m)) return json({ error: "면담을 찾을 수 없어요." }, 404);
   if (m.status === "confirmed" || m.status === "proposed") await cancelMeeting(m, user);
+  else if (m.personalEventIds?.length) { m.status = "cancelled"; await resyncMeeting(m); } // 끝난 면담 — 두 사람 내 캘린더 일정도 지운다
   await Meeting.deleteOne({ _id: m._id });
   return json({ deleted: true });
 }

@@ -92,6 +92,8 @@ export async function POST(req: Request) {
   let slots: Date[] = Array.isArray(body?.slots)
     ? body.slots.map((s: string) => new Date(s)).filter((d: Date) => !isNaN(d.getTime()) && d.getTime() > Date.now()).slice(0, 5)
     : [];
+  // 바로 확정인데 고른 시간이 지났으면 — 다른 시간으로 몰래 정하지 않게 막는다
+  if (slots.length === 0 && body?.confirm === true) return json({ error: "지난 시간으로는 정할 수 없어요. 시간을 다시 골라 주세요." }, 400);
   if (slots.length === 0) slots = await suggestSlots(user.id, String(guest._id), durationMin);
   if (slots.length === 0) return json({ error: "2주 안에 두 사람이 모두 비는 시간을 못 찾았어요. 시간을 직접 골라 주세요." }, 409);
   slots.sort((a, b) => a.getTime() - b.getTime());
