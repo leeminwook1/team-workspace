@@ -70,15 +70,22 @@ export async function GET() {
     if (r.modifiedCount) await touchChanged("directive");
   }
 
-  const list = await Directive.find(q)
+  // 아직 안 끝난 것은 (오래돼도) 빠짐없이, 완료는 최근 것만 — 예전엔 최근 200개를 섞어 보내
+  // 끝난 TODO가 화면을 채우고 오래된 미완료가 잘려 나갔다
+  const find = (cond: any, limit: number, sort: any) => Directive.find(cond)
     .populate("teamId", "name color")
     .populate("createdBy", "name")
     .populate("assignments.userId", "name")
-    .sort({ createdAt: -1 })
-    .limit(200)
+    .sort(sort)
+    .limit(limit)
     .lean();
+  const [open, done] = await Promise.all([
+    find({ $and: [q, { status: { $ne: "done" } }] }, 500, { createdAt: -1 }),
+    find({ $and: [q, { status: "done" }] }, 60, { doneAt: -1, createdAt: -1 }),
+  ]);
+  const doneTotal = done.length < 60 ? done.length : await Directive.countDocuments({ $and: [q, { status: "done" }] });
 
-  return json({ directives: list.map(serialize) });
+  return json({ directives: [...open, ...done].map(serialize), doneTotal });
 }
 
 // POST /api/directives — TODO 내리기 (과장·부과장 → 과원, 부장단 → 과장)
