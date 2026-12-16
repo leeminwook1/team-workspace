@@ -10,7 +10,7 @@ import { addInterval, RECUR_BATCH_CAP } from "@/lib/recurrence";
 import { sendShootBriefs } from "@/lib/shootBrief";
 import { sendEventDayBriefs } from "@/lib/eventBrief";
 import { sendAssignmentWeekReminders } from "@/lib/assignmentReminder";
-import { sendRsvpRequest, openFor } from "@/lib/rsvp";
+import { sendRsvpRequest, sendRsvpGroupCards, openFor } from "@/lib/rsvp";
 import { sendWeeklyReports } from "@/lib/weeklyReport";
 import { anyPipeQuery, activePipes } from "@/lib/pipelines";
 import { sendPollReminders } from "@/lib/datePolls";
@@ -239,8 +239,8 @@ export async function runDailyJobs() {
   const rsvpDue: any[] = await Task.find({ ...CONFIRMED, 
     "rsvp.on": true, "rsvp.deadline": { $gte: start, $lt: end },
     $or: [{ "rsvp.remindedAt": null }, { "rsvp.remindedAt": { $lt: start } }],
-  }).select("title startDate allDay location rsvp").lean();
-  let rsvpReminded = 0;
+  }).select("title startDate allDay location rsvp teamIds").lean();
+  let rsvpReminded = 0, rsvpGroupCards = 0;
   for (const t of rsvpDue) {
     const answered = new Set((t.rsvp.responses ?? []).map((r: any) => String(r.userId)));
     // 과별 묻기(공동 촬영)면 묻는 중인 과 사람만
@@ -248,6 +248,8 @@ export async function runDailyJobs() {
     await sendRsvpRequest(t, pending, { reminder: true });
     await Task.updateOne({ _id: t._id }, { $set: { "rsvp.remindedAt": new Date() } });
     rsvpReminded += pending.length;
+    // 과 단체방에도 현황 카드 — 미응답이 있을 때만 (단체방이 연결된 과)
+    if (pending.length) rsvpGroupCards += await sendRsvpGroupCards(t).catch(() => 0);
   }
 
   // 7) 소프트 삭제된 행사·업무 완전 삭제 (30일 경과분) + 고아 댓글·오래된 취소 예약 정리
@@ -388,7 +390,7 @@ export async function runDailyJobs() {
   return {
     pollReminded,
     contestEntryD3: d3.length, entryNotified,
-    shootTasks: shoot.tasks.length, shootNotified: shoot.notified, rsvpReminded, weeklySent,
+    shootTasks: shoot.tasks.length, shootNotified: shoot.notified, rsvpReminded, rsvpGroupCards, weeklySent,
     eventDayEvents: eventDay.events, eventDayNotified: eventDay.notified,
     assignmentWeek: asgWeek.assignments, assignmentWeekNotified: asgWeek.notified,
     selectDue: sel.length, selectNotified,

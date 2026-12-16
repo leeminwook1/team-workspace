@@ -184,6 +184,63 @@ export async function sendRsvpRequest(t: any, userIds: string[], opts?: { remind
   if (sent.length) await Task.updateOne({ _id: t._id }, { $push: { "rsvp.tgMessages": { $each: sent } } });
 }
 
+// ── 과 단체방 현황 카드 ──
+// 응답 마감일 아침(미응답자 재알림과 같은 때) 과 단체방에 인원수 현황 + [참석][불참][미정] 버튼을 올린다.
+// 누가 답했는지 이름은 보이지 않고(웹에서 확인), 버튼은 누른 사람 계정으로 기록된다 (telegramCommands rsvp 콜백).
+
+/** 단체방 카드 본문 — 그 과 몫 인원수만 (받는 사람별 '내 응답' 없음) */
+export function rsvpGroupText(t: any, teamId: string, teamName?: string) {
+  const rsvp = t.rsvp?.split ? scopeRsvp(t.rsvp, teamId) : t.rsvp;
+  const open = t.rsvp?.split ? teamOpen(t.rsvp, teamId) : !!t.rsvp?.on;
+  const kind = kindOf(t);
+  const A = ASK[kind], L = KIND_LABEL[kind];
+  const label = `${teamName ? `${teamName} ` : ""}${kind === "shoot" ? "촬영 가능 여부" : "참석 확인"}`;
+  const targets: string[] = (rsvp?.targets ?? []).map(String);
+  const resp = (rsvp?.responses ?? []).filter((r: any) => targets.includes(String(r.userId)));
+  const cnt = (st: RsvpStatus) => resp.filter((r: any) => r.status === st).length;
+  const none = targets.length - resp.length;
+  const maybe = cnt("maybe");
+  const status = kind === "meeting" && targets.length > 0 && cnt("yes") === targets.length
+    ? `🎉 <b>전원 참석</b> (${targets.length}명)`
+    : `✅ ${L.yes} ${cnt("yes")} · ❌ ${L.no} ${cnt("no")}${maybe ? ` · 🤔 ${L.maybe} ${maybe}` : ""} · ⏳ 미응답 ${none}`;
+  return card({
+    head: open ? `${A.emoji} ${label}` : `${A.emoji} ${label} · 마감됨`,
+    title: esc(t.title),
+    info: [
+      `🗓 ${whenText(t)}`,
+      t.location ? `📍 ${esc(t.location)}` : null,
+      open && t.rsvp?.deadline ? `⏰ ${whenText({ startDate: t.rsvp.deadline, allDay: true })}까지` : null,
+    ],
+    lines: [
+      status,
+      open && none > 0 ? `아직 <b>${none}명</b>이 안 알려줬어요. 아래 버튼으로 바로 답할 수 있어요.` : null,
+    ],
+    foot: [open ? "누른 사람 계정으로 기록돼요 · 누가 답했는지는 웹 일정에서" : null],
+  });
+}
+
+/** 단체방이 연결된 과에 현황 카드 올리기 — 과별 묻기면 묻는 중인 과만. 보낸 메시지 번호는 고쳐 쓰기용으로 저장 */
+export async function sendRsvpGroupCards(t: any): Promise<number> {
+  if (!telegramEnabled() || !t?.rsvp) return 0;
+  const teamIds: string[] = (t.rsvp.split ? (t.rsvp.askedTeams ?? []) : (t.teamIds ?? [])).map(String)
+    .filter((id: string) => (t.rsvp.split ? teamOpen(t.rsvp, id) : !!t.rsvp.on));
+  if (teamIds.length === 0) return 0;
+  const depts = new Map((await getDepts()).map((d) => [d.id, d]));
+  const posted = new Set((t.rsvp.groupMessages ?? []).map((m: any) => String(m.teamId)));
+  const sent: { teamId: string; chatId: string; messageId: number }[] = [];
+  for (const id of teamIds) {
+    const d = depts.get(id);
+    if (!d?.telegramChatId || posted.has(id)) continue;
+    // 과별 묻기면 그 과 대상자가 있어야
+    const scoped = t.rsvp.split ? scopeRsvp(t.rsvp, id) : t.rsvp;
+    if (!(scoped?.targets ?? []).length) continue;
+    const mid = await sendTelegramWithId(d.telegramChatId, rsvpGroupText(t, id, t.rsvp.split ? d.name : undefined), { html: true, buttons: rsvpTgButtons(String(t._id), kindOf(t)) });
+    if (mid) sent.push({ teamId: id, chatId: d.telegramChatId, messageId: mid });
+  }
+  if (sent.length) await Task.updateOne({ _id: t._id }, { $push: { "rsvp.groupMessages": { $each: sent } } });
+  return sent.length;
+}
+
 /**
  * 응답·마감·끄기 후 — 보낸 텔레그램 메시지를 최신 현황으로 고쳐 쓴다 (각자 '내 응답' 포함)
  * opts.byUser — 그 사람이 응답한 경우. 과별 묻기(공동 촬영·전체 과 일정)는 메시지에 받는 사람 과 몫만 보이므로
@@ -193,6 +250,7 @@ export async function refreshRsvpMessages(taskId: string, extra?: { chatId: stri
   if (!telegramEnabled()) return;
   const t: any = await Task.findById(taskId).lean();
   if (!t) return;
+  await refreshGroupCards(t, opts?.byUser);
   let msgs: { userId: string; chatId: string; messageId: number }[] = (t.rsvp?.tgMessages ?? [])
     .map((m: any) => ({ userId: String(m.userId), chatId: m.chatId, messageId: m.messageId }));
   if (opts?.byUser && t.rsvp?.split) {
@@ -261,4 +319,20 @@ export function rsvpSummary(rsvp0: any, meId?: string, nameById?: Map<string, st
 
 async function teamNames() {
   return new Map((await getDepts()).map((d) => [d.id, d.name]));
+}
+
+/** 단체방 현황 카드 고쳐 쓰기 — 과별 묻기면 응답한 사람 과 카드만 */
+async function refreshGroupCards(t: any, byUser?: string) {
+  let gm: { teamId: string; chatId: string; messageId: number }[] = (t.rsvp?.groupMessages ?? [])
+    .map((m: any) => ({ teamId: String(m.teamId), chatId: m.chatId, messageId: m.messageId }));
+  if (byUser && t.rsvp?.split) {
+    const team = teamOfUser(t.rsvp, byUser);
+    if (team) gm = gm.filter((m) => m.teamId === team);
+  }
+  if (gm.length === 0) return;
+  const names = t.rsvp?.split ? await teamNames() : null;
+  await Promise.allSettled(gm.map((m) => {
+    const open = t.rsvp?.split ? teamOpen(t.rsvp, m.teamId) : !!t.rsvp?.on;
+    return editTelegramMessage(m.chatId, m.messageId, rsvpGroupText(t, m.teamId, names?.get(m.teamId)), { html: true, buttons: open ? rsvpTgButtons(String(t._id), kindOf(t)) : undefined });
+  }));
 }

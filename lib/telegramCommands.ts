@@ -6,7 +6,7 @@ import { Category } from "@/models/Category";
 import { Task } from "@/models/Task";
 import { Resource } from "@/models/Resource";
 import { ResourceSet } from "@/models/ResourceSet";
-import { applyResponse, parseRsvpCode, refreshRsvpMessages, teamOpen, teamOfUser, rsvpTargetsWithTeam, defaultRsvpDeadline, sendRsvpRequest, headsTargets } from "./rsvp";
+import { KIND_LABEL, RSVP_EMOJI, applyResponse, parseRsvpCode, refreshRsvpMessages, teamOpen, teamOfUser, rsvpTargetsWithTeam, defaultRsvpDeadline, sendRsvpRequest, headsTargets } from "./rsvp";
 import { Reservation } from "@/models/Reservation";
 import { PersonalEvent } from "@/models/PersonalEvent";
 import {
@@ -1034,17 +1034,21 @@ export async function handleTelegramCallback(p: {
       if (task.certainty === "proposed" && !isTarget) { await answerCallback(p.callbackId, "참석 확인 대상이 아니에요."); return; }
       // 과별 묻기(공동 촬영)면 내 과가 묻는 중이어야
       const open = task.rsvp?.split ? teamOpen(task.rsvp, isTarget ? teamOfUser(task.rsvp, user.id) : String(user.teamId)) : !!task.rsvp?.on;
-      if (!open) { await answerCallback(p.callbackId); await refreshRsvpMessages(String(task._id), { chatId: p.chatId, messageId: p.messageId, userId: user.id }); return; }
+      // 과 단체방 현황 카드에서 누른 경우 — 카드는 인원수만 고쳐 쓰고(개인 '내 응답' 화면으로 바꾸지 않음), 결과는 토스트로
+      const inGroup = p.chatId !== p.fromId;
+      const extra = inGroup ? null : { chatId: p.chatId, messageId: p.messageId, userId: user.id };
+      if (!open) { await answerCallback(p.callbackId, inGroup ? "응답이 마감됐어요." : undefined); await refreshRsvpMessages(String(task._id), extra); return; }
       applyResponse(task, user.id, status, undefined, user.teamId ? String(user.teamId) : null);
       await task.save();
       await touchChanged("task");
-      await answerCallback(p.callbackId); // 토스트(팝업) 없이 로딩 표시만 끝낸다
-      await refreshRsvpMessages(String(task._id), { chatId: p.chatId, messageId: p.messageId, userId: user.id }, { byUser: user.id });
+      const L = KIND_LABEL[kindOf(task)];
+      await answerCallback(p.callbackId, inGroup ? `${RSVP_EMOJI[status]} ${L[status]}(으)로 기록했어요` : undefined); // 1:1은 토스트 없이 로딩 표시만 끝낸다
+      await refreshRsvpMessages(String(task._id), extra, { byUser: user.id });
       // 불참(촬영은 불가)이면 사유를 이어서 묻는다 — 다음에 보내는 메시지가 사유로 저장된다 (건너뛰기 가능)
       if (status === "no") {
         const word = kindOf(task) === "shoot" ? "불가" : "불참";
         await setDraft(user.id, { kind: "rsvpReason", taskId: String(task._id), at: new Date() });
-        await sendTelegram(p.chatId, card({ head: `📝 ${word} 사유`, title: esc(task.title), lines: [`${word} 사유를 이 대화에 보내주세요.`], foot: ["예) 출장, 개인 일정 · 30분 안에 안 보내면 사유 없이 남아요"] }), {
+        await sendTelegram(inGroup ? p.fromId : p.chatId, card({ head: `📝 ${word} 사유`, title: esc(task.title), lines: [`${word} 사유를 이 대화에 보내주세요.`], foot: ["예) 출장, 개인 일정 · 30분 안에 안 보내면 사유 없이 남아요"] }), {
           html: true, buttons: [[{ text: "사유 없이 넘어가기", data: `rr:${String(task._id)}` }]],
         });
       }

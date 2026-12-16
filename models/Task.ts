@@ -100,6 +100,13 @@ const TaskSchema = new Schema(
         chatId: { type: String },
         messageId: { type: Number },
       }],
+      // 과 단체방에 올린 현황 카드 (마감일 아침) — 누가 응답하면 인원수만 고쳐 쓴다 (lib/rsvp.ts sendRsvpGroupCards)
+      groupMessages: [{
+        _id: false,
+        teamId: { type: Schema.Types.ObjectId, ref: "Team" },
+        chatId: { type: String },
+        messageId: { type: Number },
+      }],
     },
 
     // 촬영 진행 관리 — 촬영 → 백업 → 셀렉 → 보정 → 보고 (lib/pipeline.ts). 각 단계 완료 시각·처리자
