@@ -118,7 +118,9 @@ function whenText(t: any) {
 /** 텔레그램 메시지 본문 — 모임 정보 + 응답 인원수 + 받는 사람의 내 응답 */
 export function rsvpMessageText(t0: any, forUserId: string, opts?: { reminder?: boolean; teamName?: string }) {
   // 과별 묻기 — 받는 사람 과 몫만 (현황·마감)
-  const t = t0?.rsvp?.split ? { ...t0, rsvp: scopeRsvp(t0.rsvp, teamOfUser(t0.rsvp, forUserId)) } : t0;
+  // (등록 직후엔 mongoose 문서라 펼치면 제목 등이 빠진다 — 일반 객체로 바꿔서 펼친다)
+  const plain = typeof t0?.toObject === "function" ? t0.toObject() : t0;
+  const t = plain?.rsvp?.split ? { ...plain, rsvp: scopeRsvp(plain.rsvp, teamOfUser(plain.rsvp, forUserId)) } : plain;
   const kind = kindOf(t);
   const A = ASK[kind], L = KIND_LABEL[kind];
   const label = `${opts?.teamName ? `${opts.teamName} ` : ""}${kind === "shoot" ? "촬영 가능 여부" : "참석 확인"}`;

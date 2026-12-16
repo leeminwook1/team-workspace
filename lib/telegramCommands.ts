@@ -26,7 +26,7 @@ import { kindOf } from "./rsvp";
 import { findSimilarTasks } from "./similarTasks";
 import { buildWeeklyReport } from "./weeklyReport";
 import { defaultReportDue } from "./pipeline";
-import { resolveDeptId, deptByName, getDeptById, deptHas, getDepts } from "@/lib/dept";
+import { resolveDeptId, deptByName, getDeptById, deptHas, getDepts, boardTeamId } from "@/lib/dept";
 import { ownOrSharedFilter } from "@/lib/scope";
 import { certaintyScope } from "./certainty";
 
@@ -617,7 +617,7 @@ async function createWideTask(user: SessionUser, f: Parameters<typeof createTask
   const { title, startDate, endDate, allDay } = f;
   if ((f.assigneeNames?.length ?? 0) > 0 || (f.equipNames?.length ?? 0) > 0) return "❌ 여러 과에 올리는 일정은 담당:·장비: 없이 보내 주세요. (담당·장비는 웹에서 정해요)";
   const real = (await getDepts()).filter((d) => !d.isTest);
-  const boardTeam = user.teamId ? String(user.teamId) : real[0]?.id;
+  const boardTeam = (await boardTeamId()) ?? (user.teamId ? String(user.teamId) : real[0]?.id);
   if (!boardTeam) return "❌ 과가 없어요.";
   const picked: string[] = [];
   for (const n of f.teamNames ?? []) {

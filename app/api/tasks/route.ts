@@ -22,7 +22,7 @@ import { dateOccurrences } from "@/lib/repeatRule";
 import { foreignMessage } from "@/lib/resourceAccess";
 import { validPartners, splitEquipment, notifyBorrowRequests } from "@/lib/partners";
 import { syncTeamPipes } from "@/lib/pipelines";
-import { resolveDeptId, deptHas, PICK_DEPT_MSG, getDepts, getDeptById, isOrgUser } from "@/lib/dept";
+import { resolveDeptId, deptHas, PICK_DEPT_MSG, getDepts, getDeptById, isOrgUser, boardTeamId } from "@/lib/dept";
 import type { StepKey } from "@/lib/pipeline";
 import { rsvpTargetsWithTeam, rsvpSummary, rsvpTargetIds, defaultRsvpDeadline, sendRsvpRequest, isMeetingCategory } from "@/lib/rsvp";
 import { serializePipeline, isShootCategory, defaultReportDue } from "@/lib/pipeline";
@@ -198,7 +198,8 @@ export async function POST(req: Request) {
   }
   // 모임 대상 과 — 전체 과·여러 과를 골랐으면 그 과들, 부장단 일정이면 모든 과, 다른 한 과면 그 과
   let headTeams: string[] = [];
-  const boardTeam = user.teamId ? String(user.teamId) : String(deptId);
+  // 부장단 팀 — 소속 과가 없는 관리자도 부장단 일정으로 (등록 창에서 고른 과를 부장단으로 잘못 보던 것)
+  const boardTeam = (await boardTeamId()) ?? (user.teamId ? String(user.teamId) : String(deptId));
   if (audience) {
     const real = (await getDepts()).filter((x) => !x.isTest && x.id !== boardTeam).map((x) => x.id);
     headTeams = (allDepts || d.teamIds.length > 1 ? d.teamIds.map(String) : String(deptId) === boardTeam ? real : [String(deptId)]).filter((id) => id !== boardTeam);
