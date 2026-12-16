@@ -9,7 +9,7 @@ import { notify } from "@/lib/notify";
 import { isConfirmed, hiddenProposed } from "@/lib/certainty";
 import { getDepts } from "@/lib/dept";
 import {
-  RSVP_STATUSES, applyResponse, rsvpSummary, rsvpTargetIds, rsvpTargetsWithTeam, sendRsvpRequest, defaultRsvpDeadline, refreshRsvpMessages,
+  RSVP_STATUSES, applyResponse, rsvpSummary, rsvpTargetIds, rsvpTargetsWithTeam, headsTargets, sendRsvpRequest, defaultRsvpDeadline, refreshRsvpMessages,
   teamOfUser, teamOpen, syncSplitOn, type RsvpStatus,
 } from "@/lib/rsvp";
 
@@ -145,7 +145,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   // ── 과별 묻기 ──
   if (task.rsvp?.split) {
     const team = typeof body.team === "string" ? body.team : (typeof body.assign === "string" ? teamOfUser(task.rsvp, body.assign) : null);
-    if (!team || !teamIds.includes(team)) return json({ error: "어느 과 몫인지 알 수 없어요." }, 400);
+    // 부장단·과장 모임은 일정 과가 부장단 하나라, 응답을 모으는 과(askedTeams)도 이 일정의 과로 본다
+    const splitTeams = new Set([...teamIds, ...(task.rsvp?.askedTeams ?? []).map(String)]);
+    if (!team || !splitTeams.has(team)) return json({ error: "어느 과 몫인지 알 수 없어요." }, 400);
     if (!canManageTeam(user, team)) return json({ error: "다른 과 몫은 그 과에서 관리해요." }, 403);
     const has = (arr: any[], id: string) => (arr ?? []).some((x: any) => String(x) === id);
     let sendTo: string[] = [];
@@ -173,7 +175,10 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
     if (body.on === true && !teamOpen(task.rsvp, team)) {
       // [우리 과에 묻기] / 다시 켜기 — 이 과 사람만 대상에 더하고, 아직 답하지 않은 사람에게 보낸다
-      const members = await rsvpTargetsWithTeam([team]);
+      // 부장단·과장 모임 — 다시 켜도 그 과 과장(·부과장)만 (과원 전체를 더하지 않는다)
+      const members = task.audience === "heads" || task.audience === "leads"
+        ? (await headsTargets(task.audience, [team], teamIds[0])).filter((m) => m.teamId === team)
+        : await rsvpTargetsWithTeam([team]);
       const answered = new Set((task.rsvp.responses ?? []).map((r: any) => String(r.userId)));
       for (const m of members) if (!has(task.rsvp.targets, m.id)) task.rsvp.targets.push(m.id);
       task.rsvp.teamOf = { ...(task.rsvp.teamOf ?? {}), ...Object.fromEntries(members.map((m) => [m.id, m.teamId])) };
