@@ -65,6 +65,7 @@ function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: str
     rsvp: rsvpSummary(t.rsvp, meId, nameById),
     linkGroup: t.linkGroup ? String(t.linkGroup) : null, // 다른 과와 연결된 같은 일정
     allDepts: !!t.allDepts, // 🏢 전체 과 일정 — 고치기·지우기는 부장단·관리자·올린 사람만
+    audience: t.audience || "", // 부장단·과장 모임 — 물어본 과장은 우리 과 일정이 아니어도 달력에
     links: links?.get(String(t._id)) ?? [],
   };
 }

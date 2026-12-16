@@ -49,6 +49,7 @@ type TaskItem = {
   work?: { name: string; doneAt: string | null }[]; // 분류 작업 단계 (예: 시안→검토→확정)
   certainty?: "confirmed" | "tentative" | "proposed"; // 확정도 — 미정·제안은 점선·흐리게, 알림 없음
   linkGroup?: string | null; // 다른 과와 연결된 같은 일정 묶음
+  audience?: "" | "heads" | "leads"; // 부장단·과장 모임 — 물어본 과장·부과장 달력에도 보임
   allDepts?: boolean; // 🏢 전체 과 일정 — 과장·부과장은 고치지 못함 (자기 과 참석 확인만 관리)
   links?: TaskLink[]; // 연결된 다른 과 일정
   merged?: TaskItem[]; // 부장단 화면 — 하나로 묶어 보여준 다른 과 일정
@@ -198,7 +199,8 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
   const filteredRaw = useMemo(
     () =>
       tasks
-        .filter((t) => t.teams.some((tm) => visible.has(tm.id)))
+        // 부장단·과장 모임에 물어본 사람은 우리 과 일정이 아니어도 (과 필터와 상관없이) 보인다
+        .filter((t) => t.teams.some((tm) => visible.has(tm.id)) || (!!t.audience && !!t.rsvp?.isTarget))
         // 분류 필터 — 내 분류 목록에 없는 분류(협력 과 전용 분류로 만든 공동 일정 등)는 거르지 않는다
         .filter((t) => !t.category || !knownCats.has(t.category.id) || visibleCats.has(t.category.id))
         .filter((t) => visibleStatus.has(t.status))
