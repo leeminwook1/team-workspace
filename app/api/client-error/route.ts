@@ -26,6 +26,8 @@ export async function POST(req: Request) {
   if (!parsed.success) return json({ error: "잘못된 요청입니다." }, 400);
 
   const d = parsed.data;
+  // 내용이 가려진 다른 도메인 스크립트 오류 — 예전 화면 코드가 보내도 알리지 않는다 (ErrorReporter와 같은 기준)
+  if (d.kind === "js-error" && /^Script error\.?$/i.test(d.message.trim())) return json({ ok: true, ignored: true });
   // 스로틀 키 — 같은 종류·같은 메시지는 10분에 1번만
   const key = `${d.kind}:${d.message.slice(0, 80)}:${d.page ?? ""}`; // 화면이 다르면 따로 알린다
   await alertAdmins(key, formatErrorAlert({

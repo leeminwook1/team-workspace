@@ -52,6 +52,9 @@ export default function ErrorReporter() {
     window.addEventListener("error", (e) => {
       // 서드파티 스크립트·리소스 로드 오류는 제외 (message가 없는 경우)
       if (!e.message) return;
+      // "Script error." — 다른 도메인 스크립트(텔레그램 미니 앱 스크립트·앱 내장 브라우저가 넣는 코드)의 오류를
+      // 브라우저가 내용 없이 가린 것. 위치·내용이 없어 고칠 수 없고 우리 화면 오류도 아니라 보내지 않는다
+      if (/^Script error\.?$/i.test(e.message.trim()) || (!e.error && !e.filename && !e.lineno)) return;
       report("js-error", e.message, e.error?.stack?.split("\n").slice(0, 2).join(" "));
     });
     window.addEventListener("unhandledrejection", (e) => {
