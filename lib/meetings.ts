@@ -224,6 +224,18 @@ async function syncPersonalEvents(m: any) {
   m.personalEventIds = created.map((e: any) => e._id);
 }
 
+/** 면담받는 사람이 후보를 고를 때 막을 이유 — 지난 시간, 두 사람 중 누구든 그 시간에 정해진 다른 면담이 있음. 없으면 null */
+export async function pickProblem(m: any, start: Date): Promise<string | null> {
+  if (start.getTime() <= Date.now()) return "이미 지난 시간이에요. 다른 후보를 골라 주세요.";
+  const end = new Date(start.getTime() + (m.durationMin ?? 60) * 60_000);
+  const people = [m.hostId, m.guestId].filter(Boolean);
+  const other: any = await Meeting.findOne({
+    _id: { $ne: m._id }, status: "confirmed", startAt: { $lt: end }, endAt: { $gt: start },
+    $or: [{ hostId: { $in: people } }, { guestId: { $in: people } }],
+  }).select("startAt endAt durationMin").lean();
+  return other ? `그 시간엔 이미 다른 면담(${whenLabel(other.startAt, other.durationMin)})이 있어요. 다른 후보를 골라 주세요.` : null;
+}
+
 /** 시각 확정 — 두 사람 내 캘린더에 넣고 알림 (m은 mongoose 문서) */
 export async function confirmMeeting(m: any, start: Date, actor: SessionUser) {
   const byGuest = String(m.guestId) === actor.id;

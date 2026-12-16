@@ -1,7 +1,7 @@
 import { Meeting } from "@/models/Meeting";
 import { answerCallback, editTelegramMessage } from "./telegram";
 import { notify } from "./notify";
-import { confirmMeeting, refreshProposalMessages, whenLabel, ackMeeting, dayCheckMeeting } from "./meetings";
+import { confirmMeeting, pickProblem, refreshProposalMessages, whenLabel, ackMeeting, dayCheckMeeting } from "./meetings";
 import type { SessionUser } from "./permissions";
 
 // 면담 후보 시간 버튼 — mt:<meetingId>:<후보 번호> / mt:<meetingId>:x (다른 시간 원해요) / mt:<meetingId>:ok (정해진 시간 확인)
@@ -56,6 +56,8 @@ export async function handleMeetingCallback(p: { user: SessionUser; chatId: stri
   }
   const slot = m.slots?.[Number(pick)];
   if (!slot) { await answerCallback(p.callbackId, "지난 후보예요. 새 메시지를 확인해 주세요."); return; }
+  const problem = await pickProblem(m, new Date(slot));
+  if (problem) { await answerCallback(p.callbackId, problem); return; }
   await confirmMeeting(m, new Date(slot), p.user);
   await answerCallback(p.callbackId, `${whenLabel(slot)}로 정했어요!`);
 }

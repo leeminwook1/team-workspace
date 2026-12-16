@@ -4,7 +4,7 @@ import { User } from "@/models/User";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import {
-  canSeeMeeting, canManageMeeting, confirmMeeting, cancelMeeting, resyncMeeting, sendProposal, refreshProposalMessages, whenLabel, cleanPlaceUrl, ackMeeting,
+  canSeeMeeting, canManageMeeting, confirmMeeting, pickProblem, cancelMeeting, resyncMeeting, sendProposal, refreshProposalMessages, whenLabel, cleanPlaceUrl, ackMeeting,
 } from "@/lib/meetings";
 
 // PATCH /api/meetings/:id — { action, ... }
@@ -37,6 +37,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (action === "pick") {
       const slot = m.slots?.[Number(body.index)];
       if (!slot) return json({ error: "후보 시간을 골라 주세요." }, 400);
+      const problem = await pickProblem(m, new Date(slot));
+      if (problem) return json({ error: problem }, 409);
       await confirmMeeting(m, new Date(slot), user);
     } else {
       m.wantsOther = true;
