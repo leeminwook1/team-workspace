@@ -237,3 +237,33 @@ export async function sendPollReminders(now = new Date()) {
   }
   return n;
 }
+
+/**
+ * 후보 날짜 바꾸기 — 남은 후보의 응답은 그대로 옮기고, 뺀 후보의 응답은 지운다. 새 후보는 빈칸('아직')에서 시작.
+ * 일정 있어 자동 '불가'(busy)는 새 후보 목록으로 다시 계산. 문제가 있으면 오류 문구, 아니면 더하고 뺀 개수
+ */
+export async function replaceCandidates(p: any, raw: unknown): Promise<string | { added: number; removed: number }> {
+  if (!Array.isArray(raw)) return "후보 날짜가 올바르지 않아요.";
+  const keyOf = (c: { start: Date | string; allDay?: boolean }) => `${+new Date(c.start)}|${c.allDay ? 1 : 0}`;
+  const oldIdx = new Map<string, number>((p.candidates ?? []).map((c: any, i: number) => [keyOf(c), i]));
+  const cands = raw
+    .map((c: any) => ({ start: new Date(c?.start), allDay: !!c?.allDay }))
+    .filter((c) => !isNaN(c.start.getTime()))
+    // 원래 있던 후보는 그대로 두고, 새로 넣는 후보만 지난 날짜를 막는다
+    .filter((c) => oldIdx.has(keyOf(c)) || c.start.getTime() > (c.allDay ? Date.now() - 86_400_000 : Date.now()))
+    .sort((a, b) => a.start.getTime() - b.start.getTime())
+    .filter((c, i, arr) => i === 0 || c.start.getTime() !== arr[i - 1].start.getTime())
+    .slice(0, 10);
+  if (cands.length < 2) return "후보 날짜를 2개 이상 남겨 주세요.";
+  const map = cands.map((c) => oldIdx.get(keyOf(c)) ?? -1);
+  const added = map.filter((i) => i < 0).length;
+  const removed = (p.candidates ?? []).length - (map.length - added);
+  if (!added && !removed) return { added: 0, removed: 0 };
+  p.responses = (p.responses ?? [])
+    .map((r: any) => ({ userId: r.userId, at: r.at, picks: map.map((i) => (i >= 0 ? r.picks?.[i] ?? "" : "")) }))
+    .filter((r: any) => r.picks.some((x: string) => x)); // 남은 응답이 없으면 다시 '아직'
+  p.candidates = cands;
+  p.busy = await computeBusy((p.targets ?? []).map(String), cands, p.durationMin ?? 120);
+  p.markModified("responses");
+  return { added, removed };
+}

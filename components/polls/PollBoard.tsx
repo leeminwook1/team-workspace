@@ -477,11 +477,33 @@ function EditModal({ p, act, onClose }: { p: Poll; act: Act; onClose: () => void
   const [note, setNote] = useState(p.note);
   const [deadline, setDeadline] = useState(toYmd(p.deadline));
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  // 후보 날짜 — 원래 후보는 그대로 두고, 달력에서 날짜를 더하거나 뺀다 (뺀 날짜의 응답은 사라진다)
+  const kYmd = (iso: string) => new Date(new Date(iso).getTime() + KST).toISOString().slice(0, 10);
+  const kHm = (iso: string) => new Date(new Date(iso).getTime() + KST).toISOString().slice(11, 16);
+  const pollAllDay = p.candidates.every((c) => c.allDay);
+  const firstTimed = p.candidates.find((c) => !c.allDay);
+  const baseTime = firstTimed ? kHm(firstTimed.start) : "19:00";
+  const [cands, setCands] = useState(() => p.candidates.map((c) => ({ start: c.start, allDay: c.allDay, old: true })));
+  const answeredOn = (iso: string) => { const i = p.candidates.findIndex((c) => c.start === iso); return i < 0 ? 0 : p.people.filter((x) => x.answered && x.picks[i]).length; };
+  const sortedC = [...cands].sort((a, b) => +new Date(a.start) - +new Date(b.start));
+  const toggleDay = (day: string) => setCands((list) => {
+    if (list.some((c) => kYmd(c.start) === day)) return list.filter((c) => kYmd(c.start) !== day);
+    if (list.length >= 10) return list;
+    return [...list, { start: new Date(`${day}T${pollAllDay ? "00:00" : baseTime}:00+09:00`).toISOString(), allDay: pollAllDay, old: false }];
+  });
+  const setNewTime = (iso: string, hm: string) => setCands((list) => list.map((c) => (c.start === iso && !c.old ? { ...c, start: new Date(`${kYmd(iso)}T${hm}:00+09:00`).toISOString() } : c)));
+  const candChanged = cands.length !== p.candidates.length || cands.some((c) => !c.old);
+  const lostAnswers = p.candidates.filter((c) => !cands.some((x) => x.start === c.start)).reduce((n, c) => n + answeredOn(c.start), 0);
 
   async function save() {
+    setErr("");
+    if (cands.length < 2) { setErr("후보 날짜를 2개 이상 남겨 주세요."); return; }
+    if (cands.some((c) => !c.old && !c.allDay && +new Date(c.start) < Date.now())) { setErr("이미 지난 시각이 있어요. 시간을 바꿔 주세요."); return; }
     setBusy(true);
     const ok = await act(p, {
       action: "edit", title, location, locationUrl, note,
+      ...(candChanged ? { candidates: sortedC.map((c) => ({ start: c.start, allDay: c.allDay })) } : {}),
       deadline: deadline ? new Date(`${deadline}T23:59:00+09:00`).toISOString() : null,
     }, "고쳤어요.");
     setBusy(false);
@@ -490,20 +512,38 @@ function EditModal({ p, act, onClose }: { p: Poll; act: Act; onClose: () => void
 
   return (
     <div className="modal-overlay">
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal dp-modal" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
         <h2>날짜 정하기 고치기</h2>
         <div className="field"><label htmlFor="dpe-title">모임 이름</label><input id="dpe-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} /></div>
+        <div className="field">
+          <label>후보 날짜 <em className="tf-label-sub">달력에서 눌러 더하거나 빼요 · 2~10개</em></label>
+          <DayPicker selected={cands.map((c) => kYmd(c.start))} onToggle={toggleDay} full={cands.length >= 10} />
+          <div className="dp-chosen">
+            {sortedC.map((c) => (
+              <span key={c.start} className="chip sel dp-chosen-chip">
+                {ymdLabel(kYmd(c.start))}{" "}
+                {c.allDay ? "종일" : c.old ? kHm(c.start) : (
+                  <TimeField value={kHm(c.start)} onChange={(v) => v && setNewTime(c.start, v)} aria-label={`${ymdLabel(kYmd(c.start))} 시각`} variant="inline" className="dp-chip-time" />
+                )}
+                {!c.old && <em className="tf-label-sub"> 새로</em>}
+                <button type="button" className="dp-chip-x" aria-label={`${ymdLabel(kYmd(c.start))} 빼기`} onClick={() => setCands((l) => l.filter((x) => x.start !== c.start))}>✕</button>
+              </span>
+            ))}
+          </div>
+          {lostAnswers > 0 && <p className="dp-hint">⚠️ 뺀 날짜에 들어온 응답 {lostAnswers}개는 사라져요.</p>}
+          {cands.some((c) => !c.old) && <p className="dp-hint">이미 응답한 사람에게 새 날짜에도 답해 달라고 알려 드려요.</p>}
+        </div>
         <div className="form-grid-2">
           <div className="field"><label htmlFor="dpe-loc">장소</label><input id="dpe-loc" value={location} onChange={(e) => setLocation(e.target.value)} maxLength={120} placeholder="예: 홍대 ○○" /></div>
           <div className="field"><label>응답 마감</label><DateField value={deadline} onChange={setDeadline} min={toYmd(new Date().toISOString())} clearable placeholder="없음" /></div>
         </div>
         <div className="field"><label htmlFor="dpe-url">장소 링크</label><input id="dpe-url" type="url" inputMode="url" value={locationUrl} onChange={(e) => setLocationUrl(e.target.value)} maxLength={500} placeholder="https://naver.me/…" /></div>
         <div className="field"><label htmlFor="dpe-note">하고 싶은 말</label><textarea id="dpe-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} /></div>
-        <p className="dp-hint">후보 날짜는 바꿀 수 없어요. 날짜를 바꾸려면 취소하고 새로 만들어 주세요.</p>
+        {err && <p className="err-msg">{err}</p>}
         <div className="modal-actions">
           <button className="btn btn-ghost" onClick={onClose}>닫기</button>
-          <button className="btn btn-primary" disabled={busy || !title.trim()} onClick={save}>{busy ? "저장 중…" : "저장"}</button>
+          <button className="btn btn-primary" disabled={busy || !title.trim() || cands.length < 2} onClick={save}>{busy ? "저장 중…" : "저장"}</button>
         </div>
       </div>
     </div>

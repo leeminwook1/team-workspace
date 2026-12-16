@@ -6,7 +6,7 @@ import { touchChanged } from "@/lib/changes";
 import { notify } from "@/lib/notify";
 import { cleanPlaceUrl } from "@/lib/meetings";
 import {
-  canSeePoll, canManagePoll, setPick, decidePoll, refreshPollMessages, sendPollRequests, answered,
+  canSeePoll, canManagePoll, setPick, decidePoll, refreshPollMessages, sendPollRequests, answered, replaceCandidates,
 } from "@/lib/datePolls";
 
 // PATCH /api/polls/:id — { action, ... }
@@ -58,6 +58,12 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
   if (body?.action === "edit") {
     if (p.status !== "open") return json({ error: "진행 중인 날짜 정하기만 고칠 수 있어요." }, 409);
+    let changed: { added: number; removed: number } | null = null;
+    if (Array.isArray(body.candidates)) {
+      const r = await replaceCandidates(p, body.candidates);
+      if (typeof r === "string") return json({ error: r }, 400);
+      changed = r;
+    }
     if (typeof body.title === "string") {
       const t = body.title.trim().slice(0, 120);
       if (!t) return json({ error: "모임 이름을 적어 주세요." }, 400);
@@ -74,8 +80,13 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     }
     await p.save();
     await refreshPollMessages(p);
+    if (changed && (changed.added || changed.removed)) {
+      // 이미 응답한 사람에게 — 새 후보에도 답해 달라고 (텔레그램 메시지 버튼은 위에서 새 후보로 바뀜)
+      const told = (p.responses ?? []).map((r: any) => String(r.userId)).filter((id: string) => id !== user.id);
+      if (told.length) await notify(told, { type: "poll", title: `📅 ${p.title} 후보 날짜가 바뀌었어요`, body: changed.added ? "새로 들어간 날짜에도 되는지 알려 주세요." : "빠진 날짜가 있어요. 남은 날짜를 확인해 주세요.", link: `/polls?id=${p._id}` });
+    }
     await touchChanged("poll");
-    return json({ ok: true });
+    return json({ ok: true, changed });
   }
   if (body?.action === "cancel") {
     if (p.status !== "open") return json({ error: "진행 중인 날짜 정하기가 아니에요." }, 409);
