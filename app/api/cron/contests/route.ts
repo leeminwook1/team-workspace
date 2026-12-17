@@ -6,7 +6,7 @@ import { syncClasses, CLASS_SITE_LABEL } from "@/lib/classes";
 import { alertAdmins } from "@/lib/errorAlert";
 import { esc } from "@/lib/telegram";
 
-export const maxDuration = 120;
+export const maxDuration = 300; // 전체 공모전 목록 + 새 공모전 상세
 
 // GET /api/cron/contests — 매일 아침 (vercel.json crons, UTC 22시 = KST 7시대)
 // 공모전 사이트에서 사진 공모전을, 서울시 문화행사 API에서 사진 전시를 모으고, 새로 생긴 것을 공모전 기능을 켠 과에 알린다.

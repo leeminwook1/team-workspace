@@ -8,7 +8,9 @@ import { useConfirm } from "@/components/ConfirmProvider";
 import { useSession } from "next-auth/react";
 import { VoteBar, type Voter } from "./VoteBar";
 import { FieldChips, FieldTags } from "./FieldChips";
-import { fieldLabel, type FieldKey } from "@/lib/fields";
+import { type FieldKey } from "@/lib/fields";
+
+const PAGE = 60; // 한 번에 그리는 카드 수
 
 export type ContestItem = {
   id: string;
@@ -85,6 +87,8 @@ export default function ContestBoard({ items: initial, fields, canSync, lastFoun
     return list.sort((a, b) => endKey(a) - endKey(b));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, tab, seoulOnly, field, q, sort]);
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [tab, seoulOnly, field, q, sort]); // 조건이 바뀌면 처음부터
 
   async function toggleStar(c: ContestItem) {
     // 바로 반영하고(내 이름 추가·제거), 서버 응답으로 체크한 사람 목록을 맞춘다. 실패하면 되돌린다
@@ -127,9 +131,9 @@ export default function ContestBoard({ items: initial, fields, canSync, lastFoun
       {switcher}
       <div className="page-head">
         <div>
-          <h1 className="page-title">{fields.length === 1 ? `${fieldLabel(fields)} 공모전` : "공모전"}</h1>
+          <h1 className="page-title">공모전</h1>
           <p className="page-sub">
-            위비티·콘테스트코리아에서 {fieldLabel(fields)} 공모전을 매일 아침 모아 와요. 새 공모전이 생기면 알림이 가요.
+            위비티·콘테스트코리아에서 접수 중인 공모전을 매일 아침 모두 모아 와요. 새 공모전 알림은 우리 과 관심 분야만 가요.
             {lastFound && <> · 마지막으로 새 공모전을 찾은 날 {md(lastFound)}</>}
           </p>
         </div>
@@ -170,13 +174,14 @@ export default function ContestBoard({ items: initial, fields, canSync, lastFoun
         </p>
       ) : (
         <div className="ct-list">
-          {shown.map((c) => (
+          {shown.slice(0, limit).map((c) => (
             <ContestCard key={c.id} c={c} onStar={() => toggleStar(c)} entryDepts={entryDepts} myTeamId={myTeamId} onEntries={(entries) => setItems((all) => all.map((x) => (x.id === c.id ? { ...x, entries } : x)))} />
           ))}
         </div>
       )}
+      {shown.length > limit && <button type="button" className="btn btn-line ct-more" onClick={() => setLimit(limit + PAGE)}>더 보기 ({shown.length - limit}건 더)</button>}
       <p className="ct-foot">
-        제목에 분야 단어(사진·영상·디자인·음악 등)가 들어간 공모전만 모아요. 접수 조건·일정은 꼭 원문에서 다시 확인하세요. &lsquo;서울&rsquo; 표시는 대회 지역·주최·소개로 판단한 것이라 틀릴 수 있어요.
+        접수 중인 공모전을 분야와 상관없이 모아요. 분야는 제목의 단어(사진·영상·디자인·음악 등)로 붙여요. 접수 조건·일정은 꼭 원문에서 다시 확인하세요. &lsquo;서울&rsquo; 표시는 대회 지역·주최·소개로 판단한 것이라 틀릴 수 있어요.
       </p>
     </div>
   );

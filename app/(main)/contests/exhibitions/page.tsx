@@ -6,6 +6,7 @@ import { Contest } from "@/models/Contest";
 import { Exhibition } from "@/models/Exhibition";
 import { Klass } from "@/models/Klass";
 import { contestFieldsFor } from "@/lib/dept";
+import { FIELD_KEYS } from "@/lib/fields";
 import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
 import { Task } from "@/models/Task";
 import { getDepts, visibleDepts } from "@/lib/dept";
@@ -15,7 +16,7 @@ import { ContestSwitch } from "@/components/contests/ContestSwitch";
 
 export const dynamic = "force-dynamic";
 
-// 서울 전시 — 공모전·전시 기능을 켠 과. 과마다 관심 분야의 전시만 보인다
+// 서울 전시 — 공모전·전시 기능을 켠 과. 모은 전시를 모두 보여 주고 분야로 거른다 (알림만 과 관심 분야)
 export default async function ExhibitionsPage() {
   const session = await getServerSession(authOptions);
   if (!session) redirect("/login");
@@ -25,7 +26,7 @@ export default async function ExhibitionsPage() {
 
   await connectDB();
   const now = new Date();
-  const live = { fields: { $in: fields }, $or: [{ endDate: null }, { endDate: { $gte: now } }] };
+  const live = { $or: [{ endDate: null }, { endDate: { $gte: now } }] };
   const [rows, contestCount, clCount]: [any[], number, number] = await Promise.all([
     Exhibition.find(live).sort({ endDate: 1 }).lean(),
     Contest.countDocuments(live),
@@ -60,7 +61,9 @@ export default async function ExhibitionsPage() {
     firstSeenAt: new Date(e.firstSeenAt).toISOString(),
     voters: voters[i],
     starred: (e.stars ?? []).some((s: any) => String(s) === user.id),
-    fields: fields.length > 1 ? (e.fields ?? []).filter((f: string) => fields.includes(f as any)) : [],
+    fields: e.fields ?? [],
+    lat: e.lat ?? null,
+    lng: e.lng ?? null,
     outings: (e.outings ?? []).filter((o: any) => recent(o) && alive.has(String(o.taskId)))
       .map((o: any) => ({ taskId: String(o.taskId), date: new Date(o.date).toISOString(), teamName: org ? deptName.get(String(o.teamId)) ?? "" : "" })),
   }));
@@ -68,7 +71,7 @@ export default async function ExhibitionsPage() {
   return (
     <ExhibitionBoard
       items={items}
-      fields={fields}
+      fields={[...FIELD_KEYS]}
       outingDepts={org ? depts.map((d) => ({ id: d.id, name: d.name })) : []}
       switcher={<ContestSwitch current="exhibitions" contests={contestCount} exhibitions={items.length} classes={clCount} />}
     />

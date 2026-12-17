@@ -1,10 +1,11 @@
 import { connectDB } from "./mongodb";
 import { Exhibition } from "@/models/Exhibition";
 import { decode, fetchHtml, kstDate, oneLine, textOf, titleKey } from "./contests";
-import { exhibitFieldsOf, type FieldKey } from "./fields";
+import { exhibitFieldsOf, seoulCoord, isBackfill, backfillSeenAt, type FieldKey } from "./fields";
 
-// 서울 전시 수집 — 하루 한 번. 전시마다 분야(fields: 사진·영상·디자인·음악, lib/fields.ts)를 붙여 과마다 관심 분야만 본다.
-//  · 서울시 문화행사 정보 API (data.seoul.go.kr, 인증키 SEOUL_OPENAPI_KEY) — 최근 등록 2000건 중 전시/미술 + 분야 키워드
+// 서울 전시 수집 — 하루 한 번. 서울 전시를 모두 모으고, 분야(fields: 사진·영상·디자인·음악, lib/fields.ts)에 맞으면 붙인다.
+// 화면은 분야로 거르고, 새 전시 알림은 과 관심 분야에 맞는 것만. 위치(lat·lng)가 있으면 지도에 표시한다.
+//  · 서울시 문화행사 정보 API (data.seoul.go.kr, 인증키 SEOUL_OPENAPI_KEY) — 최근 등록 2000건 중 전시/미술 전부
 //  · 사설 사진 공간 홈페이지의 '현재 전시' 목록 (robots.txt 허용 확인): 뮤지엄한미 · KP갤러리 · 그라운드시소(서울 지점, 사진전만)
 // 네오룩(neolook.com)은 자동 수집 프로그램을 막고 있어(403) 쓰지 않는다.
 
@@ -25,6 +26,8 @@ export type ScrapedExhibition = {
   summary: string;
   image: string;
   homepage: string;
+  lat: number | null;
+  lng: number | null;
 };
 
 
@@ -39,7 +42,6 @@ export function parseSeoulRows(rows: any[], now = Date.now()): ScrapedExhibition
     const fields = exhibitFieldsOf({ title: String(r.TITLE ?? ""), venue: String(r.PLACE ?? ""), artist: String(r.PLAYER ?? "") });
     // 소개글은 잡음이 많아 사진전임이 분명한 표현만 본다
     if (!fields.includes("photo") && /사진전|사진가|사진작가|photograph/i.test(program)) fields.push("photo");
-    if (fields.length === 0) continue;
     const endDate = kstDate(String(r.END_DATE ?? ""), true);
     if (endDate && endDate.getTime() < now) continue;
     const title = oneLine(decode(String(r.TITLE ?? "")));
@@ -62,6 +64,7 @@ export function parseSeoulRows(rows: any[], now = Date.now()): ScrapedExhibition
       summary: oneLine(decode(program), 600),
       image: String(r.MAIN_IMG ?? "").replace(/^http:/, "https:"),
       homepage: String(r.ORG_LINK ?? ""),
+      ...(seoulCoord(r.LAT, r.LOT) ?? { lat: null, lng: null }),
     });
   }
   return out;
@@ -96,7 +99,7 @@ export function parsePeriod(s: string): [Date | null, Date | null] {
   return [ds[0] ? kstDate(ds[0], false) : null, ds[1] ? kstDate(ds[1], true) : null];
 }
 const absUrl = (u: string, base: string) => (u.startsWith("//") ? `https:${u}` : u.startsWith("/") ? base + u : u);
-const blank = { subtitle: "", address: "", fee: "", free: null, hours: "", summary: "", homepage: "", fields: ["photo"] as FieldKey[] }; // 사진 전시 공간
+const blank = { subtitle: "", address: "", fee: "", free: null, hours: "", summary: "", homepage: "", fields: ["photo"] as FieldKey[], lat: null, lng: null }; // 사진 전시 공간 (위치는 장소 이름으로 지도 검색)
 
 // 뮤지엄한미 — 사진 전문 미술관. 전시 목록 기본 화면 = 진행 중·예정. 김포관은 서울이 아니라 뺀다
 const HANMI = "https://museumhanmi.or.kr";
@@ -225,12 +228,14 @@ export async function syncExhibitions(): Promise<ExSyncResult> {
       stat.photo = found.length;
       for (const d of found) {
         const key = exhibitionKey(d.title, d.venue);
-        const ex: any = await Exhibition.findOne({ key }).select("sources fields").lean();
+        const ex: any = await Exhibition.findOne({ key }).select("sources fields lat").lean();
         if (ex) {
           const needSource = !(ex.sources ?? []).some((s: any) => s.site === d.site);
-          if (needSource || d.fields.some((f) => !(ex.fields ?? []).includes(f))) {
+          const needCoord = ex.lat == null && d.lat != null; // 위치를 모으기 전에 들어온 전시
+          if (needSource || needCoord || d.fields.some((f) => !(ex.fields ?? []).includes(f))) {
             await Exhibition.updateOne({ _id: ex._id }, {
               ...(needSource ? { $push: { sources: { site: d.site, url: d.url } } } : {}),
+              ...(needCoord ? { $set: { lat: d.lat, lng: d.lng } } : {}),
               $addToSet: { fields: { $each: d.fields } },
             });
           }
@@ -240,8 +245,10 @@ export async function syncExhibitions(): Promise<ExSyncResult> {
           const doc = await Exhibition.create({
             key, title: d.title, subtitle: d.subtitle, venue: d.venue, address: d.address, gu: d.gu, fields: d.fields,
             startDate: d.startDate, endDate: d.endDate, fee: d.fee, free: d.free, hours: d.hours,
-            summary: d.summary, image: d.image, homepage: d.homepage,
-            sources: d.url ? [{ site: d.site, url: d.url }] : [], firstSeenAt: new Date(),
+            summary: d.summary, image: d.image, homepage: d.homepage, lat: d.lat, lng: d.lng,
+            sources: d.url ? [{ site: d.site, url: d.url }] : [],
+            // 넓힌 첫 며칠 — 분야 없는 기존 전시는 NEW·알림 없이
+            ...(isBackfill(d.fields) ? { firstSeenAt: backfillSeenAt(), reported: true } : { firstSeenAt: new Date() }),
           });
           result.added.push(String(doc._id));
         } catch (e: any) {

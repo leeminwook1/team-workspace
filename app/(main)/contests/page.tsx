@@ -7,6 +7,7 @@ import { Exhibition } from "@/models/Exhibition";
 import { Klass } from "@/models/Klass";
 import { ContestSwitch } from "@/components/contests/ContestSwitch";
 import { contestFieldsFor } from "@/lib/dept";
+import { FIELD_KEYS } from "@/lib/fields";
 import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
 import { Task } from "@/models/Task";
 import { getDepts, visibleDepts } from "@/lib/dept";
@@ -15,7 +16,7 @@ import ContestBoard, { type ContestItem } from "@/components/contests/ContestBoa
 
 export const dynamic = "force-dynamic";
 
-// 공모전 — 공모전·전시 기능을 켠 과. 과마다 관심 분야(사진·영상·디자인·음악)만 보인다
+// 공모전 — 공모전·전시 기능을 켠 과. 모은 공모전을 모두 보여 주고 분야·서울로 거른다 (알림만 과 관심 분야)
 export default async function ContestsPage() {
   const session = await getServerSession(authOptions);
   if (!session) redirect("/login");
@@ -25,7 +26,7 @@ export default async function ContestsPage() {
 
   await connectDB();
   const now = Date.now();
-  const mine = { fields: { $in: fields } };
+  const mine = {}; // 분야 상관없이 전부
   // 접수 중·예정 + 마감 30일 이내 (지난 공모전 보기)
   const [rows, lastSync, exCount, clCount]: [any[], any, number, number] = await Promise.all([
     Contest.find({ ...mine, $or: [{ endDate: null }, { endDate: { $gte: new Date(now - 30 * 86_400_000) } }] }).sort({ endDate: 1 }).lean(),
@@ -52,8 +53,7 @@ export default async function ContestsPage() {
     target: c.target ?? "",
     region: c.region ?? "",
     seoul: !!c.seoul,
-    // 분야 표시·필터 — 관심 분야가 하나뿐이면 필요 없음
-    fields: fields.length > 1 ? (c.fields ?? []).filter((f: string) => fields.includes(f as any)) : [],
+    fields: c.fields ?? [],
     start: c.startDate ? new Date(c.startDate).toISOString() : null,
     end: c.endDate ? new Date(c.endDate).toISOString() : null,
     prize: c.prize ?? "",
@@ -81,7 +81,7 @@ export default async function ContestsPage() {
     <ContestBoard
       switcher={<ContestSwitch current="contests" contests={openCount} exhibitions={exCount} classes={clCount} />}
       items={items}
-      fields={fields}
+      fields={[...FIELD_KEYS]}
       canSync={["admin", "leader", "vice_leader"].includes(user.role)}
       entryDepts={org ? depts.map((d) => ({ id: d.id, name: d.name })) : []}
       myTeamId={user.teamId}

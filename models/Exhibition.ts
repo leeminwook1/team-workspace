@@ -18,6 +18,8 @@ const ExhibitionSchema = new Schema(
     summary: { type: String, default: "", maxlength: 600 },
     image: { type: String, default: "" },
     homepage: { type: String, default: "" },
+    lat: { type: Number, default: null }, // 위치 (지도·로드뷰) — 서울시 API 좌표
+    lng: { type: Number, default: null },
     sources: [{ _id: false, site: String, url: String }],
     firstSeenAt: { type: Date, default: Date.now },
     reported: { type: Boolean, default: false },

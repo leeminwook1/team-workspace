@@ -91,3 +91,17 @@ export function normalizeFields(v: unknown, deptName = ""): FieldKey[] {
 }
 
 export const fieldLabel = (keys: FieldKey[]) => keys.map((k) => FIELDS[k].label).join("·");
+
+/** 원본 좌표 → [위도, 경도] (서울 근처만, 위도·경도가 뒤바뀐 원본도 바로잡는다). 없거나 엉뚱하면 null */
+export function seoulCoord(a: unknown, b: unknown): { lat: number; lng: number } | null {
+  let lat = Number(a), lng = Number(b);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat === 0 || lng === 0) return null;
+  if (lat > 100 && lng < 100) [lat, lng] = [lng, lat];
+  if (lat < 37.0 || lat > 38.0 || lng < 126.4 || lng > 127.6) return null; // 서울·수도권 밖
+  return { lat, lng };
+}
+
+// 분야와 상관없이 모두 모으기로 넓힌 첫 며칠(밀린 것을 나눠 모으는 동안) — 분야 없는 것은 NEW·알림 없이 넣는다
+const BACKFILL_UNTIL = Date.UTC(2026, 11, 23); // 2026-12-23
+export const isBackfill = (fields: string[], now = Date.now()) => fields.length === 0 && now < BACKFILL_UNTIL;
+export const backfillSeenAt = () => new Date(Date.now() - 7 * 86_400_000);

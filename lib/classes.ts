@@ -1,9 +1,10 @@
 import { connectDB } from "./mongodb";
 import { Klass } from "@/models/Klass";
 import { decode, kstDate, oneLine, titleKey } from "./contests";
-import { classFieldsOf, type FieldKey } from "./fields";
+import { classFieldsOf, seoulCoord, isBackfill, backfillSeenAt, type FieldKey } from "./fields";
 
-// 클래스 수집 — 하루 한 번 (공모전·전시 수집과 같은 크론). 강좌·체험마다 분야(사진·영상·디자인·음악)를 붙여 과마다 관심 분야만 본다.
+// 클래스 수집 — 하루 한 번 (공모전·전시 수집과 같은 크론). 서울 강좌·체험을 모두 모으고, 분야(사진·영상·디자인·음악)에 맞으면 붙인다.
+// 화면은 분야로 거르고, 새 클래스 알림은 과 관심 분야에 맞는 것만. 위치(lat·lng)가 있으면 지도에 표시한다.
 //  · 서울시 공공서비스예약 — 교육강좌(ListPublicReservationEducation)·문화체험(ListPublicReservationCulture): 신청 기간·상태·신청 링크가 있다
 //  · 서울시 문화행사 — 분류 '교육/체험' (culturalEventInfo)
 // 인증키는 전시 수집과 같은 SEOUL_OPENAPI_KEY.
@@ -27,6 +28,8 @@ export type ScrapedClass = {
   status: string;
   image: string;
   url: string;
+  lat: number | null;
+  lng: number | null;
 };
 
 /** "2026-11-25 10:00:00.0" (KST) → Date */
@@ -46,7 +49,6 @@ export function parseYeyakRows(rows: any[], site: "yeyak-edu" | "yeyak-culture",
     if (!title || !id) continue;
     const category = String(r.MINCLASSNM ?? "");
     const fields = classFieldsOf(title, category);
-    if (fields.length === 0) continue;
     // 진행 종료일은 그날 하루 끝까지 (원본은 0시로 온다)
     const endRaw = kstDateTime(String(r.SVCOPNENDDT ?? ""));
     const endDate = endRaw ? new Date(endRaw.getTime() + 86_400_000 - 1000) : null;
@@ -70,6 +72,7 @@ export function parseYeyakRows(rows: any[], site: "yeyak-edu" | "yeyak-culture",
       status: String(r.SVCSTATNM ?? ""),
       image: https(r.IMGURL),
       url: https(r.SVCURL),
+      ...(seoulCoord(r.Y, r.X) ?? { lat: null, lng: null }), // 공공서비스예약은 X=경도, Y=위도
     });
   }
   return out;
@@ -83,7 +86,6 @@ export function parseSeoulEduRows(rows: any[], now = Date.now()): ScrapedClass[]
     const title = oneLine(decode(String(r.TITLE ?? "")));
     if (!title) continue;
     const fields = classFieldsOf(title);
-    if (fields.length === 0) continue;
     const endDate = kstDate(String(r.END_DATE ?? ""), true);
     if (endDate && endDate.getTime() < now) continue;
     const place = oneLine(decode(String(r.PLACE ?? "")), 200);
@@ -105,6 +107,7 @@ export function parseSeoulEduRows(rows: any[], now = Date.now()): ScrapedClass[]
       status: "",
       image: https(r.MAIN_IMG),
       url: https(r.HMPG_ADDR || r.ORG_LINK),
+      ...(seoulCoord(r.LAT, r.LOT) ?? { lat: null, lng: null }),
     });
   }
   return out;
@@ -161,9 +164,10 @@ export async function syncClasses(): Promise<ClassSyncResult> {
       for (const d of found) {
         const { key, ...data } = d;
         // 신청 상태·기간은 바뀌므로 매번 갱신, 처음 본 것만 새로 넣는다 (새 클래스 알림 대상)
+        const quiet = firstRun || isBackfill(d.fields); // 첫 수집분·넓힌 첫 며칠의 분야 없는 것은 NEW·알림 없이
         const r = await Klass.updateOne(
           { key },
-          { $set: { ...data }, $setOnInsert: { key, firstSeenAt: firstRun ? new Date(Date.now() - 7 * 86_400_000) : new Date(), reported: firstRun } }, // 첫 수집분은 NEW 표시도 없이
+          { $set: { ...data }, $setOnInsert: { key, firstSeenAt: quiet ? backfillSeenAt() : new Date(), reported: quiet } },
           { upsert: true },
         );
         if (r.upsertedId) result.added.push(String(r.upsertedId));

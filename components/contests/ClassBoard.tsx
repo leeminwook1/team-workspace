@@ -1,17 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { MapLinks, type MapPoint } from "./mapLinks";
 import { useSession } from "next-auth/react";
 import { VoteBar, type Voter } from "./VoteBar";
 import { FieldChips, FieldTags } from "./FieldChips";
-import { fieldLabel, type FieldKey } from "@/lib/fields";
+import { type FieldKey } from "@/lib/fields";
+
+const SeoulMap = dynamic(() => import("./SeoulMap"), { ssr: false, loading: () => <div className="smap" /> });
+const PAGE = 60; // 한 번에 그리는 카드 수
 
 export type ClassItem = {
   id: string;
   site: string;
   title: string;
   category: string;
-  fields: string[]; // 분야 (내 과 관심 분야 중)
+  fields: string[]; // 분야 (사진·영상·디자인·음악 — 없으면 그 밖의 클래스)
+  lat: number | null; // 위치 (지도·로드뷰)
+  lng: number | null;
   place: string;
   gu: string;
   target: string;
@@ -57,6 +64,8 @@ export default function ClassBoard({ items: initial, fields, switcher }: { items
   const [gu, setGu] = useState("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"due" | "new" | "votes">("due");
+  const [view, setView] = useState<"list" | "map">("list");
+  const [limit, setLimit] = useState(PAGE);
 
   const inField = (k: ClassItem) => !field || k.fields.includes(field);
   const counts = {
@@ -85,6 +94,12 @@ export default function ClassBoard({ items: initial, fields, switcher }: { items
     return list.sort((a, b) => t(a.applyEnd ?? a.end) - t(b.applyEnd ?? b.end));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, tab, freeOnly, field, gu, q, sort]);
+  useEffect(() => setLimit(PAGE), [tab, freeOnly, field, gu, q, sort]); // 조건이 바뀌면 처음부터
+  const points: MapPoint[] = useMemo(() => shown.filter((k) => k.lat != null && k.lng != null).map((k) => ({
+    id: k.id, lat: k.lat!, lng: k.lng!, title: k.title, place: k.place,
+    sub: [k.applyEnd ? `신청 ~${md(k.applyEnd)}` : k.start ? `${md(k.start)}~` : "", k.free === true ? "무료" : ""].filter(Boolean).join(" · "),
+    href: k.url,
+  })), [shown]);
 
   async function toggleStar(k: ClassItem) {
     const set = (on: boolean, voters: Voter[]) => setItems((all) => all.map((x) => (x.id === k.id ? { ...x, starred: on, voters } : x)));
@@ -107,8 +122,8 @@ export default function ClassBoard({ items: initial, fields, switcher }: { items
       {switcher}
       <div className="page-head">
         <div>
-          <h1 className="page-title">{fields.length === 1 ? `${fieldLabel(fields)} 클래스` : "클래스"}</h1>
-          <p className="page-sub">서울시 공공서비스예약·서울문화포털에서 {fieldLabel(fields)} 강좌와 체험(무료·유료)을 매일 아침 모아 와요. 새 클래스가 생기면 알림이 가요.</p>
+          <h1 className="page-title">클래스</h1>
+          <p className="page-sub">서울시 공공서비스예약·서울문화포털의 강좌와 체험(무료·유료)을 매일 아침 모두 모아 와요. 새 클래스 알림은 우리 과 관심 분야만 가요.</p>
         </div>
       </div>
 
@@ -131,6 +146,10 @@ export default function ClassBoard({ items: initial, fields, switcher }: { items
             {gus.map((g) => <option key={g} value={g}>{g}</option>)}
           </select>
         )}
+        <div className="ct-view" role="group" aria-label="보기">
+          <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>목록</button>
+          <button type="button" aria-pressed={view === "map"} onClick={() => setView("map")}>🗺 지도</button>
+        </div>
         <select className="ct-sort" value={sort} onChange={(e) => setSort(e.target.value as "due" | "new" | "votes")} aria-label="정렬">
           <option value="due">{tab === "soon" ? "신청 시작 빠른순" : "신청 마감 임박순"}</option>
           <option value="new">새로 올라온 순</option>
@@ -142,13 +161,21 @@ export default function ClassBoard({ items: initial, fields, switcher }: { items
         <p className="muted-note">
           {tab === "star" ? "아직 아무도 체크하지 않았어요. 듣고 싶은 클래스에 🙋 듣고 싶어요를 눌러 주세요." : freeOnly || gu || q || field ? "조건에 맞는 클래스가 없어요." : tab === "soon" ? "곧 신청을 받는 클래스가 없어요." : "지금 신청할 수 있는 클래스가 없어요."}
         </p>
+      ) : view === "map" ? (
+        <>
+          <SeoulMap points={points} />
+          <p className="smap-note">점을 누르면 그 장소의 클래스와 카카오맵·로드뷰 링크가 나와요. 위치를 모르는 클래스 {shown.length - points.length}건은 지도에 없어요.</p>
+        </>
       ) : (
-        <div className="ct-list">
-          {shown.map((k) => <ClassCard key={k.id} k={k} onStar={() => toggleStar(k)} />)}
-        </div>
+        <>
+          <div className="ct-list">
+            {shown.slice(0, limit).map((k) => <ClassCard key={k.id} k={k} onStar={() => toggleStar(k)} />)}
+          </div>
+          {shown.length > limit && <button type="button" className="btn btn-line ct-more" onClick={() => setLimit(limit + PAGE)}>더 보기 ({shown.length - limit}건 더)</button>}
+        </>
       )}
       <p className="ct-foot">
-        서울시 공공서비스예약(교육강좌·문화체험)과 서울문화포털(교육/체험) 중 제목·분류에 분야 단어(사진·카메라·영상·디자인·음악 등)가 들어간 것을 모아요. 신청 조건·인원·일정은 꼭 원문에서 다시 확인하세요.
+        서울시 공공서비스예약(교육강좌·문화체험)과 서울문화포털(교육/체험)의 클래스를 모두 모아요. 분야는 제목·분류의 단어(사진·카메라·영상·디자인·음악 등)로 붙여요. 신청 조건·인원·일정은 꼭 원문에서 다시 확인하세요.
       </p>
     </div>
   );
@@ -196,14 +223,15 @@ function ClassCard({ k, onStar }: { k: ClassItem; onStar: () => void }) {
           {k.target && k.target !== "제한없음" && (<><dt>대상</dt><dd>{k.target}</dd></>)}
           {k.fee && k.fee !== "무료" && k.fee !== "유료" && (<><dt>비용</dt><dd>{k.fee}</dd></>)}
         </dl>
-        {k.url && (
-          <div className="ct-links">
+        <div className="ct-links">
+          {k.url && (
             <a className="btn btn-primary btn-xs" href={k.url} target="_blank" rel="noopener noreferrer">
               {k.site.startsWith("yeyak") ? "신청 페이지 ↗" : "자세히 ↗"}
             </a>
-            <span className="ct-src">{SITE_LABEL[k.site] ?? k.site}</span>
-          </div>
-        )}
+          )}
+          <MapLinks place={k.place} lat={k.lat} lng={k.lng} />
+          {k.url && <span className="ct-src">{SITE_LABEL[k.site] ?? k.site}</span>}
+        </div>
         <VoteBar label="듣고 싶어요" voters={k.voters} mine={k.starred} onToggle={onStar} />
       </div>
     </article>

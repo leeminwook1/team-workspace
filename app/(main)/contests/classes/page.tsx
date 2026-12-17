@@ -6,6 +6,7 @@ import { Contest } from "@/models/Contest";
 import { Exhibition } from "@/models/Exhibition";
 import { Klass } from "@/models/Klass";
 import { contestFieldsFor } from "@/lib/dept";
+import { FIELD_KEYS } from "@/lib/fields";
 import type { SessionUser } from "@/lib/permissions";
 import { votersOf } from "@/lib/voters";
 import { classPhase } from "@/lib/classes";
@@ -14,7 +15,7 @@ import { ContestSwitch } from "@/components/contests/ContestSwitch";
 
 export const dynamic = "force-dynamic";
 
-// 클래스 — 무료·유료 강좌와 체험 (공모전·전시 기능을 켠 과, 과마다 관심 분야만)
+// 클래스 — 무료·유료 강좌와 체험 (공모전·전시 기능을 켠 과). 모은 클래스를 모두 보여 주고 분야로 거른다
 export default async function ClassesPage() {
   const session = await getServerSession(authOptions);
   if (!session) redirect("/login");
@@ -24,9 +25,9 @@ export default async function ClassesPage() {
 
   await connectDB();
   const now = new Date();
-  const live = { fields: { $in: fields }, $or: [{ endDate: null }, { endDate: { $gte: now } }] };
+  const live = { $or: [{ endDate: null }, { endDate: { $gte: now } }] };
   const [rows, contestCount, exCount]: [any[], number, number] = await Promise.all([
-    Klass.find(live).sort({ applyEnd: 1, startDate: 1 }).limit(600).lean(),
+    Klass.find(live).sort({ applyEnd: 1, startDate: 1 }).limit(2000).lean(),
     Contest.countDocuments(live),
     Exhibition.countDocuments(live),
   ]);
@@ -37,7 +38,9 @@ export default async function ClassesPage() {
     site: k.site,
     title: k.title,
     category: k.category ?? "",
-    fields: fields.length > 1 ? (k.fields ?? []).filter((f: string) => fields.includes(f as any)) : [],
+    fields: k.fields ?? [],
+    lat: k.lat ?? null,
+    lng: k.lng ?? null,
     place: k.place ?? "",
     gu: k.gu ?? "",
     target: (k.target ?? "").trim(),
@@ -60,7 +63,7 @@ export default async function ClassesPage() {
   return (
     <ClassBoard
       items={items}
-      fields={fields}
+      fields={[...FIELD_KEYS]}
       switcher={<ContestSwitch current="classes" contests={contestCount} exhibitions={exCount} classes={openCount} />}
     />
   );

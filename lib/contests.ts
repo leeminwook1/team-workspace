@@ -5,10 +5,11 @@ import { Klass } from "@/models/Klass";
 import { User } from "@/models/User";
 import { getDepts } from "./dept";
 import { notify } from "./notify";
-import { FIELD_KEYS, FIELDS, contestFieldsOf, type FieldKey } from "./fields";
+import { FIELD_KEYS, FIELDS, contestFieldsOf, isBackfill, backfillSeenAt, type FieldKey } from "./fields";
 
-// 공모전 수집 — 공모전 모음 사이트에서 과 관심 분야(사진·영상·디자인·음악, lib/fields.ts)의 분류 목록을 읽고
-// 제목이 분야 키워드에 맞는 것만 가져와 분야(fields)를 붙인다. 과마다 자기 분야만 본다.
+// 공모전 수집 — 공모전 모음 사이트의 전체 목록 + 관심 분야(사진·영상·디자인·음악, lib/fields.ts) 분류 목록을 읽어
+// 접수 중인 공모전을 모두 모은다. 제목이 분야 키워드에 맞으면 분야(fields)를 붙인다 — 화면은 분야·서울로 거르고,
+// 새 공모전 알림은 과 관심 분야에 맞는 것만 보낸다.
 //  · 위비티(wevity.com) — 영상/UCC/사진(10) · 디자인/캐릭터/웹툰(19) · 예체능/미술/음악(26)
 //  · 콘테스트코리아(contestkorea.com) — 사진•영상•영화제 · 미술•디자인•웹툰 · 음악•콩쿠르•댄스. 대회지역 제공
 // 두 사이트 모두 robots.txt에서 수집을 허용한다. 하루 한 번, 목록 몇 쪽 + 처음 보는 공모전의 상세만 읽는다.
@@ -16,6 +17,10 @@ import { FIELD_KEYS, FIELDS, contestFieldsOf, type FieldKey } from "./fields";
 
 const UA = "Mozilla/5.0 (compatible; Hub-contest-bot/1.0)";
 const PAGES = 4; // 분류별 목록 쪽수 (쪽당 12~20건)
+// 전체 목록 쪽수 — 접수 중인 공모전이 먼저 나온다 (위비티 쪽당 16건 ≈ 15쪽, 콘테스트코리아 쪽당 12건 ≈ 40쪽)
+const ALL_PAGES = { wevity: 18, contestkorea: 45 };
+// 한 번에 새로 상세를 읽는 수 (사이트마다) — 처음 넓힐 때 밀린 것은 다음 날 이어서
+const MAX_NEW = 120;
 
 export type ScrapedContest = {
   site: "wevity" | "contestkorea";
@@ -94,7 +99,7 @@ export async function mapLimit<T, R>(items: T[], n: number, fn: (t: T) => Promis
 const WEV = "https://www.wevity.com/";
 type ListItem = { site: ScrapedContest["site"]; url: string; title: string; host: string; closed: boolean };
 
-export function parseWevityList(html: string, cidx = 10): ListItem[] {
+export function parseWevityList(html: string, cidx?: number): ListItem[] {
   const out: ListItem[] = [];
   const ul = html.match(/<ul class="list">([\s\S]*?)<\/ul>/)?.[1] ?? "";
   for (const li of ul.split(/<li[\s>]/).slice(1)) {
@@ -103,7 +108,7 @@ export function parseWevityList(html: string, cidx = 10): ListItem[] {
     const title = oneLine(textOf(a[3].replace(/<span class=['"]stat[\s\S]*?<\/span>/g, "")));
     const host = oneLine(textOf(li.match(/<div class="organ">([\s\S]*?)<\/div>/)?.[1] ?? ""));
     const closed = /class="dday end"|마감<\/span>/.test(li) && !/마감임박/.test(li);
-    out.push({ site: "wevity", url: `${WEV}?c=find&s=1&gub=1&cidx=${cidx}&gbn=view&ix=${a[2]}`, title, host, closed });
+    out.push({ site: "wevity", url: `${WEV}?c=find&s=1&gub=1${cidx ? `&cidx=${cidx}` : ""}&gbn=view&ix=${a[2]}`, title, host, closed });
   }
   return out;
 }
@@ -137,7 +142,7 @@ export function parseWevityDetail(html: string, base: ListItem): ScrapedContest 
 // ── 콘테스트코리아 ──
 const CK = "https://www.contestkorea.com/sub/";
 
-export function parseContestKoreaList(html: string, bcode = "031210001"): ListItem[] {
+export function parseContestKoreaList(html: string, bcode = ""): ListItem[] {
   const out: ListItem[] = [];
   const box = html.match(/<div class="list_style_2">([\s\S]*?)<div class="pagination/)?.[1] ?? "";
   for (const li of box.split(/<div class="title">/).slice(1)) {
@@ -146,7 +151,7 @@ export function parseContestKoreaList(html: string, bcode = "031210001"): ListIt
     const title = oneLine(textOf(li.match(/<span class="txt">([\s\S]*?)<\/span>/)?.[1] ?? ""));
     const host = oneLine(textOf(li.match(/<li class="icon_1">([\s\S]*?)<\/li>/)?.[1] ?? "").replace(/^주최\s*\.\s*/, ""));
     const closed = /<span class="condition">\s*(마감|발표)/.test(li);
-    out.push({ site: "contestkorea", url: `${CK}view.php?int_gbn=1&Txt_bcode=${bcode}&str_no=${a[2]}`, title, host, closed });
+    out.push({ site: "contestkorea", url: `${CK}view.php?int_gbn=1${bcode ? `&Txt_bcode=${bcode}` : ""}&str_no=${a[2]}`, title, host, closed });
   }
   return out;
 }
@@ -206,12 +211,18 @@ export async function syncContests(): Promise<SyncResult> {
   const sources: { site: ScrapedContest["site"]; pages: { url: string; parse: (h: string) => ListItem[] }[]; detail: (h: string, b: ListItem) => ScrapedContest }[] = [
     {
       site: "wevity",
-      pages: wevCats.flatMap((c) => Array.from({ length: PAGES }, (_, i) => ({ url: `${WEV}?c=find&s=1&gub=1&cidx=${c}&gp=${i + 1}`, parse: (h: string) => parseWevityList(h, c) }))),
+      pages: [
+        ...wevCats.flatMap((c) => Array.from({ length: PAGES }, (_, i) => ({ url: `${WEV}?c=find&s=1&gub=1&cidx=${c}&gp=${i + 1}`, parse: (h: string) => parseWevityList(h, c) }))),
+        ...Array.from({ length: ALL_PAGES.wevity }, (_, i) => ({ url: `${WEV}?c=find&s=1&gub=1&gp=${i + 1}`, parse: (h: string) => parseWevityList(h) })),
+      ],
       detail: parseWevityDetail,
     },
     {
       site: "contestkorea",
-      pages: ckCats.flatMap((c) => Array.from({ length: PAGES }, (_, i) => ({ url: `${CK}list.php?int_gbn=1&Txt_bcode=${c}&page=${i + 1}`, parse: (h: string) => parseContestKoreaList(h, c) }))),
+      pages: [
+        ...ckCats.flatMap((c) => Array.from({ length: PAGES }, (_, i) => ({ url: `${CK}list.php?int_gbn=1&Txt_bcode=${c}&page=${i + 1}`, parse: (h: string) => parseContestKoreaList(h, c) }))),
+        ...Array.from({ length: ALL_PAGES.contestkorea }, (_, i) => ({ url: `${CK}list.php?int_gbn=1&page=${i + 1}`, parse: (h: string) => parseContestKoreaList(h) })),
+      ],
       detail: parseContestKoreaDetail,
     },
   ];
@@ -221,16 +232,17 @@ export async function syncContests(): Promise<SyncResult> {
     const stat: SyncResult["sites"][number] = { site: src.site, listed: 0, matched: 0 };
     result.sites.push(stat);
     try {
-      const lists = await mapLimit(src.pages, 2, async (pg) => pg.parse(await fetchHtml(pg.url)));
+      // 전체 목록 뒤쪽은 비어 있거나 막힐 수 있다 — 한 쪽 실패로 사이트 전체를 버리지 않는다
+      const lists = await mapLimit(src.pages, 3, async (pg) => { try { return pg.parse(await fetchHtml(pg.url)); } catch { return []; } });
       // 같은 공모전이 여러 분류에 올라온다 — 제목으로 한 번만
       const seen = new Set<string>();
       const items = lists.flat().filter((it) => (seen.has(titleKey(it.title)) ? false : (seen.add(titleKey(it.title)), true)));
       stat.listed = items.length;
       if (items.length === 0) stat.error = "목록에서 공모전을 하나도 찾지 못했어요 (사이트 구조가 바뀌었을 수 있음)";
+      // 접수 중인 것 모두 (분야가 없어도 — 화면에서 분야·서울로 거른다)
       const matched = items
         .filter((it) => !it.closed)
-        .map((it) => ({ ...it, fields: contestFieldsOf(it.title) }))
-        .filter((it) => it.fields.length > 0);
+        .map((it) => ({ ...it, fields: contestFieldsOf(it.title) }));
       stat.matched = matched.length;
 
       // 이미 아는 공모전 — 이 사이트 출처·분야를 보탠다
@@ -252,8 +264,9 @@ export async function syncContests(): Promise<SyncResult> {
         }
       }
 
-      // 처음 보는 공모전 — 상세를 읽어 저장
-      const details = await mapLimit(fresh, 3, async (p) => {
+      // 처음 보는 공모전 — 상세를 읽어 저장 (분야에 맞는 것 먼저, 한 번에 MAX_NEW건 — 나머지는 다음 수집에서)
+      fresh.sort((a, b) => b.fields.length - a.fields.length);
+      const details = await mapLimit(fresh.slice(0, MAX_NEW), 4, async (p) => {
         try {
           return { d: src.detail(await fetchHtml(p.url), p), fields: p.fields };
         } catch (e) {
@@ -271,7 +284,9 @@ export async function syncContests(): Promise<SyncResult> {
             titleKey: key, title: d.title, host: d.host, target: d.target, region: d.region,
             seoul: isSeoul(d), startDate: d.startDate, endDate: d.endDate, prize: d.prize,
             summary: d.summary, image: d.image, homepage: d.homepage, fields,
-            sources: [{ site: d.site, url: d.url }], firstSeenAt: new Date(),
+            sources: [{ site: d.site, url: d.url }],
+            // 넓힌 첫 며칠 — 분야 없는 기존 공모전은 NEW·알림 없이
+            ...(isBackfill(fields) ? { firstSeenAt: backfillSeenAt(), reported: true } : { firstSeenAt: new Date() }),
           });
           result.added.push(String(doc._id));
         } catch (e: any) {

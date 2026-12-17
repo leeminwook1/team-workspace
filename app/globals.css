@@ -3476,6 +3476,11 @@ a { color: inherit; text-decoration: none; }
 }
 .ct-search:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
 .ct-sort { height: 36px; padding: 0 10px; font-size: 13px; font-weight: 600; color: var(--ink-soft); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); }
+/* 목록·지도 보기 전환, 더 보기 */
+.ct-view { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+.ct-view button { height: 34px; padding: 0 12px; font-size: 13px; font-weight: 600; background: var(--surface); color: var(--ink-soft); border: 0; }
+.ct-view button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.ct-more { display: block; margin: 14px auto 0; }
 .ct-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 12px; }
 .ct-card {
   display: flex; gap: 14px; padding: 14px; min-width: 0;

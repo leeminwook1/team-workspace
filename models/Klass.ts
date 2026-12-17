@@ -21,6 +21,8 @@ const KlassSchema = new Schema(
     status: { type: String, default: "", maxlength: 30 }, // 원본 상태 (접수중·안내중·예약마감 …)
     image: { type: String, default: "" },
     url: { type: String, default: "" }, // 신청·안내 페이지
+    lat: { type: Number, default: null }, // 위치 (지도·로드뷰)
+    lng: { type: Number, default: null },
     firstSeenAt: { type: Date, default: Date.now },
     reported: { type: Boolean, default: false },
     stars: [{ type: Schema.Types.ObjectId, ref: "User" }], // 듣고 싶어요
