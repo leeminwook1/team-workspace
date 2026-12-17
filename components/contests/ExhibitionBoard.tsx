@@ -52,12 +52,12 @@ function md(iso: string | null) {
 
 type Tab = "now" | "soon" | "star";
 
-export default function ExhibitionBoard({ items: initial, fields, switcher, outingDepts = [] }: { items: ExhibitionItem[]; fields: FieldKey[]; switcher?: React.ReactNode; outingDepts?: { id: string; name: string }[] }) {
+export default function ExhibitionBoard({ items: initial, fields, myFields = [], switcher, outingDepts = [] }: { items: ExhibitionItem[]; fields: FieldKey[]; myFields?: FieldKey[]; switcher?: React.ReactNode; outingDepts?: { id: string; name: string }[] }) {
   const [items, setItems] = useState(initial);
   const me = useSession().data?.user as { id?: string; name?: string } | undefined;
   const [tab, setTab] = useState<Tab>("now");
   const [freeOnly, setFreeOnly] = useState(false);
-  const [field, setField] = useState<FieldKey | "">("");
+  const [field, setField] = useState<FieldKey[]>(myFields); // 처음엔 우리 과 분야, 비우면 전체
   const [gu, setGu] = useState("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"end" | "new" | "votes">("end");
@@ -65,7 +65,7 @@ export default function ExhibitionBoard({ items: initial, fields, switcher, outi
   const [limit, setLimit] = useState(PAGE);
 
   const upcoming = (e: ExhibitionItem) => (daysFromToday(e.start) ?? 0) > 0;
-  const inField = (e: ExhibitionItem) => !field || e.fields.includes(field);
+  const inField = (e: ExhibitionItem) => field.length === 0 || e.fields.some((f) => field.includes(f as FieldKey));
   const counts = { now: items.filter((e) => inField(e) && !upcoming(e)).length, soon: items.filter((e) => inField(e) && upcoming(e)).length, star: items.filter((e) => inField(e) && e.voters.length > 0).length };
   const gus = Array.from(new Set(items.map((e) => e.gu).filter(Boolean))).sort();
 
@@ -152,9 +152,9 @@ export default function ExhibitionBoard({ items: initial, fields, switcher, outi
       </div>
 
       {shown.length === 0 ? (
-        <p className="muted-note">
-          {tab === "star" ? "아직 아무도 체크하지 않았어요. 보러 가고 싶은 전시에 🙋 가고 싶어요를 눌러 주세요." : freeOnly || gu || q || field ? "조건에 맞는 전시가 없어요." : tab === "soon" ? "곧 시작하는 전시가 없어요." : "지금 열리는 전시가 없어요."}
-        </p>
+        <><p className="muted-note">
+          {tab === "star" ? "아직 아무도 체크하지 않았어요. 보러 가고 싶은 전시에 🙋 가고 싶어요를 눌러 주세요." : freeOnly || gu || q || field.length ? "조건에 맞는 전시가 없어요." : tab === "soon" ? "곧 시작하는 전시가 없어요." : "지금 열리는 전시가 없어요."}
+        </p>{field.length > 0 && <button type="button" className="btn btn-line btn-xs" onClick={() => setField([])}>전체 분야 보기</button>}</>
       ) : view === "map" ? (
         <>
           <SeoulMap points={points} />

@@ -222,7 +222,7 @@ function EditModal({ team, all, onClose, onSaved }: { team: TeamRow | null; all:
                   )}
                   {f.key === "contests" && features.contests && (
                     <div className="dept-fields" role="group" aria-label="공모전·전시 관심 분야">
-                      <span className="dept-fields-label">관심 분야</span>
+                      <span className="dept-fields-label">우리 과 분야 (처음 보이는 분야·새 소식 알림)</span>
                       {FIELD_KEYS.map((k) => {
                         const on = fields.includes(k);
                         return (

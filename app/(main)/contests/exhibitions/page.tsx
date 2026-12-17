@@ -5,7 +5,7 @@ import { connectDB } from "@/lib/mongodb";
 import { Contest } from "@/models/Contest";
 import { Exhibition } from "@/models/Exhibition";
 import { Klass } from "@/models/Klass";
-import { contestFieldsFor } from "@/lib/dept";
+import { contestFieldsFor, isOrgUser } from "@/lib/dept";
 import { FIELD_KEYS, exhibitFieldsOf } from "@/lib/fields";
 import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
 import { Task } from "@/models/Task";
@@ -72,6 +72,7 @@ export default async function ExhibitionsPage() {
     <ExhibitionBoard
       items={items}
       fields={[...FIELD_KEYS]}
+      myFields={isOrgUser(user) || fields.length >= FIELD_KEYS.length ? [] : fields}
       outingDepts={org ? depts.map((d) => ({ id: d.id, name: d.name })) : []}
       switcher={<ContestSwitch current="exhibitions" contests={contestCount} exhibitions={items.length} classes={clCount} />}
     />

@@ -51,19 +51,19 @@ function md(iso: string | null) {
 
 type Tab = "open" | "star" | "past";
 
-export default function ContestBoard({ items: initial, fields, canSync, lastFound, switcher, entryDepts = [], myTeamId = null }: { items: ContestItem[]; fields: FieldKey[]; canSync: boolean; lastFound: string | null; switcher?: React.ReactNode; entryDepts?: { id: string; name: string }[]; myTeamId?: string | null }) {
+export default function ContestBoard({ items: initial, fields, myFields = [], canSync, lastFound, switcher, entryDepts = [], myTeamId = null }: { items: ContestItem[]; fields: FieldKey[]; myFields?: FieldKey[]; canSync: boolean; lastFound: string | null; switcher?: React.ReactNode; entryDepts?: { id: string; name: string }[]; myTeamId?: string | null }) {
   const confirm = useConfirm();
   const me = useSession().data?.user as { id?: string; name?: string } | undefined;
   const [items, setItems] = useState(initial);
   const [tab, setTab] = useState<Tab>("open");
   const [seoulOnly, setSeoulOnly] = useState(false);
-  const [field, setField] = useState<FieldKey | "">("");
+  const [field, setField] = useState<FieldKey[]>(myFields); // 처음엔 우리 과 분야, 비우면 전체
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"end" | "new" | "votes">("end");
   const [syncing, setSyncing] = useState(false);
 
   const isPast = (c: ContestItem) => (daysLeft(c.end) ?? 0) < 0;
-  const inField = (c: ContestItem) => !field || c.fields.includes(field);
+  const inField = (c: ContestItem) => field.length === 0 || c.fields.some((f) => field.includes(f as FieldKey));
   const counts = {
     open: items.filter((c) => inField(c) && !isPast(c)).length,
     star: items.filter((c) => inField(c) && c.voters.length > 0 && !isPast(c)).length,
@@ -169,9 +169,9 @@ export default function ContestBoard({ items: initial, fields, canSync, lastFoun
       </div>
 
       {shown.length === 0 ? (
-        <p className="muted-note">
-          {tab === "star" ? "아직 아무도 체크하지 않았어요. 해보고 싶은 공모전에 🙋 하고 싶어요를 눌러 주세요." : seoulOnly || q ? "조건에 맞는 공모전이 없어요." : tab === "past" ? "최근 마감한 공모전이 없어요." : "지금 접수 중인 사진 공모전이 없어요."}
-        </p>
+        <><p className="muted-note">
+          {tab === "star" ? "아직 아무도 체크하지 않았어요. 해보고 싶은 공모전에 🙋 하고 싶어요를 눌러 주세요." : seoulOnly || q || field.length ? "조건에 맞는 공모전이 없어요." : tab === "past" ? "최근 마감한 공모전이 없어요." : "지금 접수 중인 사진 공모전이 없어요."}
+        </p>{field.length > 0 && <button type="button" className="btn btn-line btn-xs" onClick={() => setField([])}>전체 분야 보기</button>}</>
       ) : (
         <div className="ct-list">
           {shown.slice(0, limit).map((c) => (

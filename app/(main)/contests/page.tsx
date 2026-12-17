@@ -6,7 +6,7 @@ import { Contest } from "@/models/Contest";
 import { Exhibition } from "@/models/Exhibition";
 import { Klass } from "@/models/Klass";
 import { ContestSwitch } from "@/components/contests/ContestSwitch";
-import { contestFieldsFor } from "@/lib/dept";
+import { contestFieldsFor, isOrgUser } from "@/lib/dept";
 import { FIELD_KEYS, contestFieldsOf } from "@/lib/fields";
 import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
 import { Task } from "@/models/Task";
@@ -82,6 +82,7 @@ export default async function ContestsPage() {
       switcher={<ContestSwitch current="contests" contests={openCount} exhibitions={exCount} classes={clCount} />}
       items={items}
       fields={[...FIELD_KEYS]}
+      myFields={isOrgUser(user) || fields.length >= FIELD_KEYS.length ? [] : fields}
       canSync={["admin", "leader", "vice_leader"].includes(user.role)}
       entryDepts={org ? depts.map((d) => ({ id: d.id, name: d.name })) : []}
       myTeamId={user.teamId}

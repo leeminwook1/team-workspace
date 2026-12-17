@@ -5,7 +5,7 @@ import { connectDB } from "@/lib/mongodb";
 import { Contest } from "@/models/Contest";
 import { Exhibition } from "@/models/Exhibition";
 import { Klass } from "@/models/Klass";
-import { contestFieldsFor } from "@/lib/dept";
+import { contestFieldsFor, isOrgUser } from "@/lib/dept";
 import { FIELD_KEYS, classFieldsOf } from "@/lib/fields";
 import type { SessionUser } from "@/lib/permissions";
 import { votersOf } from "@/lib/voters";
@@ -64,6 +64,7 @@ export default async function ClassesPage() {
     <ClassBoard
       items={items}
       fields={[...FIELD_KEYS]}
+      myFields={isOrgUser(user) || fields.length >= FIELD_KEYS.length ? [] : fields}
       switcher={<ContestSwitch current="classes" contests={contestCount} exhibitions={exCount} classes={openCount} />}
     />
   );

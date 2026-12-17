@@ -55,19 +55,19 @@ function mdhm(iso: string | null) {
 
 type Tab = "open" | "soon" | "star";
 
-export default function ClassBoard({ items: initial, fields, switcher }: { items: ClassItem[]; fields: FieldKey[]; switcher?: React.ReactNode }) {
+export default function ClassBoard({ items: initial, fields, myFields = [], switcher }: { items: ClassItem[]; fields: FieldKey[]; myFields?: FieldKey[]; switcher?: React.ReactNode }) {
   const [items, setItems] = useState(initial);
   const me = useSession().data?.user as { id?: string; name?: string } | undefined;
   const [tab, setTab] = useState<Tab>("open");
   const [freeOnly, setFreeOnly] = useState(false);
-  const [field, setField] = useState<FieldKey | "">("");
+  const [field, setField] = useState<FieldKey[]>(myFields); // 처음엔 우리 과 분야, 비우면 전체
   const [gu, setGu] = useState("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"due" | "new" | "votes">("due");
   const [view, setView] = useState<"list" | "map">("list");
   const [limit, setLimit] = useState(PAGE);
 
-  const inField = (k: ClassItem) => !field || k.fields.includes(field);
+  const inField = (k: ClassItem) => field.length === 0 || k.fields.some((f) => field.includes(f as FieldKey));
   const counts = {
     open: items.filter((k) => inField(k) && k.phase === "open").length,
     soon: items.filter((k) => inField(k) && k.phase === "soon").length,
@@ -158,9 +158,9 @@ export default function ClassBoard({ items: initial, fields, switcher }: { items
       </div>
 
       {shown.length === 0 ? (
-        <p className="muted-note">
-          {tab === "star" ? "아직 아무도 체크하지 않았어요. 듣고 싶은 클래스에 🙋 듣고 싶어요를 눌러 주세요." : freeOnly || gu || q || field ? "조건에 맞는 클래스가 없어요." : tab === "soon" ? "곧 신청을 받는 클래스가 없어요." : "지금 신청할 수 있는 클래스가 없어요."}
-        </p>
+        <><p className="muted-note">
+          {tab === "star" ? "아직 아무도 체크하지 않았어요. 듣고 싶은 클래스에 🙋 듣고 싶어요를 눌러 주세요." : freeOnly || gu || q || field.length ? "조건에 맞는 클래스가 없어요." : tab === "soon" ? "곧 신청을 받는 클래스가 없어요." : "지금 신청할 수 있는 클래스가 없어요."}
+        </p>{field.length > 0 && <button type="button" className="btn btn-line btn-xs" onClick={() => setField([])}>전체 분야 보기</button>}</>
       ) : view === "map" ? (
         <>
           <SeoulMap points={points} />
