@@ -5,7 +5,7 @@ import { requireActiveUser, json, badId } from "@/lib/api";
 import { canEditTaskDoc, canSeeTeams, isTeamRole, type SessionUser } from "@/lib/permissions";
 import { touchChanged } from "@/lib/changes";
 import { logActivity } from "@/lib/activity";
-import { notify } from "@/lib/notify";
+import { notifyAssigned } from "@/lib/assignNotice";
 import { isConfirmed, hiddenProposed } from "@/lib/certainty";
 import { getDepts } from "@/lib/dept";
 import {
@@ -165,7 +165,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       await task.save();
       if (!already) {
         const u: any = await User.findById(uid).select("name").lean();
-        await notify([uid].filter((x) => x !== user.id), { type: "task_assigned", title: "촬영 담당자로 지정됐어요", body: task.title, link: `/calendar?task=${String(task._id)}` });
+        await notifyAssigned(task, [uid], user, { head: "촬영 담당자로 지정됐어요" });
         await logActivity({ actorId: user.id, actorName: user.name, action: "update", targetTitle: task.title, meta: { detail: `담당자 지정 — ${u?.name ?? ""} (촬영 가능 여부)` } });
       }
       await refreshRsvpMessages(String(task._id));
@@ -243,9 +243,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     await task.save();
     if (!already) {
       const u: any = await User.findById(uid).select("name").lean();
-      await notify([uid].filter((x) => x !== user.id), {
-        type: "task_assigned", title: "촬영 담당자로 지정됐어요", body: task.title, link: `/calendar?task=${String(task._id)}`,
-      });
+      await notifyAssigned(task, [uid], user, { head: "촬영 담당자로 지정됐어요" });
       await logActivity({ actorId: user.id, actorName: user.name, action: "update", targetTitle: task.title, meta: { detail: `담당자 지정 — ${u?.name ?? ""} (촬영 가능 여부)` } });
     }
     if (wasOn) await refreshRsvpMessages(String(task._id));

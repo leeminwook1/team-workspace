@@ -6,6 +6,7 @@ import { requireActiveUser, json, badId } from "@/lib/api";
 import { canManageDirective } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity";
 import { notify } from "@/lib/notify";
+import { notifyAssigned } from "@/lib/assignNotice";
 import { touchChanged } from "@/lib/changes";
 
 // POST /api/directives/:id/convert — TODO(또는 분배 항목)를 일정으로 등록
@@ -83,12 +84,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   await touchChanged("directive"); // '일정 등록됨' 표시도 즉시 반영
 
   // 담당 팀원에게 알림 (등록한 본인 제외)
-  await notify(assignees.filter((a) => a !== user.id), {
-    type: "task_assigned",
-    title: "TODO가 내 일정으로 등록됐어요",
-    body: title,
-    link: `/calendar?task=${String(task._id)}`,
-  });
+  await notifyAssigned(task, assignees, user, { head: "TODO가 내 일정으로 등록됐어요" });
 
   return json({ taskId: String(task._id) }, 201);
 }

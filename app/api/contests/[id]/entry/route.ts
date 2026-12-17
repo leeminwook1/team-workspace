@@ -5,7 +5,7 @@ import { badId, json, requireActiveUser } from "@/lib/api";
 import { resolveDeptId, deptHas, getDeptById } from "@/lib/dept";
 import { canCreateTask, canSeeTeams, canEditTask, type SessionUser } from "@/lib/permissions";
 import { filterValidAssignees } from "@/lib/assignees";
-import { notify } from "@/lib/notify";
+import { notifyAssigned } from "@/lib/assignNotice";
 import { logActivity } from "@/lib/activity";
 import { touchChanged } from "@/lib/changes";
 
@@ -55,9 +55,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   await c.save();
 
   if (assignees.length) {
-    await notify(assignees.filter((id) => id !== user.id), {
-      type: "task_assigned", title: "📮 공모전 출품 담당이 됐어요", body: `${c.title} — 마감 ${deadline.slice(5).replace("-", "/")}`, link: `/calendar?task=${task._id}`,
-    });
+    await notifyAssigned(task, assignees, user, { head: "공모전 출품 담당이 됐어요", note: `📮 ${c.title} — 마감 ${deadline.slice(5).replace("-", "/")}` });
   }
   const dept = await getDeptById(teamId);
   await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetTitle: `공모전 출품 준비 (${dept?.name ?? ""}) — ${c.title}` });

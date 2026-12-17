@@ -6,6 +6,7 @@ import { getDeptById } from "@/lib/dept";
 import { canRespondCollab, canCancelCollab, canSeeCollab, deptLeadIds } from "@/lib/collab";
 import { filterValidAssignees } from "@/lib/assignees";
 import { notify } from "@/lib/notify";
+import { notifyAssigned } from "@/lib/assignNotice";
 import { logActivity } from "@/lib/activity";
 import { touchChanged } from "@/lib/changes";
 
@@ -51,9 +52,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       taskId = String(task._id);
       await CollabRequest.updateOne({ _id: r._id }, { $set: { taskId: task._id } });
       if (assignees.length) {
-        await notify(assignees.filter((id) => id !== user.id), {
-          type: "task_assigned", title: "🤝 협업 일정에 담당자로 지정됐어요", body: `${r.title} (${from?.name ?? ""} 요청)`, link: `/calendar?task=${taskId}`,
-        });
+        await notifyAssigned(task, assignees, user, { head: "협업 일정 담당자로 지정됐어요", note: `🤝 ${from?.name ?? ""} 요청` });
       }
     }
     await notify([String(r.requestedBy)].filter((id) => id !== user.id), {

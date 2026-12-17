@@ -17,6 +17,7 @@ import { taskWindow, findConflicts, conflictMessage, syncTaskReservations, postC
 import { logActivity, reservationLabel } from "./activity";
 import { rateLimit, isBlocked, recordFailure } from "./rateLimit";
 import { notify } from "./notify";
+import { notifyAssigned } from "./assignNotice";
 import { touchChanged } from "./changes";
 import { NOT_LINKED, NOT_LINKED_SHORT } from "./tgUser";
 import { esc, answerCallback, editTelegramMessage, sendTelegram, enableChatMenu, type TgButton } from "./telegram";
@@ -593,12 +594,7 @@ export async function createTaskCore(user: SessionUser, f: {
   if (f.rsvpOn && rsvpTargets.length) await sendRsvpRequest(task, rsvpTargets);
   // 담당자 알림 — 웹 등록과 동일 (본인 제외)
   if (assignees.length > 0) {
-    await notify(assignees.map((a) => a.id).filter((id) => id !== user.id), {
-      type: "task_assigned",
-      title: "새 업무에 담당자로 지정됐어요",
-      body: title,
-      link: `/calendar?task=${task._id}`,
-    });
+    await notifyAssigned(task, assignees.map((a) => a.id), user);
   }
 
   const { when, timeStr } = whenLabel(startDate, endDate, allDay);

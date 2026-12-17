@@ -1,6 +1,6 @@
 import { taskIssues } from "@/lib/taskChecks";
 import { hiddenAllDeptsFor } from "@/lib/taskAdopt";
-import { agendaLines } from "@/lib/meeting";
+import { notifyAssigned } from "@/lib/assignNotice";
 import { headsTargets } from "@/lib/rsvp";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
@@ -259,13 +259,9 @@ export async function POST(req: Request) {
   }
 
   // 담당자로 지정된 사람에게 알림 (등록자 본인 제외)
-  const notifyAssignees = async (taskId: string) => quiet ? undefined :
-    notify(validAssignees.filter((a) => a !== user.id), {
-      type: "task_assigned",
-      title: "새 업무에 담당자로 지정됐어요",
-      body: d.agenda?.trim() ? `${d.title}\n📋 안건\n${agendaLines(d.agenda).map((l) => `· ${l}`).join("\n")}` : d.title,
-      link: `/calendar?task=${taskId}`,
-    });
+  // 어떤 일정인지(때·장소·분류·내용)와 지정한 사람을 같이 — 반복 일정은 첫 회차 기준 + 몇 회인지
+  const notifyAssignees = async (task: any, count = 1) => quiet ? undefined :
+    notifyAssigned(task, validAssignees, user, count > 1 ? { note: `🔁 반복 일정 ${count}회 — 첫 회차 기준이에요` } : undefined);
 
   // 촬영 진행 관리 — 명시값 우선, 없으면 촬영 카테고리일 때 자동 (반복 일정은 제외)
   // 참석 확인 — 명시값 우선, 없으면 "모임" 카테고리일 때 자동 (반복 일정은 제외)
@@ -317,7 +313,7 @@ export async function POST(req: Request) {
       await notifyBorrowRequests(r.requested, task.title, user);
     }
     await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetTitle: task.title });
-    await notifyAssignees(String(task._id));
+    await notifyAssignees(task);
     // 미정·제안 일정은 참석 확인·가능 여부를 아직 보내지 않는다 — 확정하면 그때 보낸다
     if (rsvp && !quiet) await sendRsvpRequest(task, rsvpTargets); // 등록한 사람도 같은 메시지를 받는다 (텔레그램에서 바로 응답·현황 확인)
     if (split && !allDepts && !quiet) await notifyPartnerAsk(task, String(deptId), user.id);
@@ -335,7 +331,7 @@ export async function POST(req: Request) {
     const recurrenceId = new mongoose.Types.ObjectId();
     const created = await Task.insertMany(occ.list.map((o) => ({ ...base, recurrenceId, repeatFreq: "dates", startDate: o.startDate, endDate: o.endDate })));
     await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetTitle: `${d.title} (날짜 지정 ${created.length}회)` });
-    await notifyAssignees(String(created[0]._id));
+    await notifyAssignees(created[0], created.length);
     return json({ id: String(created[0]._id), count: created.length }, 201);
   }
 
@@ -359,7 +355,7 @@ export async function POST(req: Request) {
     actorId: user.id, actorName: user.name, action: "create",
     targetTitle: `${d.title} (반복 ${created.length}회)`,
   });
-  await notifyAssignees(String(created[0]._id));
+  await notifyAssignees(created[0], created.length);
   return json({ id: String(created[0]._id), count: created.length }, 201);
 }
 

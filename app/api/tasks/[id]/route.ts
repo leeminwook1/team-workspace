@@ -17,6 +17,7 @@ import { taskUpdateSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
 import { touchChanged } from "@/lib/changes";
 import { notify } from "@/lib/notify";
+import { notifyAssigned } from "@/lib/assignNotice";
 import { filterValidAssignees } from "@/lib/assignees";
 import { Reservation } from "@/models/Reservation";
 import { taskWindow, findConflicts, conflictMessage, syncTaskReservations, cancelTaskReservations, returnTaskReservations, findUnavailableResources, unavailableMessage } from "@/lib/taskReservations";
@@ -255,17 +256,12 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     });
   }
   if (addedAssignees.length > 0) {
-    await notify(addedAssignees, {
-      type: "task_assigned",
-      title: "업무 담당자로 지정됐어요",
-      body: task.title,
-      link: `/calendar?task=${String(task._id)}`,
-    });
+    await notifyAssigned(task, addedAssignees, user);
   }
   // 미정·제안 → 확정 — 미뤄 둔 알림: 담당자에게 확정 알림, 참석 확인·촬영 가능 여부는 아직 답 안 한 사람에게
   if (nowConfirmed) {
     const people = (task.assignees ?? []).map(String).filter((a: string) => a !== user.id && !addedAssignees.includes(a));
-    if (people.length) await notify(people, { type: "task_assigned", title: "📌 일정이 확정됐어요 — 담당자예요", body: task.title, link: `/calendar?task=${String(task._id)}` });
+    if (people.length) await notifyAssigned(task, people, user, { head: "일정이 확정됐어요 · 담당자예요" });
     if (task.rsvp?.on) {
       const answered = new Set((task.rsvp.responses ?? []).map((r: any) => String(r.userId)));
       const pending = (task.rsvp.targets ?? []).map(String).filter((id: string) => !answered.has(id) && openFor(task.rsvp, id));
