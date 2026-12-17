@@ -20,7 +20,7 @@ const FALLBACK_HREFS = ["/resources", "/events", "/directives", "/notices"];
 export default function NavLinks({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   return (
-    <nav className="nav">
+    <nav className="nav" data-tip="nav">
       {items.map((item, i) => (
         <Fragment key={item.href}>
           {/* 묶음이 바뀌는 곳에 머리말 (첫 묶음·이름 없는 묶음은 구분선만) */}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
+import { User } from "@/models/User";
 import { canManageDept, type SessionUser } from "@/lib/permissions";
 import { getDeptById, FEATURE_KEYS, FEATURE_LABEL } from "@/lib/dept";
 import { FIELDS } from "@/lib/fields";
@@ -22,7 +23,11 @@ export default async function AdminDeptPage() {
   const dept = await getDeptById(user.teamId);
   if (!dept) redirect("/admin");
 
-  const [navDefs, hiddenNav] = await Promise.all([deptNavChoices(dept.id), hiddenNavOf(user)]);
+  const [navDefs, hiddenNav] = await Promise.all([
+    deptNavChoices(dept.id), hiddenNavOf(user),
+    // 홈 시작하기의 '우리 과 설정 둘러보기' 체크용
+    User.updateOne({ _id: user.id }, { $addToSet: { "guide.seen": "dept-visited" } }).catch(() => null),
+  ]);
   const menuItems = navDefs.map((d) => ({ href: d.href, label: d.label, icon: d.icon, desc: d.desc, group: NAV_GROUP_LABEL[d.group], fixed: !!d.fixed }));
   const onFeatures = FEATURE_KEYS.filter((k) => dept.features[k]);
 

@@ -28,6 +28,12 @@ const UserSchema = new Schema(
       type: [{ _id: false, id: { type: String, required: true }, size: { type: Number, default: 1 } }],
       default: undefined,
     },
+    // 처음 쓰는 사람 안내 — 화면별 첫 방문 안내(본 것)·홈 시작하기 카드 닫음·안내 모두 끄기 (lib/guides.ts)
+    guide: {
+      seen: { type: [String], default: undefined },
+      startDone: { type: Boolean, default: false },
+      off: { type: Boolean, default: false },
+    },
     // 즐겨찾기 장비 — 자원 타임라인 트리 상단에 고정
     favResources: [{ type: Schema.Types.ObjectId, ref: "Resource" }],
     // iCal 구독 토큰 — /api/ical/<token> 피드 (빈 문자열 = 미발급, 재발급 시 이전 URL 무효화)

@@ -382,14 +382,14 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
           <Icon name="filter" size={13} /> 필터
           {filtersActive && <span className="cal-filter-dot" aria-label="필터 적용됨" />}
         </button>
-        <button className="cal1c-today cal-abs-btn" onClick={() => setAbsOpen(true)} title="연차·반차·출장 등 부재 등록·보기">
+        <button className="cal1c-today cal-abs-btn" data-tip="cal-absence" onClick={() => setAbsOpen(true)} title="연차·반차·출장 등 부재 등록·보기">
           🏖 부재
         </button>
         <button className="cal1c-today" onClick={() => setTrashOpen(true)} title="삭제한 업무 복구 (30일)">
           휴지통
         </button>
         <div className="cal-spacer" />
-        <div className="seg" role="tablist" aria-label="보기 전환">
+        <div className="seg" role="tablist" aria-label="보기 전환" data-tip="cal-views">
           <button className={view === "dayGridMonth" ? "on" : ""} onClick={() => changeView("dayGridMonth")}>월</button>
           <button className={view === "timeGridWeek" ? "on" : ""} onClick={() => changeView("timeGridWeek")}>주</button>
           <button className={view === "timeGridDay" ? "on" : ""} onClick={() => changeView("timeGridDay")}>일</button>
@@ -397,11 +397,11 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
         </div>
         {editableTeams.length > 0 && (isOrgEditor || canEditOwnTeam) && (
           // 여러 일정 한 번에 — AI·문서로 정리한 목록을 붙여 넣고 미리 보기에서 점검 후 등록
-          <a className="cal1c-today" href="/calendar/bulk" title="정리한 일정 목록을 붙여 넣어 한 번에 등록">여러 개 등록</a>
+          <a className="cal1c-today" data-tip="cal-bulk" href="/calendar/bulk" title="정리한 일정 목록을 붙여 넣어 한 번에 등록">여러 개 등록</a>
         )}
         {editableTeams.length > 0 && (
           <button
-            className="cal1c-add"
+            className="cal1c-add" data-tip="cal-add"
             onClick={() => {
               // KST 기준 오늘 — toISOString()은 UTC라 KST 00~09시엔 어제가 기본값으로 잡히던 버그 수정
               setCreateDate(new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10));
@@ -1384,12 +1384,12 @@ function TaskFormModal({
 
   return (
     <div className="modal-overlay">
-      <div className="modal tf-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal tf-modal" data-tip="task-form" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
         <h2>{isEdit ? "일정 수정" : "일정 추가"}</h2>
         <form onSubmit={onSubmit}>
           {/* 확정도 — 미정·제안은 점선, 알림 없음. 확정으로 바꾸면 그때 알림 */}
-          <div className="cert-pick" role="radiogroup" aria-label="확정도">
+          <div className="cert-pick" role="radiogroup" aria-label="확정도" data-tip="form-certainty">
             {([["confirmed", "📌 확정"], ["tentative", "❔ 미정"], ...(canPropose ? [["proposed", "💭 제안"]] : [])] as [typeof certainty, string][]).map(([k, l]) => (
               <button key={k} type="button" role="radio" aria-checked={certainty === k} className={`chip chip-btn${certainty === k ? " sel" : ""}`} onClick={() => setCertainty(k)}>{l}</button>
             ))}
@@ -1471,7 +1471,7 @@ function TaskFormModal({
             // 분류가 적으면 한 줄로. 많으면(전체 과·여러 과) 공통·주관 과는 펼치고, 다른 과 분류는 과별로 접어 둔다
             if (formCats.length <= 12) {
               return (
-                <div className="field">
+                <div className="field" data-tip="form-category">
                   <label>분류</label>
                   <div className="tf-chips" role="radiogroup" aria-label="분류">{none}{formCats.map(chip)}</div>
                 </div>
@@ -1482,7 +1482,7 @@ function TaskFormModal({
             const isOpen = (g: { key: string; cats: CategoryInfo[] }) => g.key === "common" || g.key === teamIds[0] || openCatGroups.has(g.key) || g.cats.some((c) => c.id === categoryId);
             const closed = groups.filter((g) => !isOpen(g));
             return (
-              <div className="field">
+              <div className="field" data-tip="form-category">
                 <label>분류</label>
                 <div className="cat-groups" role="radiogroup" aria-label="분류">
                   <div className="tf-chips">{none}</div>
@@ -1654,7 +1654,7 @@ function TaskFormModal({
           )}
 
           {!membersLoaded && (
-            <div className="field">
+            <div className="field" data-tip="form-assignees">
               <label>담당자</label>
               <div className="tf-loading">불러오는 중…</div>
             </div>
@@ -1681,7 +1681,7 @@ function TaskFormModal({
           ))}
 
           {membersLoaded && members.length > 0 && (
-            <div className="field">
+            <div className="field" data-tip="form-assignees">
               <label>담당자</label>
               {memberTeamIds.length > 1 ? (
                 <div className="tf-member-groups">
@@ -1981,7 +1981,7 @@ function TaskFormModal({
           </div>
 
           {/* 추가 옵션 — 자주 안 쓰는 반복·우선순위는 접어둠 */}
-          <button type="button" className="tf-more" aria-expanded={moreOpen} onClick={() => setMoreOpen((v) => !v)}>
+          <button type="button" className="tf-more" data-tip="form-more" aria-expanded={moreOpen} onClick={() => setMoreOpen((v) => !v)}>
             <span>추가 옵션</span>
             <span className="tf-more-sum">
               {!isEdit && `${repeatLabel(encodeRepeat(repeat, everyN, everyUnit))} · `}우선순위 {PRIORITY_LABEL[priority] ?? "보통"}

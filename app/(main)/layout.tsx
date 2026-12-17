@@ -16,6 +16,7 @@ import SessionTimer from "@/components/SessionTimer";
 import TgOpenWeb from "@/components/TgOpenWeb";
 import NotificationBell from "@/components/NotificationBell";
 import ErrorReporter from "@/components/ErrorReporter";
+import PageGuide from "@/components/PageGuide";
 import { InstallBanner } from "@/components/PwaSupport";
 import { pendingCollabCount } from "@/lib/collab";
 import { availableNav, hiddenNavOf } from "@/lib/navAccess";
@@ -60,7 +61,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
     unreadNoticeCount(user),
     getDeptById(user.teamId),
     pendingCollabCount(user).catch(() => 0),
-    User.findById(user.id).select("mobileNav mustChangePassword").lean().catch(() => null) as Promise<any>,
+    User.findById(user.id).select("mobileNav mustChangePassword guide").lean().catch(() => null) as Promise<any>,
   ]);
   // 브랜드 — 소속 과 이름 (부장단·관리자는 앱 이름)
   const brandName = myDept?.name ?? APP_NAME;
@@ -97,7 +98,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
         <GlobalSearch />
         <NavLinks items={navItems} />
         <div className="side-foot">
-          <Link href="/help" className="side-help">📖 사용 안내</Link>
+          <Link href="/help" className="side-help" data-tip="help-link">📖 사용 안내</Link>
           <div className="side-user-row">
             <Link href="/settings" className="side-user" title="내 계정 · 설정">
               <span className="avatar avatar-set" aria-hidden>
@@ -142,6 +143,11 @@ export default async function MainLayout({ children }: { children: React.ReactNo
         {children}
       </main>
       <ErrorReporter />
+      {/* 화면별 첫 방문 안내 (lib/guides.ts) */}
+      <PageGuide
+        who={user.role === "leader" || user.role === "vice_leader" ? "head" : user.role === "member" ? "member" : "board"}
+        initialSeen={meNav?.guide?.seen ?? []} off={!!meNav?.guide?.off}
+      />
 
       {/* ── 모바일 하단 탭바 ── */}
       <BottomNav items={navItems} mine={meNav?.mobileNav ?? []} />

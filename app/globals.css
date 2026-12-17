@@ -4368,3 +4368,49 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .dept-facts em { font-style: normal; color: var(--ink-faint); font-size: 12.5px; }
 .settings-moved { padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--ink); border: 1px dashed var(--primary); margin-bottom: 14px; }
 .settings-moved span { font-size: 13px; color: var(--primary); font-weight: 600; }
+
+/* 화면별 첫 방문 안내 (components/PageGuide.tsx) — 모달(100)보다 위, 화면 클릭은 막지 않는다 */
+.pg-ring { position: fixed; z-index: 300; border: 2.5px solid var(--primary); border-radius: 12px; pointer-events: none;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 22%, transparent); transition: all .2s ease; animation: pg-pulse 1.8s ease-in-out infinite; }
+@keyframes pg-pulse { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--primary) 10%, transparent); } }
+.pg-card { position: fixed; z-index: 301; background: var(--surface); color: var(--ink); border-radius: 16px; padding: 16px 16px 12px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.22), 0 0 0 1px var(--line); animation: fade-in .18s ease; }
+.pg-head { display: flex; align-items: center; gap: 8px; padding-right: 22px; }
+.pg-head b { font-size: 15px; }
+.pg-count { font-size: 12px; font-weight: 700; color: var(--primary); }
+.pg-card p { margin: 6px 0 12px; font-size: 13.5px; line-height: 1.55; color: var(--ink-soft); }
+.pg-actions { display: flex; align-items: center; gap: 6px; }
+.pg-spacer { flex: 1; }
+.pg-off { border: 0; background: none; padding: 4px 0; font: inherit; font-size: 12px; color: var(--ink-faint); cursor: pointer; text-decoration: underline; }
+.pg-close { position: absolute; top: 10px; right: 10px; border: 0; background: none; font-size: 14px; color: var(--ink-faint); cursor: pointer; padding: 4px; }
+
+/* 홈 — 시작하기 체크리스트 */
+.start-card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; margin: 0 0 14px; position: relative; }
+.start-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.start-head b { font-size: 16px; }
+.start-bar { flex: 1; max-width: 160px; height: 6px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.start-bar span { display: block; height: 100%; background: var(--primary); border-radius: 4px; }
+.start-n { font-size: 12.5px; font-weight: 700; color: var(--primary); }
+.start-sub { margin: 0 0 10px; font-size: 13px; color: var(--ink-faint); }
+.start-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.start-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--paper); text-decoration: none; color: var(--ink); }
+.start-item:hover { outline: 1.5px solid var(--primary); }
+.start-item.done { opacity: .55; }
+.start-item.done .start-label { text-decoration: line-through; }
+.start-check { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-size: 12px; font-weight: 800; color: #fff; }
+.start-item.done .start-check { background: var(--st-done); border-color: var(--st-done); }
+.start-label { font-weight: 700; font-size: 14px; }
+.start-desc { display: block; font-size: 12.5px; color: var(--ink-faint); font-weight: 500; }
+.start-go { margin-left: auto; color: var(--primary); font-weight: 700; font-size: 13px; }
+.start-close { position: absolute; top: 12px; right: 12px; border: 0; background: none; color: var(--ink-faint); font: inherit; font-size: 12.5px; cursor: pointer; }
+
+/* 도움말 — 역할별 빠른 시작 */
+.help-quick { padding: 18px 20px; margin: 0 0 16px; }
+.help-quick-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.help-quick-head h2 { font-size: 17px; margin: 0; flex: 1; }
+.help-quick-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.help-quick-col { padding: 12px 14px; border-radius: 14px; background: var(--paper); }
+.help-quick-col.mine { background: color-mix(in srgb, var(--primary) 8%, var(--surface)); outline: 1.5px solid color-mix(in srgb, var(--primary) 35%, transparent); }
+.help-quick-col > b { font-size: 14.5px; }
+.help-quick-col > b em { font-style: normal; color: var(--primary); font-size: 12.5px; }
+.help-quick-col ol { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.55; color: var(--ink-soft); }

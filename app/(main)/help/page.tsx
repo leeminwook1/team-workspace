@@ -1,5 +1,8 @@
 import Link from "next/link";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import { Icon, type IconName } from "@/components/icons";
+import GuideReset from "@/components/GuideReset";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +34,36 @@ function Row({ k, children }: { k: string; children: React.ReactNode }) {
   );
 }
 
-export default function HelpPage() {
+// 역할별 빠른 시작 — "이것만 알면 돼요" 5줄씩. 읽는 사람 역할이 맨 앞
+const QUICK: { key: "head" | "member" | "board"; title: string; lines: React.ReactNode[] }[] = [
+  { key: "head", title: "과장", lines: [
+    <>홈의 <b>🚀 과장 시작하기</b>를 위에서부터 — 텔레그램 연결 → 과원 가입 승인 → 분류·장비 등록.</>,
+    <>과에 대한 설정은 모두 <Link href="/admin/dept">관리자</Link>에서 — <b>우리 과</b>(촬영 진행 단계·메뉴), <b>분류</b>, <b>장비 관리</b>.</>,
+    <>일정은 <Link href="/calendar">달력</Link> → <b>일정 추가</b>. 분류만 고르면 참석 확인·촬영 진행이 알아서 켜져요.</>,
+    <>과원에게 맡길 일은 <b>TODO</b>, 물어볼 것은 <b>확인 필요</b>, 다른 과에 부탁은 <b>협업 요청</b>.</>,
+    <>안 쓰는 메뉴는 관리자 → 우리 과 → <b>우리 과 메뉴</b>에서 꺼 두면 과원 화면이 단순해져요.</>,
+  ] },
+  { key: "member", title: "과원", lines: [
+    <><Link href="/settings">내 계정</Link>에서 <b>텔레그램 연결</b> — 담당 배정·참석 확인이 폰으로 오고 버튼으로 바로 답해요.</>,
+    <>우리 과 일정은 <b>달력</b>, 나만 보는 일정과 내 담당은 <b>내 캘린더</b>.</>,
+    <>참석 확인·촬영 가능 여부는 텔레그램 버튼이나 홈에서 답해요.</>,
+    <>받은 할 일은 <b>TODO</b>에서 — 다 하면 동그라미를 눌러요.</>,
+    <>내 캘린더의 <b>🔁 고정 일정</b>(회사·수업 시간)을 적어 두면 모임 날짜·면담 시간이 알아서 피해 가요.</>,
+  ] },
+  { key: "board", title: "부장단", lines: [
+    <>홈이 <b>프로젝트 현황판</b>으로 열려요 — 행사별 D-day·과별 진행·지연.</>,
+    <>일정을 올릴 때 과를 골라요. <b>🏢 전체 과</b>나 여러 과를 고르면 일정 하나로 한 번에.</>,
+    <>부장단·과장 모임은 참석 확인의 참석 대상에서 <b>부장단+과장</b>을 골라요.</>,
+    <><b>TODO</b>는 과장에게 보내요 — 여러 과를 고르면 과마다 하나씩 가요.</>,
+    <>달력·통계·과원 일정에서 과를 골라 볼 수 있어요.</>,
+  ] },
+];
+
+export default async function HelpPage() {
+  const session = await getServerSession(authOptions);
+  const role = (session?.user as { role?: string } | undefined)?.role ?? "member";
+  const mine = role === "leader" || role === "vice_leader" ? "head" : role === "member" ? "member" : "board";
+  const quick = [...QUICK.filter((q) => q.key === mine), ...QUICK.filter((q) => q.key !== mine)];
   const toc = [
     ["start", "시작하기"],
     ["calendar", "달력·업무"],
@@ -61,6 +93,21 @@ export default function HelpPage() {
     <div className="help">
       <h1 className="help-title">사용 안내</h1>
       <p className="help-sub">문화부 각 과의 일정·장비·행사를 한곳에서 관리해요.<br />처음이라면 시작하기부터, 궁금한 기능은 목차에서 골라 보세요.</p>
+
+      <section className="help-quick card" aria-label="빠른 시작">
+        <div className="help-quick-head">
+          <h2>⚡ 빠른 시작 — 이것만 알면 돼요</h2>
+          <GuideReset />
+        </div>
+        <div className="help-quick-cols">
+          {quick.map((q, i) => (
+            <div key={q.key} className={`help-quick-col${i === 0 ? " mine" : ""}`}>
+              <b>{q.title}{i === 0 && <em> · 나</em>}</b>
+              <ol>{q.lines.map((l, j) => <li key={j}>{l}</li>)}</ol>
+            </div>
+          ))}
+        </div>
+      </section>
 
       <nav className="help-toc" aria-label="목차">
         {toc.map(([id, label]) => (
