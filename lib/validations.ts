@@ -1,3 +1,4 @@
+import { FIELD_KEYS } from "./fields";
 import { z } from "zod";
 import { REPEAT_RE, MAX_REPEAT_DATES } from "./repeatRule";
 
@@ -285,7 +286,7 @@ export const teamSchema = z.object({
     pipeline: z.boolean(), assignments: z.boolean(), eventPositions: z.boolean(), stats: z.boolean(), contests: z.boolean().optional().default(false),
   }).optional(),
   order: z.number().int().min(0).max(999).optional(),
-  contestFields: z.array(z.enum(["photo", "video", "design", "sound"])).max(4).optional(),
+  contestFields: z.array(z.enum(FIELD_KEYS)).max(FIELD_KEYS.length).optional(),
 });
 
 const roleEnum = z.enum(["admin", "manager", "deputy", "secretary", "leader", "vice_leader", "member"]);

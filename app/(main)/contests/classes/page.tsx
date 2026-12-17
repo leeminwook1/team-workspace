@@ -6,7 +6,7 @@ import { Contest } from "@/models/Contest";
 import { Exhibition } from "@/models/Exhibition";
 import { Klass } from "@/models/Klass";
 import { contestFieldsFor } from "@/lib/dept";
-import { FIELD_KEYS } from "@/lib/fields";
+import { FIELD_KEYS, classFieldsOf } from "@/lib/fields";
 import type { SessionUser } from "@/lib/permissions";
 import { votersOf } from "@/lib/voters";
 import { classPhase } from "@/lib/classes";
@@ -38,7 +38,7 @@ export default async function ClassesPage() {
     site: k.site,
     title: k.title,
     category: k.category ?? "",
-    fields: k.fields ?? [],
+    fields: Array.from(new Set([...(k.fields ?? []), ...classFieldsOf(k.title, k.category ?? "")])), // 저장된 분야 + 새로 생긴 분야
     lat: k.lat ?? null,
     lng: k.lng ?? null,
     place: k.place ?? "",

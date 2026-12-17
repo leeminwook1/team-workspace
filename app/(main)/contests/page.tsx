@@ -7,7 +7,7 @@ import { Exhibition } from "@/models/Exhibition";
 import { Klass } from "@/models/Klass";
 import { ContestSwitch } from "@/components/contests/ContestSwitch";
 import { contestFieldsFor } from "@/lib/dept";
-import { FIELD_KEYS } from "@/lib/fields";
+import { FIELD_KEYS, contestFieldsOf } from "@/lib/fields";
 import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
 import { Task } from "@/models/Task";
 import { getDepts, visibleDepts } from "@/lib/dept";
@@ -53,7 +53,7 @@ export default async function ContestsPage() {
     target: c.target ?? "",
     region: c.region ?? "",
     seoul: !!c.seoul,
-    fields: c.fields ?? [],
+    fields: Array.from(new Set([...(c.fields ?? []), ...contestFieldsOf(c.title)])), // 저장된 분야 + 새로 생긴 분야(다음 수집 전에도)
     start: c.startDate ? new Date(c.startDate).toISOString() : null,
     end: c.endDate ? new Date(c.endDate).toISOString() : null,
     prize: c.prize ?? "",

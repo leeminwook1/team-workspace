@@ -6,7 +6,7 @@ import { Contest } from "@/models/Contest";
 import { Exhibition } from "@/models/Exhibition";
 import { Klass } from "@/models/Klass";
 import { contestFieldsFor } from "@/lib/dept";
-import { FIELD_KEYS } from "@/lib/fields";
+import { FIELD_KEYS, exhibitFieldsOf } from "@/lib/fields";
 import { canViewAllTeams, type SessionUser } from "@/lib/permissions";
 import { Task } from "@/models/Task";
 import { getDepts, visibleDepts } from "@/lib/dept";
@@ -61,7 +61,7 @@ export default async function ExhibitionsPage() {
     firstSeenAt: new Date(e.firstSeenAt).toISOString(),
     voters: voters[i],
     starred: (e.stars ?? []).some((s: any) => String(s) === user.id),
-    fields: e.fields ?? [],
+    fields: Array.from(new Set([...(e.fields ?? []), ...exhibitFieldsOf({ title: e.title, venue: e.venue, artist: e.subtitle })])), // 저장된 분야 + 새로 생긴 분야
     lat: e.lat ?? null,
     lng: e.lng ?? null,
     outings: (e.outings ?? []).filter((o: any) => recent(o) && alive.has(String(o.taskId)))
