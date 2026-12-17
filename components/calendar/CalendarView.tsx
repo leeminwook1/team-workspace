@@ -1778,7 +1778,11 @@ function TaskFormModal({
                 <div className="equip-box">
                   {selectedResources.length > 0 && (() => {
                     // 장비별 담당자 후보 = 이 일정의 담당자로 지정된 사람들
-                    const ownerOpts = members.filter((mem) => assignees.has(mem.id));
+                    // (과 사람 + [+ 부장단]으로 넣은 부장단 — 부장단은 과 사람 목록에 없어 빠지던 것)
+                    const ownerOpts = [
+                      ...members.filter((mem) => assignees.has(mem.id)),
+                      ...(board ?? []).filter((b) => assignees.has(b.id) && !members.some((mem) => mem.id === b.id)),
+                    ];
                     // 고른 장비를 세트별로 묶는다 — 세트 구성 장비가 모두 선택된 세트 순서대로, 나머지는 '개별 장비'
                     // (촬영자가 둘이면 세트마다 담당자를 따로 정하기 위해. 예전엔 일괄 지정이 모든 장비를 바꿨다)
                     const grouped = new Set<string>();
