@@ -954,6 +954,8 @@ function TaskFormModal({
     const ps = depts.find((d) => d.id === task.teams[0].id)?.partners ?? [];
     return task.teams.slice(1).map((t) => t.id).filter((id) => ps.includes(id));
   });
+  // 같이 하는 과 — 대부분 일정은 우리 과만 하니 평소엔 접어 두고, 누르면 과 목록이 펼쳐진다
+  const [partnerOpen, setPartnerOpen] = useState(false);
   // 예전부터 함께 붙어 있던 다른 과(협업 요청 등) — 담당자 후보만 같이 불러온다
   const extraTeamIds = useMemo(
     () => (task ? task.teams.slice(1).map((t) => t.id).filter((id) => !partnerOpts.some((p) => p.id === id)) : []),
@@ -1021,23 +1023,32 @@ function TaskFormModal({
   );
   const [equipQuery, setEquipQuery] = useState("");
   const [equipTab, setEquipTab] = useState(""); // "" = 전체, 그 외 = 분류 id
+  // 다른 과 장비(대여 요청·승인 필요) — 평소엔 접어 둔다. 검색하거나 이미 고른 건 늘 보인다
+  const [otherEquipOpen, setOtherEquipOpen] = useState(false);
+  const isOtherEquip = (r: ResourceOpt) => !!r.ownerTeam && !!teamIds[0] && r.ownerTeam.id !== teamIds[0];
+  const otherEquipCount = allResources.filter(isOtherEquip).length;
+  const baseResources = useMemo(
+    () => (otherEquipOpen || equipQuery.trim() ? allResources : allResources.filter((r) => !isOtherEquip(r) || resourceIds.includes(r.id))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allResources, otherEquipOpen, equipQuery, resourceIds, teamIds[0]]
+  );
 
   // 탭 목록 — 등록된 장비가 있는 분류만 (분류 순서대로)
   const equipTabs = useMemo(() => {
     const map = new Map<string, { id: string; name: string; color: string; order: number }>();
-    for (const r of allResources) {
+    for (const r of baseResources) {
       const key = r.category?.id ?? "__none";
       if (!map.has(key)) {
         map.set(key, { id: key, name: r.category?.name ?? "미분류", color: r.category?.color ?? "#8b95a1", order: r.category?.order ?? 999 });
       }
     }
     return Array.from(map.values()).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
-  }, [allResources]);
+  }, [baseResources]);
 
   // 탭 + 검색어 필터 → 분류별 그룹 (분류 순서 → 이름순)
   const equipGroups = useMemo(() => {
     const q = equipQuery.trim().toLowerCase();
-    let filtered = q ? allResources.filter((r) => r.name.toLowerCase().includes(q)) : allResources;
+    let filtered = q ? baseResources.filter((r) => r.name.toLowerCase().includes(q)) : baseResources;
     if (equipTab) filtered = filtered.filter((r) => (r.category?.id ?? "__none") === equipTab);
     const map = new Map<string, { name: string; color: string; order: number; items: ResourceOpt[] }>();
     for (const r of filtered) {
@@ -1053,7 +1064,7 @@ function TaskFormModal({
       map.get(key)!.items.push(r);
     }
     return Array.from(map.values()).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
-  }, [allResources, equipQuery, equipTab]);
+  }, [baseResources, equipQuery, equipTab]);
 
   const selectedResources = useMemo(
     () => allResources.filter((r) => resourceIds.includes(r.id)),
@@ -1648,22 +1659,26 @@ function TaskFormModal({
               <div className="tf-loading">불러오는 중…</div>
             </div>
           )}
-          {partnerOpts.length > 0 && !wide && (
+          {partnerOpts.length > 0 && !wide && (partnerOpen || partnerIds.length > 0 ? (
             <div className="field">
-              <label>같이 하는 과 <em className="tf-label-sub">체크하면 두 과 달력에 함께 보이고, 그 과 사람도 담당자로 넣을 수 있어요</em></label>
+              <label>같이 하는 과 <em className="tf-label-sub">고른 과 달력에도 함께 보이고, 그 과 사람도 담당자로 넣을 수 있어요</em></label>
               <div className="tf-chips" role="group" aria-label="같이 하는 과">
                 {partnerOpts.map((p) => {
                   const on = partnerIds.includes(p.id);
                   return (
                     <button type="button" key={p.id} aria-pressed={on} className={`chip chip-btn${on ? " sel" : ""}`}
                       onClick={() => setPartnerIds((prev) => (on ? prev.filter((x) => x !== p.id) : [...prev, p.id]))}>
-                      <span className="dot" style={{ background: p.color }} />🤝 {p.name}와 같이
+                      <span className="dot" style={{ background: p.color }} />{p.name}
                     </button>
                   );
                 })}
               </div>
             </div>
-          )}
+          ) : (
+            <button type="button" className="equip-toggle tf-partner-open" onClick={() => setPartnerOpen(true)}>
+              🤝 다른 과와 같이 하기 ▾
+            </button>
+          ))}
 
           {membersLoaded && members.length > 0 && (
             <div className="field">
@@ -1898,7 +1913,7 @@ function TaskFormModal({
                     </div>
                   )}
                   <div className="equip-list">
-                    {equipGroups.length === 0 && <p className="equip-hint" style={{ padding: "14px 12px" }}>“{equipQuery}” 검색 결과가 없어요.</p>}
+                    {equipGroups.length === 0 && <p className="equip-hint" style={{ padding: "14px 12px" }}>{equipQuery.trim() ? `“${equipQuery}” 검색 결과가 없어요.` : "우리 과·공용 장비가 없어요."}</p>}
                     {equipGroups.map((g) => (
                       <div key={g.name}>
                         <div className="equip-group">
@@ -1932,6 +1947,12 @@ function TaskFormModal({
                       </div>
                     ))}
                   </div>
+                  {otherEquipCount > 0 && !equipQuery.trim() && (
+                    <button type="button" className="equip-toggle" aria-expanded={otherEquipOpen}
+                      onClick={() => { setOtherEquipOpen((v) => !v); setEquipTab(""); }}>
+                      {otherEquipOpen ? "다른 과 장비 접기 ▲" : `다른 과 장비도 보기 (${otherEquipCount}개 · 그 과 과장 승인 필요) ▼`}
+                    </button>
+                  )}
                   </>)}
                 </div>
               )}

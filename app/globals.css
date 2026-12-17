@@ -1722,6 +1722,8 @@ a { color: inherit; text-decoration: none; }
   color: var(--ink-soft); text-align: center;
 }
 .equip-toggle:hover { color: var(--primary); }
+/* 일정 등록 — 같이 하는 과 펼치기 (평소엔 접어 둔다) */
+.tf-partner-open { width: auto; display: inline-block; border: 1px dashed var(--line); border-radius: var(--r-md); margin: 2px 0 12px; padding: 8px 12px; text-align: left; }
 .tf-loading {
   height: 36px; display: flex; align-items: center; padding: 0 12px; border-radius: var(--r-md);
   background: var(--surface-2); color: var(--ink-faint); font-size: 12.5px;

@@ -125,12 +125,17 @@ function PlanModal({ assignmentId, teamId, meId, plan, onClose, onSaved }: {
     fetch(`/api/resource-sets?team=${teamId}`).then((r) => (r.ok ? r.json() : null)).then((d) => setSets(d?.sets ?? [])).catch(() => {});
   }, [teamId, meId, plan]);
 
+  const foreign = (r: Res) => !!r.ownerTeam && r.ownerTeam.id !== teamId;
+  // 다른 과 장비(승인 필요)는 평소엔 접어 둔다 — 검색하면 다 보인다
+  const [otherOpen, setOtherOpen] = useState(false);
+  const otherCount = resources.filter(foreign).length;
   const shown = useMemo(() => {
     const w = q.trim().toLowerCase();
-    return w ? resources.filter((r) => r.name.toLowerCase().includes(w)) : resources;
-  }, [resources, q]);
+    if (w) return resources.filter((r) => r.name.toLowerCase().includes(w));
+    return otherOpen ? resources : resources.filter((r) => !foreign(r));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resources, q, otherOpen, teamId]);
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
-  const foreign = (r: Res) => !!r.ownerTeam && r.ownerTeam.id !== teamId;
 
   async function save() {
     setErr("");
@@ -215,6 +220,11 @@ function PlanModal({ assignmentId, teamId, meId, plan, onClose, onSaved }: {
                   </button>
                 ))}
               </div>
+              {otherCount > 0 && !q.trim() && (
+                <button type="button" className="equip-toggle" aria-expanded={otherOpen} onClick={() => setOtherOpen((v) => !v)}>
+                  {otherOpen ? "다른 과 장비 접기 ▲" : `다른 과 장비도 보기 (${otherCount}개 · 그 과 과장 승인 필요) ▼`}
+                </button>
+              )}
             </div>
           )}
           <label className="sp-check"><input type="checkbox" checked={ownGear} onChange={(e) => setOwnGear(e.target.checked)} /> 개인 장비도 써요</label>

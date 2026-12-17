@@ -49,9 +49,11 @@ export async function getDepts(): Promise<Dept[]> {
     pipelineSteps: normalizeSteps(t.pipelineSteps, t.name),
     isTest: !!t.isTest,
   }));
-  // 협력 과는 활성 과만 남긴다 (비활성·삭제된 과 제외)
-  const active = new Set(list.map((d) => d.id));
-  for (const d of list) d.partners = d.partners.filter((p) => active.has(p) && p !== d.id);
+  // 협력 과 — 따로 정하지 않고 실제 과끼리는 모두 협력 과 (부장단·테스트과 제외).
+  // 공동 일정·담당자·장비 대여 요청을 어느 과와도 할 수 있다 (화면에서는 접어 두고 필요할 때 펼친다)
+  const real = (d: Dept) => !d.isTest && d.name !== BOARD_TEAM_NAME;
+  const realIds = list.filter(real).map((d) => d.id);
+  for (const d of list) d.partners = real(d) ? realIds.filter((p) => p !== d.id) : [];
   cache = { at: Date.now(), list };
   return list;
 }

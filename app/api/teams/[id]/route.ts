@@ -6,7 +6,6 @@ import { requireActiveUser, json, badId } from "@/lib/api";
 import { canManageTeams } from "@/lib/permissions";
 import { teamSchema } from "@/lib/validations";
 import { invalidateDepts } from "@/lib/dept";
-import { setPartners } from "@/lib/partners";
 import { normalizeSteps } from "@/lib/pipeline";
 
 // PATCH /api/teams/:id — 팀 수정 (이름·색상·설명·활성화, Admin만)
@@ -35,8 +34,6 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   // 촬영 진행 단계 (촬영·보고는 항상)
   if (Array.isArray(body?.pipelineSteps)) team.pipelineSteps = normalizeSteps(body.pipelineSteps, team.name);
   await team.save();
-  // 협력 과 — 양쪽에 함께 저장 (lib/partners.ts)
-  if (Array.isArray(body?.partners)) await setPartners(String(team._id), body.partners);
   invalidateDepts();
 
   return json({ id: String(team._id) });
