@@ -24,7 +24,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
-  if (!canManageCategories(user)) return json({ error: "카테고리 등록 권한이 없습니다." }, 403);
+  if (!canManageCategories(user)) return json({ error: "분류를 만들 권한이 없어요." }, 403);
 
   const body = await req.json().catch(() => null);
   const parsed = categorySchema.safeParse(body);
@@ -34,7 +34,7 @@ export async function POST(req: Request) {
   // 과장·부과장은 요청값과 무관하게 자기 과 분류로
   const requested = isDeptHead(user.role) ? user.teamId : parsed.data.teamId;
   const teamId = requested && (await getDeptById(requested)) ? requested : null;
-  if (!canManageCategory(user, teamId)) return json({ error: "그 과에 카테고리를 만들 권한이 없습니다." }, 403);
+  if (!canManageCategory(user, teamId)) return json({ error: "그 과에 분류를 만들 권한이 없어요." }, 403);
   // 📸 촬영 분류 — 고르지 않았으면 이름으로 짐작 (촬영·중계·스케치·녹화)
   const isShoot = parsed.data.isShoot ?? guessShoot(parsed.data.name);
   const c = await Category.create({ ...parsed.data, isShoot, steps: cleanSteps(parsed.data.steps), teamId, createdBy: user.id });

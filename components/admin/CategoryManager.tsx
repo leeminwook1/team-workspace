@@ -87,8 +87,8 @@ export default function CategoryManager({ initial, depts = [], lockedDept = null
 
   async function remove(c: CatRow) {
     const ok = await confirm({
-      title: "카테고리 삭제",
-      message: `"${c.name}" 카테고리를 삭제할까요?\n이 카테고리를 쓰던 업무는 '분류 없음'이 됩니다.`,
+      title: "분류 삭제",
+      message: `"${c.name}" 분류를 삭제할까요?\n이 분류를 쓰던 일정은 '분류 없음'이 됩니다.`,
       confirmText: "삭제", danger: true,
     });
     if (!ok) return;
@@ -105,10 +105,10 @@ export default function CategoryManager({ initial, depts = [], lockedDept = null
   return (
     <div style={{ maxWidth: 640 }}>
       <div className="card" style={{ padding: 22 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 14px" }}>{lockedDept ? `${deptName} 새 카테고리` : "새 카테고리"}</h2>
+        <h2 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 14px" }}>{lockedDept ? `${deptName} 새 분류` : "새 분류"}</h2>
         {lockedDept && (
           <p className="page-sub" style={{ margin: "-6px 0 14px" }}>
-            {deptName} 일정 등록 창에만 보여요. 공통 카테고리는 관리자·부장단이 관리해요.
+            {deptName} 일정 등록 창에만 보여요. 공통 분류는 관리자·부장단이 관리해요.
           </p>
         )}
         <form onSubmit={create}>
@@ -129,11 +129,11 @@ export default function CategoryManager({ initial, depts = [], lockedDept = null
             </div>
           )}
           {err && <p className="err-msg">{err}</p>}
-          <button className="btn btn-primary" disabled={loading}>{loading ? "등록 중…" : "카테고리 추가"}</button>
+          <button className="btn btn-primary" disabled={loading}>{loading ? "등록 중…" : "분류 추가"}</button>
         </form>
       </div>
 
-      <div className="admin-section-title">카테고리 {shown.length}개</div>
+      <div className="admin-section-title">분류 {shown.length}개</div>
       {(depts.length > 1 || lockedDept) && (
         <div className="dept-tabs">
           {[{ id: "all", name: "전체" }, { id: "common", name: "공통" }, ...depts].map((d) => (
@@ -165,7 +165,7 @@ export default function CategoryManager({ initial, depts = [], lockedDept = null
           </div>
         ))}
         {initial.length === 0 && (
-          <div className="card" style={{ padding: 30, textAlign: "center", color: "var(--ink-faint)" }}>등록된 카테고리가 없습니다.</div>
+          <div className="card" style={{ padding: 30, textAlign: "center", color: "var(--ink-faint)" }}>등록된 분류가 없어요.</div>
         )}
       </div>
 
@@ -206,7 +206,7 @@ function EditModal({ cat, depts, onClose, onSaved }: { cat: CatRow; depts: Dept[
     <div className="modal-overlay">
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>카테고리 수정</h2>
+        <h2>분류 수정</h2>
         <form onSubmit={save}>
           <div className="field">
             <label>이름</label>

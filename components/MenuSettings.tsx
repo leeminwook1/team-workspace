@@ -6,7 +6,7 @@ import { Icon, type IconName } from "./icons";
 
 type Item = { href: string; label: string; icon: IconName; desc: string; group: string; fixed: boolean };
 
-/** 내 계정 → 우리 과 메뉴 (과장·부과장) — 과에서 쓰지 않는 메뉴를 사이드바·더보기에서 숨긴다 (바로 저장, 과 사람 모두에게 적용) */
+/** 관리자 → 우리 과 → 우리 과 메뉴 (과장) — 과에서 쓰지 않는 메뉴를 사이드바·더보기에서 숨긴다 (바로 저장, 과 사람 모두에게 적용) */
 export default function MenuSettings({ teamId, teamName, items, initialHidden }: { teamId: string; teamName: string; items: Item[]; initialHidden: string[] }) {
   const router = useRouter();
   const [hidden, setHidden] = useState<string[]>(initialHidden);

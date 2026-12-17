@@ -408,7 +408,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
               setCreateOpen(true);
             }}
           >
-            <Icon name="plus" size={15} strokeWidth={2.6} /> <span>업무 추가</span>
+            <Icon name="plus" size={15} strokeWidth={2.6} /> <span>일정 추가</span>
           </button>
         )}
       </div>
@@ -1386,7 +1386,7 @@ function TaskFormModal({
     <div className="modal-overlay">
       <div className="modal tf-modal" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>{isEdit ? "업무 수정" : "업무 추가"}</h2>
+        <h2>{isEdit ? "일정 수정" : "일정 추가"}</h2>
         <form onSubmit={onSubmit}>
           {/* 확정도 — 미정·제안은 점선, 알림 없음. 확정으로 바꾸면 그때 알림 */}
           <div className="cert-pick" role="radiogroup" aria-label="확정도">
@@ -1421,7 +1421,7 @@ function TaskFormModal({
                     </div>
                   );
                 })}
-                <p className="dup-hint">같은 일정이면 <b>같은 일정으로 연결</b>을 누르고 등록하세요 — 우리 과 일정은 카테고리·담당자를 우리 과대로 따로 만들고, 부장단 달력에는 하나로 묶여 보여요. 다른 일정이면 그대로 등록하면 돼요.</p>
+                <p className="dup-hint">같은 일정이면 <b>같은 일정으로 연결</b>을 누르고 등록하세요 — 우리 과 일정은 분류·담당자를 우리 과대로 따로 만들고, 부장단 달력에는 하나로 묶여 보여요. 다른 일정이면 그대로 등록하면 돼요.</p>
               </div>
             )}
           </div>
@@ -1472,8 +1472,8 @@ function TaskFormModal({
             if (formCats.length <= 12) {
               return (
                 <div className="field">
-                  <label>카테고리</label>
-                  <div className="tf-chips" role="radiogroup" aria-label="카테고리">{none}{formCats.map(chip)}</div>
+                  <label>분류</label>
+                  <div className="tf-chips" role="radiogroup" aria-label="분류">{none}{formCats.map(chip)}</div>
                 </div>
               );
             }
@@ -1483,8 +1483,8 @@ function TaskFormModal({
             const closed = groups.filter((g) => !isOpen(g));
             return (
               <div className="field">
-                <label>카테고리</label>
-                <div className="cat-groups" role="radiogroup" aria-label="카테고리">
+                <label>분류</label>
+                <div className="cat-groups" role="radiogroup" aria-label="분류">
                   <div className="tf-chips">{none}</div>
                   {groups.filter(isOpen).map((g) => (
                     <div key={g.key} className="cat-group">

@@ -18,8 +18,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   await connectDB();
   const c: any = await Category.findById(params.id);
-  if (!c) return json({ error: "카테고리를 찾을 수 없습니다." }, 404);
-  if (!canManageCategory(user, c.teamId ? String(c.teamId) : null)) return json({ error: "이 카테고리를 수정할 권한이 없습니다." }, 403);
+  if (!c) return json({ error: "분류를 찾을 수 없어요." }, 404);
+  if (!canManageCategory(user, c.teamId ? String(c.teamId) : null)) return json({ error: "이 분류를 고칠 권한이 없어요." }, 403);
 
   if (typeof body.name === "string" && body.name.trim()) c.name = body.name.trim().slice(0, 30);
   if (typeof body.color === "string" && /^#[0-9a-fA-F]{6}$/.test(body.color)) c.color = body.color;
@@ -45,8 +45,8 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
 
   await connectDB();
   const c: any = await Category.findById(params.id).lean();
-  if (!c) return json({ error: "카테고리를 찾을 수 없습니다." }, 404);
-  if (!canManageCategory(user, c.teamId ? String(c.teamId) : null)) return json({ error: "이 카테고리를 삭제할 권한이 없습니다." }, 403);
+  if (!c) return json({ error: "분류를 찾을 수 없어요." }, 404);
+  if (!canManageCategory(user, c.teamId ? String(c.teamId) : null)) return json({ error: "이 분류를 지울 권한이 없어요." }, 403);
 
   const used = await Task.updateMany({ categoryId: params.id }, { $set: { categoryId: null } });
   await Category.deleteOne({ _id: params.id });

@@ -38,7 +38,7 @@ export default async function StatsPage({ searchParams }: { searchParams: { rang
       <div className="page-head">
         <div>
           <h1 className="page-title">통계</h1>
-          <p className="page-sub">{current.name}의 촬영량·담당·장비 사용을 한눈에 봐요. 촬영 카테고리이거나 촬영 진행 관리가 켜진 일정이 기준이에요.</p>
+          <p className="page-sub">{current.name}의 촬영량·담당·장비 사용을 한눈에 봐요. 📸 촬영 분류이거나 촬영 진행 관리가 켜진 일정이 기준이에요.</p>
         </div>
         <div className="seg" role="tablist" aria-label="기간">
           {(Object.keys(RANGE_LABEL) as StatsRange[]).map((r) => (

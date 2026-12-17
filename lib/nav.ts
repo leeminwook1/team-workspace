@@ -27,16 +27,16 @@ export type NavDef = {
 export const NAV_DEFS: NavDef[] = [
   { href: "/home", label: "홈", icon: "home", group: "main", desc: "오늘 일정·알림 요약", fixed: true },
   { href: "/calendar", label: "달력", icon: "calendar", group: "schedule", desc: "과 일정 달력 · 🏖 부재 등록" },
-  { href: "/personal", label: "내 캘린더", icon: "userLine", group: "schedule", desc: "나만 보는 개인 일정" },
+  { href: "/personal", label: "내 캘린더", icon: "userLine", group: "schedule", desc: "나만 보는 개인 일정 · 내 담당 업무도 함께 (과 달력은 달력)" },
   { href: "/polls", label: "모임 날짜", icon: "users", group: "schedule", desc: "후보 날짜 중 다 되는 날 정하기" },
   { href: "/team", label: "과원 일정", icon: "users", group: "schedule", desc: "과원 일정 겹쳐보기 (과장 이상)" },
   { href: "/events", label: "행사 관리", icon: "board", group: "schedule", desc: "행사 준비·포지션" },
-  { href: "/resources", label: "자원 예약", icon: "resources", group: "schedule", desc: "장비 예약·반납" },
+  { href: "/resources", label: "자원 예약", icon: "resources", group: "schedule", desc: "장비 예약·반납 (장비 등록은 관리자 → 장비 관리)" },
   { href: "/pipeline", label: "촬영 진행", icon: "check", group: "shoot", desc: "촬영 → … → 보고 (과마다 단계 설정, 공동 촬영은 과별로)" },
   { href: "/shoots", label: "촬영 목록", icon: "camera", group: "shoot", desc: "지금까지 한 촬영 찾아보기" },
   { href: "/assignments", label: "과제", icon: "camera", group: "shoot", desc: "레퍼런스 촬영 과제·베스트 컷" },
   { href: "/stats", label: "통계", icon: "chart", group: "shoot", desc: "촬영 통계 (과장 이상)" },
-  { href: "/directives", label: "TODO", icon: "inbox", group: "work", desc: "과장이 보낸 할 일" },
+  { href: "/directives", label: "TODO", icon: "inbox", group: "work", desc: "과장이 과원에게 보낸 할 일 — 완료 체크" },
   { href: "/memos", label: "확인 필요", icon: "chat", group: "work", desc: "누구에게 확인·논의·결정할 것 — 사람별로 모아 보기" },
   { href: "/minutes", label: "회의록", icon: "book", group: "work", desc: "양식에 맞춰 회의 내용 남기기" },
   { href: "/reports", label: "업무 보고", icon: "chart", group: "work", desc: "일간·주간·월간 업무 보고 (부장단·과장이 모아 봄)" },
@@ -45,7 +45,7 @@ export const NAV_DEFS: NavDef[] = [
   { href: "/notices", label: "공지사항", icon: "megaphone", group: "news", desc: "전체·과 공지" },
   { href: "/contests", label: "공모전·전시", icon: "trophy", group: "news", desc: "관심 분야 공모전·서울 전시" },
   { href: "/feedback", label: "피드백", icon: "chat", group: "news", desc: "앱 개선 의견" },
-  { href: "/admin", label: "관리자", icon: "admin", group: "admin", desc: "가입 승인·과·장비 관리", fixed: true },
+  { href: "/admin", label: "관리자", icon: "admin", group: "admin", desc: "가입 승인 · 우리 과 설정(분류·장비·메뉴)", fixed: true },
 ];
 
 const KNOWN = new Set(NAV_DEFS.filter((d) => !d.fixed).map((d) => d.href));

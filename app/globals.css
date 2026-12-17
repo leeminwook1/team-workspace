@@ -4354,3 +4354,17 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .rsvp-aud-k { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink-soft); margin-bottom: 6px; }
 .rsvp-aud .seg { width: 100%; }
 .rsvp-aud .seg button { flex: 1; }
+
+/* 관리자 → 우리 과 */
+.dept-admin { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
+.dept-admin > .card { margin: 0; }
+.dept-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 10px 0 14px; }
+.dept-link { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); text-decoration: none; color: var(--ink); background: var(--surface); }
+.dept-link:hover { border-color: var(--primary); }
+.dept-link span { font-size: 12.5px; color: var(--ink-soft); }
+.dept-facts { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; margin: 0; font-size: 13.5px; }
+.dept-facts dt { color: var(--ink-soft); font-weight: 700; }
+.dept-facts dd { margin: 0; }
+.dept-facts em { font-style: normal; color: var(--ink-faint); font-size: 12.5px; }
+.settings-moved { padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--ink); border: 1px dashed var(--primary); margin-bottom: 14px; }
+.settings-moved span { font-size: 13px; color: var(--primary); font-weight: 600; }

@@ -71,12 +71,12 @@ export default async function MainLayout({ children }: { children: React.ReactNo
     </>
   );
 
-  // 메뉴 — 권한·과 기능으로 쓸 수 있는 것 중 우리 과가 숨기지 않은 것 (lib/nav.ts, 과 관리·내 계정 → 우리 과 메뉴)
+  // 메뉴 — 권한·과 기능으로 쓸 수 있는 것 중 우리 과가 숨기지 않은 것 (lib/nav.ts, 과 관리·관리자 → 우리 과)
   const [navDefs, hiddenNav] = await Promise.all([availableNav(user), hiddenNavOf(user)]);
   const badges: Record<string, number> = { "/directives": todoBadge, "/notices": noticeBadge, "/collab": collabBadge };
   const navItems: NavItem[] = navDefs
     .filter((d) => d.fixed || !hiddenNav.includes(d.href))
-    .map((d) => ({ href: d.href, label: d.label, icon: d.icon, group: NAV_GROUP_LABEL[d.group], badge: badges[d.href] }));
+    .map((d) => ({ href: d.href, label: d.label, icon: d.icon, group: NAV_GROUP_LABEL[d.group], badge: badges[d.href], desc: d.desc }));
 
   const roleLabel = ROLE_LABEL[user.role] ?? "과원";
 

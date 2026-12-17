@@ -235,7 +235,7 @@ function EditModal({ team, onClose, onSaved }: { team: TeamRow | null; onClose: 
           </div>
           <div className="field">
             <label>과 메뉴</label>
-            <p className="rsv-form-hint" style={{ margin: "0 0 8px" }}>이 과에서 안 쓰는 메뉴를 끄면 과 사람 모두의 사이드바에서 숨겨져요. (과장·부과장은 내 계정에서도 바꿀 수 있어요)</p>
+            <p className="rsv-form-hint" style={{ margin: "0 0 8px" }}>이 과에서 안 쓰는 메뉴를 끄면 과 사람 모두의 사이드바에서 숨겨져요. (그 과 과장은 관리자 → 우리 과에서도 바꿀 수 있어요)</p>
             <div className="tf-chips" role="group" aria-label="과 메뉴">
               {menuChoices.map((d) => {
                 const on = !hiddenNav.includes(d.href);

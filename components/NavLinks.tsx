@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import { Icon, type IconName } from "./icons";
 
-export type NavItem = { href: string; label: string; icon: IconName; badge?: number; group?: string }; // group: 메뉴 묶음 이름 (lib/nav.ts, 빈 값 = 머리말 없음)
+export type NavItem = { href: string; label: string; icon: IconName; badge?: number; group?: string; desc?: string }; // desc: 마우스를 올리면 보이는 메뉴 설명 · group: 메뉴 묶음 이름 (lib/nav.ts, 빈 값 = 머리말 없음)
 
 function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + "/");
@@ -25,7 +25,7 @@ export default function NavLinks({ items }: { items: NavItem[] }) {
         <Fragment key={item.href}>
           {/* 묶음이 바뀌는 곳에 머리말 (첫 묶음·이름 없는 묶음은 구분선만) */}
           {i > 0 && item.group !== items[i - 1].group && (item.group ? <div className="nav-group">{item.group}</div> : <div className="nav-sep" />)}
-          <Link href={item.href} className={isActive(pathname, item.href) ? "on" : undefined}>
+          <Link href={item.href} className={isActive(pathname, item.href) ? "on" : undefined} title={item.desc ? `${item.label} — ${item.desc}` : undefined}>
             <Icon name={item.icon} size={20} />
             <span>{item.label}</span>
             {!!item.badge && <span className="nav-badge">{item.badge > 99 ? "99+" : item.badge}</span>}

@@ -171,7 +171,7 @@ export default function PipelineBoard({ depts = [] }: { depts?: DeptOpt[] }) {
         <LoadError onRetry={() => { setLoading(true); load(); }} />
       ) : shown.length === 0 ? (
         <div className="card rsv2-empty">
-          진행 중인 촬영이 없어요. <b>촬영</b> 카테고리로 일정을 등록하면 자동으로 여기에 올라와요.
+          진행 중인 촬영이 없어요. <b>📸 촬영 분류</b>로 일정을 등록하면 자동으로 여기에 올라와요.
         </div>
       ) : (
         <div className="pl-board">

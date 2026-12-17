@@ -3,13 +3,10 @@ import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
-import { ROLE_LABEL, isDeptHead, type Role, type SessionUser } from "@/lib/permissions";
+import Link from "next/link";
+import { ROLE_LABEL, canManageDept, type Role, type SessionUser } from "@/lib/permissions";
 import AccountSettings from "@/components/AccountSettings";
-import { featuresFor, getDepts } from "@/lib/dept";
-import MenuSettings from "@/components/MenuSettings";
-import DeptWorkSettings from "@/components/DeptWorkSettings";
-import { deptNavChoices, hiddenNavOf } from "@/lib/navAccess";
-import { NAV_GROUP_LABEL } from "@/lib/nav";
+import { featuresFor } from "@/lib/dept";
 
 export const dynamic = "force-dynamic";
 
@@ -21,15 +18,9 @@ export default async function SettingsPage() {
   const me: any = await User.findById(session.user.id).populate("teamId", "name").lean();
   if (!me) redirect("/login");
   const features = await featuresFor(session.user as SessionUser);
-  // 우리 과 메뉴 — 과장·부과장만 (과 사람 모두에게 적용)
+  // 우리 과 설정(촬영 진행 단계·메뉴)은 관리자 → 우리 과로 옮겼다 — 과장에게는 바로 가는 카드만
   const su = session.user as SessionUser;
-  const teamId = isDeptHead(su.role) && me.teamId?._id ? String(me.teamId._id) : null;
-  const [navDefs, hiddenNav] = teamId ? await Promise.all([deptNavChoices(teamId), hiddenNavOf(su)]) : [[], []];
-  // 촬영 진행 단계 (과장) — 협력 과는 관리자 → 협력 과
-  const allDepts = teamId ? await getDepts() : [];
-  const myDept = allDepts.find((d) => d.id === teamId) ?? null;
-  const menuItems = navDefs.map((d) => ({ href: d.href, label: d.label, icon: d.icon, desc: d.desc, group: NAV_GROUP_LABEL[d.group], fixed: !!d.fixed }));
-
+  const deptHead = canManageDept(su);
   return (
     <AccountSettings
       initialName={me.name}
@@ -51,17 +42,11 @@ export default async function SettingsPage() {
       isLeader={me.role === "leader" || me.role === "vice_leader"}
       hasContests={features.contests}
       hasPipeline={features.pipeline}
-      menuSection={teamId ? (
-        <>
-          {myDept && myDept.features.pipeline && (
-            <DeptWorkSettings show="steps"
-              teamId={teamId} teamName={myDept.name}
-              others={allDepts.filter((d) => d.id !== teamId).map((d) => ({ id: d.id, name: d.name, color: d.color }))}
-              initialPartners={myDept.partners} hasPipeline={myDept.features.pipeline} initialSteps={myDept.pipelineSteps}
-            />
-          )}
-          <MenuSettings teamId={teamId} teamName={me.teamId?.name ?? "우리 과"} items={menuItems} initialHidden={hiddenNav} />
-        </>
+      menuSection={deptHead ? (
+        <Link href="/admin/dept" className="card settings-card settings-moved">
+          <b>⚙️ 우리 과 설정은 관리자 → 우리 과로 옮겼어요</b>
+          <span>촬영 진행 단계·우리 과 메뉴·분류·장비를 한 곳에서 바꿔요 →</span>
+        </Link>
       ) : null}
     />
   );

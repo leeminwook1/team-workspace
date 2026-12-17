@@ -267,6 +267,10 @@ export function canManageResourceOf(u: SessionUser, ownerTeamId: string | null |
   return u.role === "leader" && ownerTeamId != null && inTeam(u, String(ownerTeamId));
 }
 /** 자원 관리 화면을 열 수 있는가 — 관리자, 소속 과가 있는 과장 */
+/** 관리자 → 우리 과 (과에 대한 설정 — 촬영 진행 단계·우리 과 메뉴) — 그 과 과장만 (저장 API와 같은 기준) */
+export function canManageDept(u: SessionUser) {
+  return isActive(u) && isDeptHead(u.role) && !!u.teamId;
+}
 export function canOpenResourceAdmin(u: SessionUser) {
   return isActive(u) && (u.role === "admin" || (u.role === "leader" && !!u.teamId));
 }

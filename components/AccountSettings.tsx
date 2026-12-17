@@ -158,8 +158,10 @@ export default function AccountSettings({
     <div style={{ maxWidth: 560 }}>
       <div style={{ marginBottom: 18 }}>
         <h1 className="page-title" style={{ margin: "0 0 4px" }}>내 계정</h1>
-        <p className="page-sub">이름과 비밀번호를 변경할 수 있습니다.</p>
+        <p className="page-sub">내 정보·비밀번호·알림·캘린더 연동을 바꿔요. 나에게만 적용돼요.</p>
       </div>
+
+      {menuSection}
 
       {/* 앱으로 설치 (홈 화면) */}
       <InstallCard />
@@ -314,8 +316,6 @@ export default function AccountSettings({
         )}
         {icalMsg && <p className={icalMsg.ok ? "ok-msg" : "err-msg"} style={{ marginTop: 10 }}>{icalMsg.text}</p>}
       </div>
-
-      {menuSection}
 
       {/* 텔레그램 연동 방법 매뉴얼 모달 */}
       {showGuide && (
