@@ -191,9 +191,12 @@ export async function sendRsvpRequest(t: any, userIds: string[], opts?: { remind
 // 누가 답했는지 이름은 보이지 않고(웹에서 확인), 버튼은 누른 사람 계정으로 기록된다 (telegramCommands rsvp 콜백).
 
 /** 단체방 카드 본문 — 그 과 몫 인원수만 (받는 사람별 '내 응답' 없음) */
+/** 과별로 나눠 보여 줄 카드인가 — 부장단·과장 모임(audience)은 과별 묻기여도 부장단 단체방 하나에 전체 인원수로 */
+const groupSplit = (t: any) => !!t.rsvp?.split && !t.audience;
+
 export function rsvpGroupText(t: any, teamId: string, teamName?: string) {
-  const rsvp = t.rsvp?.split ? scopeRsvp(t.rsvp, teamId) : t.rsvp;
-  const open = t.rsvp?.split ? teamOpen(t.rsvp, teamId) : !!t.rsvp?.on;
+  const rsvp = groupSplit(t) ? scopeRsvp(t.rsvp, teamId) : t.rsvp;
+  const open = groupSplit(t) ? teamOpen(t.rsvp, teamId) : !!t.rsvp?.on;
   const kind = kindOf(t);
   const A = ASK[kind], L = KIND_LABEL[kind];
   const label = `${teamName ? `${teamName} ` : ""}${kind === "shoot" ? "촬영 가능 여부" : "참석 확인"}`;
@@ -224,8 +227,10 @@ export function rsvpGroupText(t: any, teamId: string, teamName?: string) {
 /** 단체방이 연결된 과에 현황 카드 올리기 — 과별 묻기면 묻는 중인 과만. 보낸 메시지 번호는 고쳐 쓰기용으로 저장 */
 export async function sendRsvpGroupCards(t: any): Promise<number> {
   if (!telegramEnabled() || !t?.rsvp) return 0;
-  const teamIds: string[] = (t.rsvp.split ? (t.rsvp.askedTeams ?? []) : (t.teamIds ?? [])).map(String)
-    .filter((id: string) => (t.rsvp.split ? teamOpen(t.rsvp, id) : !!t.rsvp.on));
+  // 부장단·과장 모임은 일정 과(부장단)에만 — 과 단체방에는 과원도 있어 올리지 않는다
+  const split = groupSplit(t);
+  const teamIds: string[] = (split ? (t.rsvp.askedTeams ?? []) : (t.teamIds ?? [])).map(String)
+    .filter((id: string) => (split ? teamOpen(t.rsvp, id) : !!t.rsvp.on));
   if (teamIds.length === 0) return 0;
   const depts = new Map((await getDepts()).map((d) => [d.id, d]));
   const posted = new Set((t.rsvp.groupMessages ?? []).map((m: any) => String(m.teamId)));
@@ -234,9 +239,9 @@ export async function sendRsvpGroupCards(t: any): Promise<number> {
     const d = depts.get(id);
     if (!d?.telegramChatId || posted.has(id)) continue;
     // 과별 묻기면 그 과 대상자가 있어야
-    const scoped = t.rsvp.split ? scopeRsvp(t.rsvp, id) : t.rsvp;
+    const scoped = split ? scopeRsvp(t.rsvp, id) : t.rsvp;
     if (!(scoped?.targets ?? []).length) continue;
-    const mid = await sendTelegramWithId(d.telegramChatId, rsvpGroupText(t, id, t.rsvp.split ? d.name : undefined), { html: true, buttons: rsvpTgButtons(String(t._id), kindOf(t)) });
+    const mid = await sendTelegramWithId(d.telegramChatId, rsvpGroupText(t, id, split ? d.name : undefined), { html: true, buttons: rsvpTgButtons(String(t._id), kindOf(t)) });
     if (mid) sent.push({ teamId: id, chatId: d.telegramChatId, messageId: mid });
   }
   if (sent.length) await Task.updateOne({ _id: t._id }, { $push: { "rsvp.groupMessages": { $each: sent } } });
@@ -327,14 +332,14 @@ async function teamNames() {
 async function refreshGroupCards(t: any, byUser?: string) {
   let gm: { teamId: string; chatId: string; messageId: number }[] = (t.rsvp?.groupMessages ?? [])
     .map((m: any) => ({ teamId: String(m.teamId), chatId: m.chatId, messageId: m.messageId }));
-  if (byUser && t.rsvp?.split) {
+  if (byUser && groupSplit(t)) {
     const team = teamOfUser(t.rsvp, byUser);
     if (team) gm = gm.filter((m) => m.teamId === team);
   }
   if (gm.length === 0) return;
-  const names = t.rsvp?.split ? await teamNames() : null;
+  const names = groupSplit(t) ? await teamNames() : null;
   await Promise.allSettled(gm.map((m) => {
-    const open = t.rsvp?.split ? teamOpen(t.rsvp, m.teamId) : !!t.rsvp?.on;
+    const open = groupSplit(t) ? teamOpen(t.rsvp, m.teamId) : !!t.rsvp?.on;
     return editTelegramMessage(m.chatId, m.messageId, rsvpGroupText(t, m.teamId, names?.get(m.teamId)), { html: true, buttons: open ? rsvpTgButtons(String(t._id), kindOf(t)) : undefined });
   }));
 }

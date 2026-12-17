@@ -239,7 +239,7 @@ export async function runDailyJobs() {
   const rsvpDue: any[] = await Task.find({ ...CONFIRMED, 
     "rsvp.on": true, "rsvp.deadline": { $gte: start, $lt: end },
     $or: [{ "rsvp.remindedAt": null }, { "rsvp.remindedAt": { $lt: start } }],
-  }).select("title startDate allDay location rsvp teamIds").lean();
+  }).select("title startDate allDay location rsvp teamIds audience").lean();
   let rsvpReminded = 0, rsvpGroupCards = 0;
   for (const t of rsvpDue) {
     const answered = new Set((t.rsvp.responses ?? []).map((r: any) => String(r.userId)));
