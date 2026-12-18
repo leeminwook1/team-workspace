@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   const u: any = await User.findById(userId).select("name email role teamId status").lean();
   if (!u || u.status !== "active") return NextResponse.redirect(`${base}/login`);
   const res = NextResponse.redirect(`${base}${safeNext(url.searchParams.get("next"))}`);
-  await attachSession(res, u);
+  await attachSession(res, u, { via: "텔레그램 → 브라우저" });
   return res;
 }
 

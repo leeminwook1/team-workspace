@@ -35,6 +35,6 @@ export async function POST(req: Request) {
 
   const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
   const res = json({ ok: true, name: u.name, handoff: `${base}/api/tg/handoff?t=${makeHandoff(String(u._id))}` });
-  await attachSession(res, u, { embedded: true });
+  await attachSession(res, u, { embedded: true, via: "텔레그램 연동" });
   return res;
 }

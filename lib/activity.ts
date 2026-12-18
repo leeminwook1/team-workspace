@@ -38,15 +38,20 @@ export function reservationLabel(resourceName: string, startAt: Date, endAt: Dat
 }
 
 // 로그인 기록 (로그인 로그 탭). 실패해도 로그인 흐름을 막지 않는다.
-export async function logLogin(args: { actorId: string; actorName?: string | null; email?: string | null }) {
+// via — 비밀번호 말고 들어온 길(텔레그램 앱 등). dedupeMin — 그 시간 안에 이미 기록이 있으면 건너뜀 (미니 앱은 열 때마다 자동 로그인이라)
+export async function logLogin(args: { actorId: string; actorName?: string | null; email?: string | null; via?: string; dedupeMin?: number }) {
   try {
     await connectDB();
+    if (args.dedupeMin) {
+      const since = new Date(Date.now() - args.dedupeMin * 60_000);
+      if (await ActivityLog.exists({ actorId: args.actorId, action: "login", createdAt: { $gte: since } })) return;
+    }
     await ActivityLog.create({
       actorId: args.actorId,
       actorName: args.actorName || "알 수 없음",
       action: "login",
       targetType: "auth",
-      targetTitle: args.email || "",
+      targetTitle: [args.email, args.via].filter(Boolean).join(" · "),
       meta: {},
     });
   } catch (e) {

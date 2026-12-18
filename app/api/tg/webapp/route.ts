@@ -35,6 +35,6 @@ export async function POST(req: Request) {
   // 쿠키 — iframe(텔레그램 PC·웹)에서도 쓰이게. 그래도 막히는 환경을 위해 브라우저로 넘길 1회용 링크도 함께 준다
   const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
   const res = json({ ok: true, name: u.name, handoff: `${base}/api/tg/handoff?t=${makeHandoff(String(u._id))}` });
-  await attachSession(res, u, { embedded: true });
+  await attachSession(res, u, { embedded: true, via: "텔레그램 앱" });
   return res;
 }
