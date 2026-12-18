@@ -38,6 +38,7 @@ import { findSimilarTasks } from "./similarTasks";
 import { buildWeeklyReport } from "./weeklyReport";
 import { defaultReportDue } from "./pipeline";
 import { resolveDeptId, deptByName, getDeptById, deptHas, getDepts, boardTeamId } from "@/lib/dept";
+import { widenButton } from "./tgWide";
 import { ownOrSharedFilter } from "@/lib/scope";
 import { certaintyScope } from "./certainty";
 
@@ -630,10 +631,14 @@ export async function createTaskCore(user: SessionUser, f: {
   const extras = [catName && `#${esc(catName)}`, f.pipelineOn && "📸 촬영 진행 관리", f.rsvpOn && `🙋 참석 확인 ${rsvpTargets.length}명`, priority === "urgent" && "🔴긴급", priority === "high" && "🟠높음", location && `📍${esc(location)}`].filter(Boolean).join(" ");
   const assigneeLine = assignees.length > 0 ? `\n👤 담당: ${esc(assignees.map((a) => a.name).join(", "))}` : "";
   const equipLine = equipment.length > 0 ? `\n📦 장비 예약: ${esc(equipment.map((p) => p.name).join(", "))}` : "";
+  // 부장단이 과를 안 적어 부장단 일정이 됐으면 — [🏢 전체 과로 바꾸기] 버튼 (참석 확인을 건 일정은 제외)
+  const widen = org && !f.teamName && !f.rsvpOn && teamId === (await boardTeamId());
   return {
-    text: `✅ 일정 등록: <b>${esc(title)}</b> (${esc(user.name ?? "")})\n${when} ${timeStr} · ${esc(teamLabel)}${extras ? `\n${extras}` : ""}${assigneeLine}${equipLine}${org && !f.teamName ? `\n\n💡 부장단 일정으로 올렸어요. 모든 과에 올리려면 <b>@전체</b>, 몇 과만이면 <b>@사진과 @음향과</b>처럼 붙여요. 참석 확인은 <b>!참석</b> (부장단·과장만 <b>!과장</b>)` : ""}`,
+    text: `✅ 일정 등록: <b>${esc(title)}</b> (${esc(user.name ?? "")})\n${when} ${timeStr} · ${esc(teamLabel)}${extras ? `\n${extras}` : ""}${assigneeLine}${equipLine}${org && !f.teamName ? (widen
+      ? `\n\n💡 부장단 일정으로 올렸어요. 과들도 알아야 하면 아래 <b>[🏢 전체 과로 바꾸기]</b> (몇 과만이면 <b>@사진과 @음향과</b>처럼 붙여 다시)`
+      : `\n\n💡 부장단 일정으로 올렸어요. 모든 과에 올리려면 <b>@전체</b>, 몇 과만이면 <b>@사진과 @음향과</b>처럼 붙여요. 참석 확인은 <b>!참석</b> (부장단·과장만 <b>!과장</b>)`) : ""}`,
     html: true,
-    buttons: [[{ text: "↩ 방금 등록 취소", data: `undo:${task._id}` }]],
+    buttons: [...(widen ? [[widenButton(String(task._id))]] : []), [{ text: "↩ 방금 등록 취소", data: `undo:${task._id}` }]],
   };
 }
 

@@ -72,7 +72,7 @@ export async function routeMessage(msg: any) {
   await sendReply(chatId, await handleQuickText(user, text!));
 }
 
-const NEW_PREFIX = new Set(["pl", "rc", "rf", "ri", "rx", "ret", "qa", "bks", "asg", "mt", "dp", "wb", "rr", "dr", "td", "mm", "cd", "cm"]);
+const NEW_PREFIX = new Set(["pl", "rc", "rf", "ri", "rx", "ret", "qa", "bks", "asg", "mt", "dp", "wb", "rr", "dr", "td", "mm", "cd", "cm", "wa"]);
 
 export async function routeCallback(p: { fromId: string; chatId: string; messageId: number; messageText: string; data: string; callbackId: string }) {
   const prefix = p.data.split(":")[0];
@@ -95,6 +95,7 @@ export async function routeCallback(p: { fromId: string; chatId: string; message
     if (prefix === "mm") return await handleMemoCallback(ctx);
     if (prefix === "cd") return await (await import("./tgMonth")).handleCalDayCallback(ctx); // /달력 넘친 날
     if (prefix === "cm") return await (await import("./tgMonth")).handleCalModeCallback(ctx); // /달력 우리 과 ↔ 전체
+    if (prefix === "wa") return await (await import("./tgWide")).handleWideCallback(ctx); // 부장단 일정 → 🏢 전체 과로 바꾸기
     return await handleReturnCallback(ctx); // rc rf ri rx ret
   } catch (e) {
     console.error("[telegram] 콜백 처리 오류:", (e as Error)?.message);

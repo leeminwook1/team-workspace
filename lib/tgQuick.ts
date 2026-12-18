@@ -84,18 +84,23 @@ export async function handleQuickText(user: SessionUser, rawText: string): Promi
   const shootRow: TgButton[] = cats.length
     ? cats.map((c) => ({ text: `📸 ${c.name.length > 12 ? c.name.slice(0, 12) + "…" : c.name}`, data: `qa:s:${c.id}` }))
     : [];
-  const buttons: TgButton[][] = [
-    [{ text: "🔒 개인 일정", data: "qa:p" }, { text: "📅 과 일정", data: "qa:t" }],
-    ...(shootRow.length ? [shootRow] : []),
-    [{ text: "취소", data: "qa:x" }],
-  ];
   const note = p.dateFound ? "" : "\n(날짜를 안 적어서 오늘로 잡았어요)";
   // 부장단·관리자는 과가 여럿이면 과를 정해야 과 일정을 만들 수 있다
   // 직급으로 판단 — 부장단도 '부장단' 소속(teamId)이 생겼으므로 teamId로 보면 안 된다
   const orgUser = ["admin", "manager", "deputy", "secretary"].includes(user.role);
   const depts = (await getDepts()).filter((d) => d.name !== BOARD_TEAM_NAME);
-  const deptHint = orgUser && !dept && !all && !audience && depts.length > 1
-    ? `\n\n💡 과를 안 적으면 부장단 일정으로 올라가요. 모든 과에 올리려면 <b>@전체</b>, 몇 과만이면 <b>@${esc(depts[0].name)} @${esc(depts[1]?.name ?? depts[0].name)}</b>, 참석 확인은 <b>!참석</b> (부장단·과장만 <b>!과장</b>)\n예) ${esc(p.title)} 내일 3시 @전체 !참석`
+  // 부장단이 과를 안 적었으면 — [👔 부장단만] [🏢 전체 과] 중에서 고르게 (기본값을 정하지 않고 매번 고름)
+  const askScope = orgUser && !dept && !all && !audience && depts.length > 1;
+  const buttons: TgButton[][] = [
+    askScope
+      ? [{ text: "🔒 개인 일정", data: "qa:p" }]
+      : [{ text: "🔒 개인 일정", data: "qa:p" }, { text: "📅 과 일정", data: "qa:t" }],
+    ...(askScope ? [[{ text: "👔 부장단만", data: "qa:t" }, { text: "🏢 전체 과", data: "qa:a" }]] : []),
+    ...(shootRow.length ? [shootRow] : []),
+    [{ text: "취소", data: "qa:x" }],
+  ];
+  const deptHint = askScope
+    ? `\n\n💡 <b>👔 부장단만</b>은 부장단 달력에만, <b>🏢 전체 과</b>는 모든 과 달력에 올라가고 과원에게 알림이 가요. 몇 과만이면 <b>@${esc(depts[0].name)} @${esc(depts[1]?.name ?? depts[0].name)}</b>, 참석 확인은 <b>!참석</b> (부장단·과장만 <b>!과장</b>)을 붙여 다시 보내요.`
     : "";
   return {
     text: `📝 이렇게 등록할까요?\n<b>${esc(p.title)}</b>\n📅 ${label(p)}${p.location ? `\n📍 ${esc(p.location)}` : ""}${audience ? `\n👔 부장단·${audience === "heads" ? "과장" : "과장·부과장"} 모임` : all ? "\n🏢 전체 과" : pickedDepts.length > 1 ? `\n🏢 ${esc(pickedDepts.map((d) => d.name).join("·"))}` : dept ? `\n🏢 ${esc(dept.name)}` : ""}${rsvp ? "\n🙋 참석 확인" : ""}${note}\n\n어디에 등록할지 골라주세요. 📸 촬영은 촬영 진행 관리가 켜져서 촬영 후 진행 버튼이 와요.${deptHint}`,
@@ -136,7 +141,7 @@ export async function handleQuickCallback(p: { user: SessionUser; chatId: string
       if (c) { categoryId = c.id; catLabel = c.name; }
     }
     reply = await createTaskCore(p.user, { title: q.title, ...d, location: q.location, categoryId, catLabel, pipelineOn: kind === "s", teamName: dept?.name,
-      wideAll: all, teamNames: pickedDepts.map((x) => x.name), rsvpOn: rsvp, audience });
+      wideAll: all || kind === "a", teamNames: pickedDepts.map((x) => x.name), rsvpOn: rsvp, audience }); // qa:a = 🏢 전체 과 버튼
   }
   const r = typeof reply === "string" ? { text: reply } : reply;
   await editTelegramMessage(p.chatId, p.messageId, r.text, { html: typeof reply !== "string" && reply.html, buttons: typeof reply !== "string" ? reply.buttons : undefined });
