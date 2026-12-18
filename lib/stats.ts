@@ -1,16 +1,13 @@
 import { connectDB } from "./mongodb";
 import { Task } from "@/models/Task";
-import { Reservation } from "@/models/Reservation";
-import { Resource } from "@/models/Resource";
 import { Category } from "@/models/Category";
 import { User } from "@/models/User";
 import { Directive } from "@/models/Directive";
 import { getDeptById } from "./dept";
-import "@/models/ResourceCategory";
 import { STEP_LABEL, SHOOT_CAT_QUERY } from "./pipeline";
 import { pipeOf, pipeQuery, stepsOf } from "./pipelines";
 
-// 과별 통계 — 모든 과: 일정 수·분류·담당 부담·TODO 완료·참석 확인 응답·장비 가동률 (그 과 일정·과원·장비 기준).
+// 과별 통계 — 모든 과: 일정 수·분류·담당 부담·TODO 완료·참석 확인 응답 (그 과 일정·과원·장비 기준).
 // 촬영 항목(촬영 건수·보고 소요·단계별 대기·사람별 촬영)은 촬영 통계(features.stats)나 촬영 진행을 켠 과만.
 // "촬영" = 촬영 카테고리 일정 또는 촬영 진행 관리가 켜진 일정.
 
@@ -51,12 +48,11 @@ async function computeStatsRaw(range: StatsRange, teamId: string) {
   const dept = await getDeptById(teamId);
   const withShoot = !!(dept?.features.stats || dept?.features.pipeline);
   const members = await membersOf(teamId);
-  const [general, equip, shoot] = await Promise.all([
+  const [general, shoot] = await Promise.all([
     generalStats(teamId, w, members),
-    equipStats(teamId, w),
     withShoot ? shootStats(teamId, w, members) : Promise.resolve(null),
   ]);
-  return { range, rangeLabel: RANGE_LABEL[range], from: w.from, to: w.to, general, equip, shoot };
+  return { range, rangeLabel: RANGE_LABEL[range], from: w.from, to: w.to, general, shoot };
 }
 
 /** 통계에 넣을 과 사람 — 과장·부과장·과원 (부장단 팀이면 부장단 직급) */
@@ -214,46 +210,6 @@ async function generalStats(teamId: string, w: Win, members: { _id: any; name: s
     personLoad: load, avgCount: avgOf(load),
     people,
   };
-}
-
-/** 장비 가동률 — 그 과 장비 + 공용 장비 */
-async function equipStats(teamId: string, w: Win) {
-  const { from, to, now } = w;
-  // 장비 가동률 — 기간 안에서 예약(반납 포함)이 잡혀 있던 시간 비율. 겹치는 예약은 합쳐서 계산
-  const span = Math.min(to.getTime(), now.getTime()) - from.getTime();
-  const resv: any[] = await Reservation.find({ teamId, status: { $in: ["booked", "returned"] }, startAt: { $lt: to }, endAt: { $gt: from } })
-    .select("resourceId startAt endAt returnedAt").lean();
-  const intervals = new Map<string, [number, number][]>();
-  for (const r of resv) {
-    const s = Math.max(new Date(r.startAt).getTime(), from.getTime());
-    // 일찍 반납했으면 반납 시각까지만 사용한 것으로 본다
-    const endRaw = r.returnedAt ? Math.min(new Date(r.returnedAt).getTime(), new Date(r.endAt).getTime()) : new Date(r.endAt).getTime();
-    const e = Math.min(endRaw, now.getTime(), to.getTime());
-    if (e <= s) continue;
-    const k = String(r.resourceId);
-    if (!intervals.has(k)) intervals.set(k, []);
-    intervals.get(k)!.push([s, e]);
-  }
-  const resources: any[] = await Resource.find({ isActive: true, ownerTeamId: { $in: [teamId, null] } }).select("name categoryId").populate("categoryId", "name").lean();
-  const util = resources.map((res) => {
-    const list = (intervals.get(String(res._id)) ?? []).sort((a, b) => a[0] - b[0]);
-    let used = 0, cs = -1, ce = -1;
-    for (const [s, e] of list) {
-      if (s > ce) { if (ce > cs) used += ce - cs; cs = s; ce = e; } else ce = Math.max(ce, e);
-    }
-    if (ce > cs) used += ce - cs;
-    const count = list.length;
-    return {
-      label: res.name,
-      sub: res.categoryId?.name ?? "",
-      value: span > 0 ? Math.round((used / span) * 1000) / 10 : 0, // %
-      days: Math.round((used / DAY) * 10) / 10,
-      count,
-    };
-  }).sort((a, b) => b.value - a.value || b.count - a.count);
-  const avgUtil = util.length ? Math.round((util.reduce((a, b) => a + b.value, 0) / util.length) * 10) / 10 : 0;
-
-  return { rentals: resv.length, avgUtil, util };
 }
 
 /** 촬영 통계 — 촬영 통계나 촬영 진행을 켠 과만 */

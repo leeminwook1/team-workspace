@@ -23,7 +23,7 @@ export default async function StatsPage({ searchParams }: { searchParams: { rang
   if (!current) redirect("/home"); // 소속 과가 없는 사람
   const s = await computeStats(range, current.id);
   const q = (r: string, t: string | null) => `/stats?range=${r}${t ? `&team=${t}` : ""}`;
-  const g = s.general, gt = g.totals, eq = s.equip, sh = s.shoot;
+  const g = s.general, gt = g.totals, sh = s.shoot;
 
   const tile = (label: string, value: string, sub?: string, tone?: "warn") => (
     <div className={`st-tile${tone ? ` ${tone}` : ""}`}>
@@ -40,7 +40,7 @@ export default async function StatsPage({ searchParams }: { searchParams: { rang
         <div>
           <h1 className="page-title">통계</h1>
           <p className="page-sub">
-            {current.name}의 일정·담당·TODO·참석 확인·장비 사용을 한눈에 봐요. 확정 일정만 세요 (미정·제안·보류는 빼요).
+            {current.name}의 일정·담당·TODO·참석 확인을 한눈에 봐요. 확정 일정만 세요 (미정·제안·보류는 빼요).
             {sh && " 아래쪽에 촬영 통계도 있어요."}
           </p>
         </div>
@@ -93,22 +93,6 @@ export default async function StatsPage({ searchParams }: { searchParams: { rang
             <Link href="/directives"> TODO 보기 →</Link>
           </p>
         </section>
-
-        {eq.util.length > 0 && (
-          <section className="card st-card st-wide">
-            <h2 className="st-title">장비 가동률 <span className="st-title-sub">{s.rangeLabel} · 대여 {eq.rentals}건 · 평균 {eq.avgUtil}% · 실제로 빌려간 시간 비율 (일찍 반납하면 반납 시각까지)</span></h2>
-            <div className="st-util">
-              <HBars
-                rows={eq.util.slice(0, Math.ceil(eq.util.length / 2)).map((u) => ({ label: u.label, sub: u.sub, value: u.value, note: `${u.count}회 · ${u.days}일` }))}
-                unit="%" max={100} empty="등록된 장비가 없어요."
-              />
-              <HBars
-                rows={eq.util.slice(Math.ceil(eq.util.length / 2)).map((u) => ({ label: u.label, sub: u.sub, value: u.value, note: `${u.count}회 · ${u.days}일` }))}
-                unit="%" max={100} empty=""
-              />
-            </div>
-          </section>
-        )}
       </div>
 
       {sh && (
@@ -119,7 +103,6 @@ export default async function StatsPage({ searchParams }: { searchParams: { rang
             {tile("촬영", `${sh.totals.shoots}건`, s.rangeLabel)}
             {tile("평균 보고 소요", sh.totals.avgTurn === null ? "—" : `${sh.totals.avgTurn}일`, sh.totals.reportedCount ? `촬영 끝 → 보고, ${sh.totals.reportedCount}건 기준` : "보고 완료된 촬영 없음")}
             {tile("보고 지연", `${sh.totals.late}건`, sh.totals.late ? "마감이 지났는데 보고 전" : "지연 없음", sh.totals.late ? "warn" : undefined)}
-            {tile("장비 대여", `${eq.rentals}건`, `평균 가동률 ${eq.avgUtil}%`)}
           </div>
           <div className="st-grid">
             <section className="card st-card">
