@@ -100,7 +100,7 @@ export async function handleQuickText(user: SessionUser, rawText: string): Promi
     [{ text: "취소", data: "qa:x" }],
   ];
   const deptHint = askScope
-    ? `\n\n💡 <b>👔 부장단만</b>은 부장단 달력에만, <b>🏢 전체 과</b>는 모든 과 달력에 올라가고 과원에게 알림이 가요. 몇 과만이면 <b>@${esc(depts[0].name)} @${esc(depts[1]?.name ?? depts[0].name)}</b>, 참석 확인은 <b>!참석</b> (부장단·과장만 <b>!과장</b>)을 붙여 다시 보내요.`
+    ? `\n\n💡 <b>👔 부장단만</b>은 부장단 달력에만, <b>🏢 전체 과</b>는 모든 과 달력에 올라가고 각 과 과장·부과장에게 알림이 가요(과원은 과장이 우리 과로 가져오면). 몇 과만이면 <b>@${esc(depts[0].name)} @${esc(depts[1]?.name ?? depts[0].name)}</b>, 참석 확인은 <b>!참석</b> (부장단·과장만 <b>!과장</b>)을 붙여 다시 보내요.`
     : "";
   return {
     text: `📝 이렇게 등록할까요?\n<b>${esc(p.title)}</b>\n📅 ${label(p)}${p.location ? `\n📍 ${esc(p.location)}` : ""}${audience ? `\n👔 부장단·${audience === "heads" ? "과장" : "과장·부과장"} 모임` : all ? "\n🏢 전체 과" : pickedDepts.length > 1 ? `\n🏢 ${esc(pickedDepts.map((d) => d.name).join("·"))}` : dept ? `\n🏢 ${esc(dept.name)}` : ""}${rsvp ? "\n🙋 참석 확인" : ""}${note}\n\n어디에 등록할지 골라주세요. 📸 촬영은 촬영 진행 관리가 켜져서 촬영 후 진행 버튼이 와요.${deptHint}`,

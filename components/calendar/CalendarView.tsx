@@ -2280,7 +2280,7 @@ function TaskDetailModal({
               <>
                 <span>{adopt.shoot
                   ? "📸 우리 과 촬영이 필요한 일정이면 가져오세요. 촬영자 배치·촬영 진행·장비는 우리 과 일정에서 하고, 우리 과 달력엔 가져온 일정 하나만 보여요."
-                  : "📌 우리 과도 맡을 일이 있으면 가져오세요. 담당자·장비·분류·메모는 우리 과 일정에서 정하고(부장단 일정은 그대로), 우리 과 달력엔 가져온 일정 하나만 보여요."}</span>
+                  : "📌 우리 과도 맡을 일이 있으면 가져오세요. 담당자·장비·분류·메모는 우리 과 일정에서 정하고(부장단 일정은 그대로), 우리 과 달력엔 가져온 일정 하나만 보여요. 가져오면 과원에게 알림이 가요."}</span>
                 <button type="button" className="btn btn-primary btn-sm" disabled={adoptBusy} onClick={async () => {
                   setAdoptBusy(true); setErr("");
                   const r = await fetch(`/api/tasks/${task.id}/adopt`, { method: "POST" }).catch(() => null);

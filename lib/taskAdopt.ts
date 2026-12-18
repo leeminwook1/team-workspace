@@ -6,6 +6,7 @@ import { isDeptLead, type SessionUser } from "./permissions";
 import { deptHas, getDeptById } from "./dept";
 import { isShootCategory, defaultReportDue } from "./pipeline";
 import { notify } from "./notify";
+import { notifyTeamNewTasks } from "./assignNotice";
 
 // 우리 과 일정으로 가져오기 — 부장단이 올린 🏢 전체 과·여러 과 일정(allDepts)을 그 과가
 // 자기 과 일정으로 하나 만들어 같은 일정으로 연결(linkGroup)한다. 어느 과든 (음향과가 방송 볼 때 등)
@@ -59,6 +60,11 @@ export async function adoptTask(user: SessionUser, source: any): Promise<{ id: s
     certainty: source.certainty ?? "confirmed", priority: source.priority ?? "normal",
     ...(shootDept ? { pipeline: { on: true, reportDue: defaultReportDue(new Date(source.endDate)) } } : {}),
     linkGroup: group,
+  });
+  // 과원 알림 — 전체 과 일정은 과장·부과장만 받았으니, 우리 과로 가져온 지금 과원에게 (가져온 사람 제외)
+  const dept = await getDeptById(teamId);
+  await notifyTeamNewTasks([t.toObject()], user, {
+    byLine: `📥 ${user.name ?? "과장"} 님이 ${dept?.name ?? "우리 과"} 일정으로 가져왔어요 · 부장단이 올린 일정`,
   });
   return { id: String(t._id), created: true };
 }

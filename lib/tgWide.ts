@@ -2,13 +2,13 @@ import { Task } from "@/models/Task";
 import { User } from "@/models/User";
 import { answerCallback, editTelegramMessage, esc, type TgButton } from "./telegram";
 import { boardTeamId, getDepts } from "./dept";
-import { notifyTeamNewTasks } from "./assignNotice";
+import { notifyTeamNewTasks, WIDE_LEADS } from "./assignNotice";
 import { touchChanged } from "./changes";
 import { logActivity } from "./activity";
 import type { SessionUser } from "./permissions";
 
 // 부장단 일정 → 🏢 전체 과로 바꾸기 (텔레그램 등록 결과의 버튼 wa:<task id>)
-// 부장단이 @전체를 빠뜨려도 버튼 한 번으로 — 바꿀 때 과원에게 새 일정 알림이 간다 (부장단은 등록 때 이미 받음)
+// 부장단이 @전체를 빠뜨려도 버튼 한 번으로 — 바꿀 때 각 과 과장·부과장에게 새 일정 알림 (과원은 과장이 가져올 때, 부장단은 등록 때 이미 받음)
 
 const ORG = ["admin", "manager", "deputy", "secretary"];
 
@@ -45,13 +45,13 @@ export async function handleWideCallback(p: { user: SessionUser; chatId: string;
   const confirmed = !t.certainty || t.certainty === "confirmed";
   let sent = 0;
   if (confirmed) {
-    sent = await User.countDocuments({ status: "active", teamId: { $in: others }, _id: { $ne: p.user.id } });
-    await notifyTeamNewTasks([{ ...t.toObject(), teamIds: others, assignees: [] }], p.user);
+    sent = await User.countDocuments({ status: "active", teamId: { $in: others }, role: { $in: WIDE_LEADS }, _id: { $ne: p.user.id } });
+    await notifyTeamNewTasks([{ ...t.toObject(), allDepts: true, teamIds: others, assignees: [] }], p.user); // 바꾼 뒤 모양으로 — 과장·부과장만
   }
   await answerCallback(p.callbackId, "전체 과 일정으로 바꿨어요.");
   await editTelegramMessage(
     p.chatId, p.messageId,
-    `🏢 <b>전체 과 일정으로 바꿨어요</b> — ${esc(t.title)}\n${others.length}개 과 달력에 올라갔어요.${sent ? ` 과원 ${sent}명에게 알림을 보냈어요.` : confirmed ? "" : " (미정 일정이라 확정할 때 알려요)"}`,
+    `🏢 <b>전체 과 일정으로 바꿨어요</b> — ${esc(t.title)}\n${others.length}개 과 달력에 올라갔어요.${sent ? ` 각 과 과장·부과장 ${sent}명에게 알렸어요. 과원은 과장이 우리 과로 가져오면 받아요.` : confirmed ? "" : " (미정 일정이라 확정할 때 알려요)"}`,
     { html: true, buttons: [[{ text: "↩ 방금 등록 취소", data: `undo:${t._id}` }]] },
   ).catch(() => {});
 }
