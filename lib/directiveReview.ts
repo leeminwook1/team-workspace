@@ -62,7 +62,16 @@ export async function handleReviewCallback(p: { user: SessionUser; chatId: strin
   const dir: any = /^[0-9a-f]{24}$/i.test(id) ? await Directive.findById(id) : null;
   if (!dir) { await answerCallback(p.callbackId, "TODO를 찾을 수 없어요."); return; }
   if (String(dir.createdBy) !== p.user.id) { await answerCallback(p.callbackId, "지시한 사람만 점검할 수 있어요."); return; }
-  const err = await applyReview(dir, act === "ok" ? "approve" : "reject", "", p.user.name ?? "");
-  await answerCallback(p.callbackId, err ?? (act === "ok" ? "확인 완료" : "다시 요청했어요"));
-  if (!err) await editTelegramMessage(p.chatId, p.messageId, card({ head: act === "ok" ? "✅ 확인 완료" : "↩ 다시 요청함", title: esc(dir.title) }), { html: true });
+  const ok = act === "ok" || act === "okl";
+  const err = await applyReview(dir, ok ? "approve" : "reject", "", p.user.name ?? "");
+  await answerCallback(p.callbackId, err ?? (ok ? "확인 완료" : "다시 요청했어요"));
+  if (err) return;
+  if (act === "okl" || act === "nol") {
+    // /지시 보낸 TODO 목록에서 누름 — 목록을 지금 상태로 다시 그린다
+    const { todoSentList } = await import("./tgMore");
+    const r = await todoSentList(p.user);
+    await editTelegramMessage(p.chatId, p.messageId, r.text, { html: true, buttons: r.buttons }).catch(() => {});
+    return;
+  }
+  await editTelegramMessage(p.chatId, p.messageId, card({ head: ok ? "✅ 확인 완료" : "↩ 다시 요청함", title: esc(dir.title) }), { html: true });
 }

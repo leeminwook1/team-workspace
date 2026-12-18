@@ -29,7 +29,7 @@ import { parseDateToken, ymd } from "./telegramCommands";
 import type { TgReply } from "./telegramCommands";
 
 // 텔레그램 / 명령 2차 — 웹에서 하던 일을 휴대폰에서 바로
-//  /할일 /지시 /응답 /점검 /요청 /확인 /부재 /행사 /면담 /공지 /일보
+//  /할일 /지시(내용 없이 = 보낸 TODO 목록) /응답 /점검 /요청 /확인 /부재 /행사 /면담 /공지 /일보
 //  버튼: td:<TODO id>:done (내 몫 완료) · mm:<메모 id>:ok|ans (확인됨 / 답하기 → 다음 메시지가 답)
 
 const KST = 9 * 3600_000;
@@ -90,11 +90,48 @@ async function todoList(user: SessionUser): Promise<TgReply> {
   return { text: r.text, html: true, buttons: r.buttons };
 }
 
-// ── /지시 제목 @이름 [@이름] [날짜] — TODO 보내기 ──
+// ── /지시 (내용 없이) — 내가 보낸 TODO 진행 상황: 받은 사람별 완료·읽음, 마감 지남, 확인 대기는 버튼으로 ──
+export async function todoSentList(user: SessionUser): Promise<{ text: string; html: true; buttons: TgButton[][] }> {
+  const q = { createdBy: user.id, kind: { $ne: "self" }, status: { $in: ["todo", "in_progress", "review"] } };
+  const [list, total]: [any[], number] = await Promise.all([
+    Directive.find(q).populate("assignments.userId", "name").sort({ createdAt: -1 }).limit(50).lean(),
+    Directive.countDocuments(q),
+  ]);
+  if (list.length === 0) return { text: "진행 중인 보낸 TODO가 없어요. 👍\n보내려면 /지시 할 일 @이름 [날짜]", html: true, buttons: webBtn("/directives") };
+  const today = todayKst().getTime();
+  // 확인 대기 먼저 → 마감 빠른 순(마감 없는 건 뒤) → 최근 보낸 순
+  const due = (d: any) => (d.dueDate ? new Date(d.dueDate).getTime() : Infinity);
+  const shown = [...list].sort((a, b) => Number(b.status === "review") - Number(a.status === "review") || due(a) - due(b) || +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 10);
+  const lines = shown.map((d, i) => {
+    const late = d.dueDate && new Date(d.dueDate).getTime() < today;
+    const daysLate = late ? Math.round((today - new Date(d.dueDate).getTime()) / DAY) : 0;
+    const as: any[] = d.assignments ?? [];
+    const doneN = as.filter((a) => a.done).length;
+    const people = as.map((a) => `${a.done ? "✅" : "⏳"}${esc(a.userId?.name ?? "(탈퇴)")}${!a.done && !a.readAt ? "<i>(안 읽음)</i>" : ""}`).join(" ");
+    const head = `${i + 1}. ${d.status === "review" ? "🔎 " : late ? "⚠ " : ""}<b>${esc(d.title)}</b>`;
+    const meta = [
+      d.dueDate ? `${md(d.dueDate)}까지${late ? ` · ${daysLate === 0 ? "오늘 마감" : `${daysLate}일 지남`}` : ""}` : "",
+      as.length ? `${doneN}/${as.length} 완료` : "",
+      d.status === "review" ? "확인 대기" : "",
+    ].filter(Boolean).join(" · ");
+    return `${head}${meta ? ` <i>(${meta})</i>` : ""}${people ? `\n    ${people}` : ""}`;
+  });
+  const buttons: TgButton[][] = shown.map((d, i) => ({ d, i })).filter(({ d }) => d.status === "review")
+    .map(({ d, i }) => [{ text: `✅ ${i + 1} 확인 완료`, data: `dr:${String(d._id)}:okl` }, { text: `↩ ${i + 1} 다시 요청`, data: `dr:${String(d._id)}:nol` }]); // l = 목록에서 — 누른 뒤 목록을 새로
+  const more = total > shown.length ? `\n…외 ${total - shown.length}건은 웹에서 봐요.` : "";
+  return {
+    text: `📤 <b>내가 보낸 TODO ${total}건</b> (진행 중)\n${lines.join("\n")}${more}\n\n✅ 완료 · ⏳ 아직 · 🔎 다 끝나서 내 확인 대기 · ⚠ 마감 지남`,
+    html: true,
+    buttons: [...buttons, ...webBtn("/directives")],
+  };
+}
+
+// ── /지시 제목 @이름 [@이름] [날짜] — TODO 보내기 (내용 없이 /지시 = 보낸 TODO 목록) ──
 async function todoSend(user: SessionUser, args: string): Promise<TgReply> {
   if (!canCreateDirective(user)) return "TODO는 과장·부과장·부장단이 보낼 수 있어요. 받은 TODO는 /할일";
+  if (!args.trim()) return todoSentList(user);
   const { names, date, text } = splitArgs(args);
-  if (!text || names.length === 0) return "사용법: /지시 할 일 @이름 [@이름] [날짜]\n예) /지시 연말 행사 사진 정리 @이민욱 @강준혁 12/20";
+  if (!text || names.length === 0) return "사용법: /지시 할 일 @이름 [@이름] [날짜]\n예) /지시 연말 행사 사진 정리 @이민욱 @강준혁 12/20\n보낸 TODO 보기: /지시 (내용 없이)";
   const found = await findPeople(names);
   if ("error" in found) return found.error;
   const board = isBoardRole(user.role), admin = user.role === "admin";
