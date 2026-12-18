@@ -8,6 +8,7 @@ import { card, splitLeadingEmoji, TYPE_ICON } from "./tgCard";
 const PREF_KEY: Record<string, "assign" | "due" | "late" | "directive" | "equip" | "contest"> = {
   task_assigned: "assign",
   event_assigned: "assign",
+  team_task: "assign", // 담당자 없이 올린 과 일정 — 같은 스위치(담당·일정 알림)
   change: "assign", // 담당 업무 일정 변경·삭제 알림 — 담당 지정 알림과 같은 스위치로 끔
 
   due: "due",

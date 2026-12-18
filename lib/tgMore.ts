@@ -296,14 +296,19 @@ async function dailyReport(user: SessionUser, args: string): Promise<TgReply> {
   return `🗒 오늘(${period.slice(5).replace("-", "/")}) 일간 보고 '${titles[0]}'에 적었어요.${titles.length > 1 ? ` 다른 칸(${titles.slice(1).join("·")})은 웹에서 채워요.` : ""}`;
 }
 
-// ── 버튼: td:<id>:done — 목록에서 내 몫 완료 후 목록을 다시 그린다 ──
+// ── 버튼: td:<id>:done — 목록에서 내 몫 완료 후 목록을 다시 그린다
+//         td:<id>:ok — 마감 다음 날 "끝났어요?" 알림에서 완료 → 그 메시지만 '완료했어요'로 바꾼다 ──
 export async function handleTodoCallback(p: { user: SessionUser; chatId: string; messageId: number; callbackId: string; data: string }) {
-  const [, id] = p.data.split(":");
+  const [, id, act] = p.data.split(":");
   const dir: any = await Directive.findById(id).catch(() => null);
   if (!dir) { await answerCallback(p.callbackId, "지워진 TODO예요."); return; }
   if (!(dir.assignments ?? []).some((a: any) => String(a.userId) === p.user.id)) { await answerCallback(p.callbackId, "내가 받은 TODO가 아니에요."); return; }
   const changed = await setMyDirectiveDone(dir, p.user, true);
   await answerCallback(p.callbackId, changed ? (dir.status === "review" ? "완료! 보낸 분께 점검을 요청했어요." : "완료했어요!") : "이미 완료한 TODO예요.");
+  if (act === "ok") {
+    await editTelegramMessage(p.chatId, p.messageId, `✅ <b>완료했어요</b> — ${esc(dir.title)}`, { html: true }).catch(() => {});
+    return;
+  }
   const r = await todoListText(p.user);
   await editTelegramMessage(p.chatId, p.messageId, r.text, { html: true, buttons: r.buttons }).catch(() => {});
 }

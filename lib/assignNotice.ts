@@ -75,3 +75,80 @@ export async function notifyAssigned(
     console.error("[notifyAssigned] 실패:", e);
   }
 }
+
+// ─────────────────────────────────────────────────────────────
+// 담당자 없이 올린 일정 → 그 과 과원 전원에게 "새 일정" 알림
+//  · 확정 일정만 (미정·제안은 확정될 때 — app/api/tasks/[id])
+//  · 참석 확인·촬영 가능 여부를 받는 사람은 그 요청이 따로 가므로 뺀다, 올린 본인도 뺀다
+//  · 여러 개를 한 번에 올리면(여러 개 등록·텔레그램 여러 줄) 사람마다 한 번에 묶어서
+//  · 전체 과 일정은 모든 과 사람에게, 부장단·과장 모임은 부장단에게만(과장은 참석 확인으로 받음)
+const confirmedTask = (t: any) => !t.certainty || t.certainty === "confirmed";
+const shortWhen = (t: any) => {
+  const w = whenText(t);
+  return w.replace(/ 종일$/, "");
+};
+
+export async function notifyTeamNewTasks(tasks: any[], by: { id?: string; name?: string | null }, opts?: { repeatCount?: number }) {
+  const list = tasks.filter((t) => t && confirmedTask(t) && !(t.assignees ?? []).length);
+  if (list.length === 0) return;
+  try {
+    const teamIds = Array.from(new Set(list.flatMap((t) => (t.teamIds ?? []).map(String))));
+    const people: any[] = await User.find({ teamId: { $in: teamIds }, status: "active" }).select("_id teamId").lean();
+    const cats: any[] = await Category.find({ _id: { $in: list.map((t) => t.categoryId).filter(Boolean) } }).select("name").lean();
+    const catName = new Map(cats.map((c) => [String(c._id), c.name as string]));
+
+    // 받는 사람별 일정 묶음
+    const byUser = new Map<string, any[]>();
+    for (const t of list) {
+      const teams = new Set((t.teamIds ?? []).map(String));
+      const skip = new Set<string>([String(by.id ?? ""), ...((t.rsvp?.on ? t.rsvp?.targets : []) ?? []).map(String)]);
+      for (const p of people) {
+        const uid = String(p._id);
+        if (!teams.has(String(p.teamId)) || skip.has(uid)) continue;
+        if (!byUser.has(uid)) byUser.set(uid, []);
+        byUser.get(uid)!.push(t);
+      }
+    }
+
+    // 같은 묶음을 받는 사람끼리 한 번에 보낸다
+    const groups = new Map<string, { ids: string[]; tasks: any[] }>();
+    for (const [uid, ts] of Array.from(byUser.entries())) {
+      const key = ts.map((t) => String(t._id)).join(",");
+      if (!groups.has(key)) groups.set(key, { ids: [], tasks: ts });
+      groups.get(key)!.ids.push(uid);
+    }
+    for (const { ids, tasks: ts } of Array.from(groups.values())) {
+      if (ts.length === 1) {
+        const t = ts[0];
+        const desc = String(t.description ?? "").trim();
+        const place = [t.location && `📍 ${t.location}`, t.categoryId && catName.get(String(t.categoryId)) && `🏷 ${catName.get(String(t.categoryId))}`].filter(Boolean).join(" · ");
+        await notify(ids, {
+          type: "team_task",
+          title: `📅 새 일정 — ${t.title}`,
+          body: [
+            by.name ? `👤 ${by.name} 님이 올렸어요 · 담당자 없이 과 전체 일정` : "담당자 없이 과 전체 일정",
+            `🗓 ${whenText(t)}`,
+            opts?.repeatCount && opts.repeatCount > 1 ? `🔁 반복 ${opts.repeatCount}회 — 첫 회차 기준이에요` : "",
+            place,
+            desc ? `📝 ${clip(desc.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3).join("\n"), 200)}` : "",
+          ].filter(Boolean).join("\n"),
+          link: `/calendar?task=${String(t._id)}`,
+        });
+      } else {
+        const sorted = [...ts].sort((a, b) => +new Date(a.startDate) - +new Date(b.startDate));
+        await notify(ids, {
+          type: "team_task",
+          title: `📅 새 일정 ${ts.length}개가 올라왔어요`,
+          body: [
+            by.name ? `👤 ${by.name} 님이 올렸어요 · 담당자 없이 과 전체 일정` : "",
+            ...sorted.slice(0, 12).map((t) => `· ${shortWhen(t)} ${t.title}`),
+            sorted.length > 12 ? `… 외 ${sorted.length - 12}개` : "",
+          ].filter(Boolean).join("\n"),
+          link: "/calendar",
+        });
+      }
+    }
+  } catch (e) {
+    console.error("[notifyTeamNewTasks] 실패:", e);
+  }
+}

@@ -17,7 +17,17 @@ import { taskWindow, findConflicts, conflictMessage, syncTaskReservations, postC
 import { logActivity, reservationLabel } from "./activity";
 import { rateLimit, isBlocked, recordFailure } from "./rateLimit";
 import { notify } from "./notify";
-import { notifyAssigned } from "./assignNotice";
+import { notifyAssigned, notifyTeamNewTasks } from "./assignNotice";
+import { AsyncLocalStorage } from "node:async_hooks";
+
+// 담당자 없이 올린 일정 → 과 전체 '새 일정' 알림. 여러 줄 /일정 은 다 올린 뒤 사람마다 한 번에 묶어서 (요청마다 따로 모으는 저장소)
+const teamNoticeBatch = new AsyncLocalStorage<any[]>();
+async function teamNotice(task: any, user: SessionUser) {
+  if ((task.assignees ?? []).length) return;
+  const sink = teamNoticeBatch.getStore();
+  if (sink) sink.push(task);
+  else await notifyTeamNewTasks([task], user);
+}
 import { touchChanged } from "./changes";
 import { NOT_LINKED, NOT_LINKED_SHORT } from "./tgUser";
 import { esc, answerCallback, editTelegramMessage, sendTelegram, enableChatMenu, type TgButton } from "./telegram";
@@ -118,7 +128,13 @@ export function parseOneDate(s: string, now: Date): { y: number; m: number; d: n
   m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (m) return { y: +m[1], m: +m[2], d: +m[3] };
   m = s.match(/^(\d{1,2})\/(\d{1,2})$/);
-  if (m) return { y: kst.getUTCFullYear(), m: +m[1], d: +m[2] };
+  if (m) {
+    // 연도 없이 쓴 날짜 — 올해 그 날이 두 달 넘게 지났으면 내년 (12월에 "1/2" → 내년 1월 2일)
+    const y = kst.getUTCFullYear();
+    const thisYear = Date.UTC(y, +m[1] - 1, +m[2]);
+    const today = Date.UTC(y, kst.getUTCMonth(), kst.getUTCDate());
+    return { y: thisYear < today - 60 * 86_400_000 ? y + 1 : y, m: +m[1], d: +m[2] };
+  }
   return null;
 }
 
@@ -128,7 +144,11 @@ export function parseDateToken(s: string, now: Date): DateRange | null {
   if (rangeMatch && !/^\d{4}-\d{1,2}-\d{1,2}$/.test(s)) {
     const a = parseOneDate(rangeMatch[1], now);
     const b = parseOneDate(rangeMatch[2], now);
-    if (a && b) return { start: a, end: b };
+    if (a && b) {
+      // 12/30-1/2 처럼 해를 넘기는 기간 — 끝이 시작보다 앞이면 끝을 다음 해로
+      if (Date.UTC(b.y, b.m - 1, b.d) < Date.UTC(a.y, a.m - 1, a.d)) b.y = a.y + 1;
+      return { start: a, end: b };
+    }
   }
   const one = parseOneDate(s, now);
   return one ? { start: one, end: one } : null;
@@ -289,7 +309,12 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
 
   try {
     switch (cmd) {
-      case "/일정": case "/schedule": return await createBatch(args, (line) => createTask(user, line));
+      case "/일정": case "/schedule": {
+        const made: any[] = [];
+        const r = await teamNoticeBatch.run(made, () => createBatch(args, (line) => createTask(user, line)));
+        await notifyTeamNewTasks(made, user);
+        return r;
+      }
       case "/개인": case "/private": return await createBatch(args, (line) => createPersonalEvent(user, line));
       case "/예약": case "/book": return await createReservation(user, args);
       case "/오늘": case "/today": return await listDay(user, 0);
@@ -595,7 +620,7 @@ export async function createTaskCore(user: SessionUser, f: {
   // 담당자 알림 — 웹 등록과 동일 (본인 제외)
   if (assignees.length > 0) {
     await notifyAssigned(task, assignees.map((a) => a.id), user);
-  }
+  } else await teamNotice(task, user);
 
   const { when, timeStr } = whenLabel(startDate, endDate, allDay);
   const extras = [catName && `#${esc(catName)}`, f.pipelineOn && "📸 촬영 진행 관리", f.rsvpOn && `🙋 참석 확인 ${rsvpTargets.length}명`, priority === "urgent" && "🔴긴급", priority === "high" && "🟠높음", location && `📍${esc(location)}`].filter(Boolean).join(" ");
@@ -643,6 +668,7 @@ async function createWideTask(user: SessionUser, f: Parameters<typeof createTask
   await logActivity({ actorId: user.id, actorName: user.name ?? "", action: "create", targetTitle: `${task.title} (텔레그램)` });
   await touchChanged("task");
   if (targets.length) await sendRsvpRequest(task, targets);
+  await teamNotice(task, user);
   const { when, timeStr } = whenLabel(startDate, endDate, allDay);
   const names = new Map((await getDepts()).map((d) => [d.id, d.name]));
   const scope = audience

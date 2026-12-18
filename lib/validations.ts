@@ -61,6 +61,7 @@ export const taskCreateSchema = z.object({
   rsvpAudience: z.enum(["all", "heads", "leads"]).optional(), // 부장단·관리자 — 참석 확인 대상: 과원 전체 / 부장단+과장만 / 부장단+과장·부과장
   // 등록 점검(lib/taskChecks) 확인 — 사람이 경고를 보고 그래도 등록할 때 그 code를 넣는다
   confirm: z.array(z.enum(["time", "past", "far", "dup"])).max(4).optional(),
+  batch: z.boolean().optional(), // 여러 개 등록 — 과 전체 '새 일정' 알림은 다 올린 뒤 한 번에 (/api/tasks/announce)
 });
 
 export const taskUpdateSchema = z.object({

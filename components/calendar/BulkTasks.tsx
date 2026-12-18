@@ -216,14 +216,15 @@ export default function BulkTasks({ org, myTeamId, depts, categories }: { org: b
     setBusy(true);
     const gap = ready.length > 25 ? 2100 : 1100; // 서버의 연달아 등록 제한(5초에 5건·1분에 30건) 안쪽으로
     let ok = 0, fail = 0;
+    const made: string[] = []; // 등록된 일정 — 끝나고 과 전체 '새 일정' 알림을 한 번에
     for (let i = 0; i < ready.length; i++) {
       const r = ready[i];
       setProgress(`${i + 1} / ${ready.length} 등록 중…`);
       const confirm = Array.from(new Set((r.server ?? []).map((x) => x.code).filter((c) => ["time", "past", "far", "dup"].includes(c))));
       try {
-        const res = await fetch("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...bodyOf(r), confirm }) });
+        const res = await fetch("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...bodyOf(r), confirm, batch: true }) });
         const d = await res.json().catch(() => ({}));
-        if (res.ok) ok++; else fail++;
+        if (res.ok) { ok++; if (d.id) made.push(String(d.id)); } else fail++;
         setRows((prev) => prev.map((x) => (x.key === r.key ? { ...x, result: res.ok ? { ok: true } : { ok: false, msg: d.error ?? "등록하지 못했어요." }, ...(res.status === 409 && d.issues ? { server: d.issues, include: false } : {}) } : x)));
       } catch {
         fail++;
@@ -231,6 +232,7 @@ export default function BulkTasks({ org, myTeamId, depts, categories }: { org: b
       }
       if (i < ready.length - 1) await new Promise((z) => setTimeout(z, gap));
     }
+    if (made.length) await fetch("/api/tasks/announce", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: made }) }).catch(() => null);
     setProgress(`등록 ${ok}건${fail ? ` · 실패 ${fail}건 (빨간 줄 확인)` : ""}`);
     setBusy(false);
   }

@@ -1,6 +1,6 @@
 import { taskIssues } from "@/lib/taskChecks";
 import { hiddenAllDeptsFor } from "@/lib/taskAdopt";
-import { notifyAssigned } from "@/lib/assignNotice";
+import { notifyAssigned, notifyTeamNewTasks } from "@/lib/assignNotice";
 import { headsTargets } from "@/lib/rsvp";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
@@ -220,7 +220,7 @@ export async function POST(req: Request) {
   }
   // 담당자는 관여 팀의 활성 소속자만 — 임의 userId 주입·알림 스팸 차단 (join과 동일 정책)
   const validAssignees = await filterValidAssignees(d.assignees ?? [], d.teamIds, { board: true });
-  const { repeat, repeatUntil, repeatDates, resourceIds, resourceOwners, pipelineOn: _pipelineOn, rsvpOn: _rsvpOn, availOn: _availOn, partnerTeamIds: _partners, linkTo, allDepts: _all, pickedDepts: _picked, confirm: _confirm, ...fields } = d;
+  const { repeat, repeatUntil, repeatDates, resourceIds, resourceOwners, pipelineOn: _pipelineOn, rsvpOn: _rsvpOn, availOn: _availOn, partnerTeamIds: _partners, linkTo, allDepts: _all, pickedDepts: _picked, confirm: _confirm, batch, ...fields } = d;
   void _pipelineOn; void _rsvpOn; void _availOn; void _partners; void _all; void _confirm;
   // 장비별 담당자 — 이 일정의 담당자(또는 등록자)만 허용, 그 외 값은 무시(등록자로 대체)
   const ownerAllowed = new Set([...validAssignees, user.id]);
@@ -260,8 +260,12 @@ export async function POST(req: Request) {
 
   // 담당자로 지정된 사람에게 알림 (등록자 본인 제외)
   // 어떤 일정인지(때·장소·분류·내용)와 지정한 사람을 같이 — 반복 일정은 첫 회차 기준 + 몇 회인지
-  const notifyAssignees = async (task: any, count = 1) => quiet ? undefined :
-    notifyAssigned(task, validAssignees, user, count > 1 ? { note: `🔁 반복 일정 ${count}회 — 첫 회차 기준이에요` } : undefined);
+  // 담당자 없이 올린 확정 일정은 과 전체에 '새 일정' 알림 (여러 개 등록은 다 올린 뒤 한 번에 묶어서)
+  const notifyAssignees = async (task: any, count = 1) => {
+    if (quiet) return;
+    if (validAssignees.length) await notifyAssigned(task, validAssignees, user, count > 1 ? { note: `🔁 반복 일정 ${count}회 — 첫 회차 기준이에요` } : undefined);
+    else if (!batch) await notifyTeamNewTasks([task], user, { repeatCount: count });
+  };
 
   // 촬영 진행 관리 — 명시값 우선, 없으면 촬영 카테고리일 때 자동 (반복 일정은 제외)
   // 참석 확인 — 명시값 우선, 없으면 "모임" 카테고리일 때 자동 (반복 일정은 제외)

@@ -101,6 +101,24 @@ export async function runDailyJobs() {
     dirNotified += ids.length;
   }
 
+  // 2-1) 어제 마감이었던 TODO — 아직 완료 안 누른 사람에게 "끝났어요?" + [완료] 버튼 (한 번만: 마감 다음 날 아침)
+  //      일은 했는데 완료를 안 눌러 보낸 사람이 진행을 모르는 경우가 많아서
+  const dirYStart = new Date(start.getTime() - 86_400_000);
+  const lateDirs: any[] = await Directive.find({ status: { $in: ["todo", "in_progress"] }, dueDate: { $gte: dirYStart, $lt: start } })
+    .select("title assignments createdBy").populate("createdBy", "name").lean();
+  let dirLateNotified = 0;
+  for (const d of lateDirs) {
+    const ids = (d.assignments ?? []).filter((a: any) => !a.done).map((a: any) => String(a.userId));
+    if (ids.length === 0) continue;
+    await notify(ids, {
+      type: "late",
+      title: `⏰ 어제 마감이었던 TODO — ${d.title}`,
+      body: `${d.createdBy?.name ? `${d.createdBy.name} 님이 보낸 TODO예요.\n` : ""}끝났으면 [완료]를 눌러 주세요. 보낸 분이 진행 상황을 볼 수 있어요.`,
+      link: `/directives?q=${encodeURIComponent(d.title)}`,
+    }, { tgButtons: [[{ text: "✔ 완료했어요", data: `td:${String(d._id)}:ok` }]] });
+    dirLateNotified += ids.length;
+  }
+
   // 3) 오늘 마감인 행사 할 일 → 담당자 (없으면 행사 담당자, 그것도 없으면 등록자)
   const events: any[] = await Event.find({ deletedAt: null, closedAt: null, items: { $elemMatch: { dueDate: { $gte: start, $lt: end }, status: { $ne: "done" } } } })
     .select("title items managerId createdBy")
@@ -395,7 +413,7 @@ export async function runDailyJobs() {
     assignmentWeek: asgWeek.assignments, assignmentWeekNotified: asgWeek.notified,
     selectDue: sel.length, selectNotified,
     reportDue: pl.length, reportNotified,
-    tasksDue: tasks.length, taskNotified, directivesDue: dirs.length, dirNotified,
+    tasksDue: tasks.length, taskNotified, directivesDue: dirs.length, dirNotified, dirLateNotified,
     eventItemsDue: events.length, eventNotified,
     lateTasks: lateTasks.length, lateUserNotified, lateLeadNotified,
     overdueReservations: overdueResv.length, overdueResvNotified,
