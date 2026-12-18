@@ -51,13 +51,13 @@ export function HBars({ rows, unit, empty, max: fixedMax }: {
   );
 }
 
-/* ── 사람별 부담 균형 표 — 횟수(막대)·시간·주말·야간·마지막/다음 촬영 ── */
+/* ── 사람별 부담 균형 표 — 횟수(막대)·시간·주말·야간·마지막/다음 (noun = 일정·촬영) ── */
 type LoadRow = { id: string; name: string; count: number; hours: number; weekend: number; night: number; lastAt: Date | string | null; nextAt: Date | string | null };
 const KST_MS = 9 * 3600_000;
 const kstDayNum = (d: Date | string) => Math.floor((new Date(d).getTime() + KST_MS) / 86_400_000);
 const mdOf = (d: Date | string) => { const k = new Date(new Date(d).getTime() + KST_MS); return `${k.getUTCMonth() + 1}/${k.getUTCDate()}`; };
 
-export function LoadTable({ rows, avg, idleDays = 21 }: { rows: LoadRow[]; avg: number; idleDays?: number }) {
+export function LoadTable({ rows, avg, idleDays = 21, noun = "촬영" }: { rows: LoadRow[]; avg: number; idleDays?: number; noun?: string }) {
   if (rows.length === 0) return <p className="muted-note" style={{ padding: "8px 2px" }}>과원이 없어요.</p>;
   const max = Math.max(...rows.map((r) => r.count), 1);
   const today = kstDayNum(new Date());
@@ -66,7 +66,7 @@ export function LoadTable({ rows, avg, idleDays = 21 }: { rows: LoadRow[]; avg: 
       <table className="st-load">
         <thead>
           <tr>
-            <th>이름</th><th className="st-load-bar-h">촬영</th><th>시간</th><th>주말</th><th>야간</th><th>마지막 촬영</th><th>다음 촬영</th>
+            <th>이름</th><th className="st-load-bar-h">{noun}</th><th>시간</th><th>주말</th><th>야간</th><th>마지막 {noun}</th><th>다음 {noun}</th>
           </tr>
         </thead>
         <tbody>
@@ -95,6 +95,45 @@ export function LoadTable({ rows, avg, idleDays = 21 }: { rows: LoadRow[]; avg: 
                     : <>{ago}일 전{idle && <span className="st-load-tag idle">{Math.floor(ago / 7)}주째 없음</span>}</>}
                 </td>
                 <td>{r.nextAt ? `${mdOf(r.nextAt)} (D-${kstDayNum(r.nextAt) - today})` : <span className="st-load-zero">없음</span>}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/* ── 사람별 TODO·참석 확인 표 — 밀린 TODO·안 한 답이 많은 사람이 위로 ── */
+type WorkRow = { id: string; name: string; todo: number; todoDone: number; todoLate: number; rsvp: number; rsvpAnswered: number; rsvpYes: number };
+const pctText = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
+
+export function WorkTable({ rows }: { rows: WorkRow[] }) {
+  if (rows.length === 0) return <p className="muted-note" style={{ padding: "8px 2px" }}>과원이 없어요.</p>;
+  return (
+    <div className="st-load-wrap">
+      <table className="st-load">
+        <thead>
+          <tr>
+            <th>이름</th><th>받은 TODO</th><th>완료</th><th>마감 지남</th><th>참석 확인</th><th>답함</th><th>참석</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const missed = r.rsvp - r.rsvpAnswered;
+            return (
+              <tr key={r.id}>
+                <td className="st-load-name">
+                  {r.name}
+                  {r.todoLate >= 2 && <span className="st-load-tag hot">TODO 밀림</span>}
+                  {r.rsvp >= 3 && missed / r.rsvp >= 0.5 && <span className="st-load-tag idle">답 자주 안 함</span>}
+                </td>
+                <td className={r.todo ? "" : "st-load-zero"}>{r.todo}</td>
+                <td className={r.todo ? "" : "st-load-zero"}>{r.todo ? <>{r.todoDone} <small>({pctText(r.todoDone, r.todo)})</small></> : "—"}</td>
+                <td className={r.todoLate ? "" : "st-load-zero"}>{r.todoLate}</td>
+                <td className={r.rsvp ? "" : "st-load-zero"}>{r.rsvp}</td>
+                <td className={r.rsvp ? "" : "st-load-zero"}>{r.rsvp ? <>{r.rsvpAnswered} <small>({pctText(r.rsvpAnswered, r.rsvp)})</small></> : "—"}</td>
+                <td className={r.rsvpYes ? "" : "st-load-zero"}>{r.rsvpYes}</td>
               </tr>
             );
           })}

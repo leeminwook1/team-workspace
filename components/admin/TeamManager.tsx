@@ -23,7 +23,7 @@ const FEATURES: { key: keyof Features; label: string; desc: string }[] = [
   { key: "pipeline", label: "촬영 진행", desc: "촬영 → 백업 → 셀렉 → 보정 → 보고 단계 관리" },
   { key: "assignments", label: "과제·베스트 컷", desc: "레퍼런스 촬영 과제 출제·제출·베스트 컷" },
   { key: "eventPositions", label: "행사 포지션", desc: "행사 당일 서는 위치(중앙·상수·하수…) 배치" },
-  { key: "stats", label: "촬영 통계", desc: "월별 촬영·사람별 촬영·장비 가동률" },
+  { key: "stats", label: "촬영 통계", desc: "통계 화면에 촬영 건수·보고 소요·사람별 촬영 부담도 보기 (일반 통계는 모든 과)" },
   { key: "contests", label: "공모전·전시", desc: "과 관심 분야의 공모전과 서울 전시 모아 보기 · 새로 생기면 아침 알림" },
 ];
 const NO_FEATURES: Features = { pipeline: false, assignments: false, eventPositions: false, stats: false, contests: false };
@@ -135,7 +135,7 @@ function EditModal({ team, onClose, onSaved }: { team: TeamRow | null; onClose: 
   // 과 메뉴 — 이 과에서 쓰는 메뉴 (꺼진 기능의 메뉴·부장단 전용·항상 표시 메뉴는 빼고)
   const FEATURE_MENU: Record<string, boolean> = {
     "/pipeline": features.pipeline, "/shoots": features.pipeline,
-    "/assignments": features.assignments, "/stats": features.stats, "/contests": features.contests,
+    "/assignments": features.assignments, "/contests": features.contests,
   };
   const menuChoices = NAV_DEFS.filter((d) => !d.fixed && (FEATURE_MENU[d.href] ?? true));
   const [err, setErr] = useState("");

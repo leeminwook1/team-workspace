@@ -10,7 +10,7 @@ export async function availableNav(user: SessionUser): Promise<NavDef[]> {
     "/pipeline": features.pipeline,
     "/shoots": features.pipeline, // 촬영 진행을 쓰는 과(사진과)만
     "/assignments": features.assignments,
-    "/stats": lead && features.stats,
+    "/stats": lead, // 모든 과 (촬영 항목은 촬영 쓰는 과만 화면 안에서)
     "/team": lead,
     "/directives": canUseDirectives(user),
     "/polls": !!user.teamId && ["leader", "vice_leader", "member"].includes(user.role), // 모임 날짜 — 과에 속한 사람
@@ -34,7 +34,6 @@ export async function deptNavChoices(teamId: string): Promise<NavDef[]> {
     "/pipeline": !!f?.pipeline,
     "/shoots": !!f?.pipeline,
     "/assignments": !!f?.assignments,
-    "/stats": !!f?.stats,
     "/contests": !!f?.contests,
   };
   return NAV_DEFS.filter((n) => ok[n.href] ?? true);

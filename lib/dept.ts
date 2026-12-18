@@ -20,7 +20,7 @@ export const FEATURE_LABEL: Record<FeatureKey, { label: string; desc: string }> 
   pipeline: { label: "촬영 진행", desc: "촬영 → 백업 → 셀렉 → 보정 → 보고 단계 관리" },
   assignments: { label: "과제·베스트 컷", desc: "레퍼런스 촬영 과제 출제·제출·베스트 컷" },
   eventPositions: { label: "행사 포지션", desc: "행사 당일 서는 위치(중앙·상수·하수…) 배치" },
-  stats: { label: "촬영 통계", desc: "월별 촬영·사람별 촬영·장비 가동률" },
+  stats: { label: "촬영 통계", desc: "통계 화면에 촬영 건수·보고 소요·사람별 촬영 부담도 보기 (일반 통계는 모든 과)" },
   contests: { label: "공모전·전시", desc: "과 관심 분야(사진·영상·디자인·음악)의 공모전·서울 전시·클래스(강좌·체험) 모아 보기 · 새로 생기면 아침 알림" },
 };
 const ALL_OFF: DeptFeatures = { pipeline: false, assignments: false, eventPositions: false, stats: false, contests: false };
