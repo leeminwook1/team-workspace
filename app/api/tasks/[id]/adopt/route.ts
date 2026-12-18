@@ -5,7 +5,7 @@ import { adoptTask } from "@/lib/taskAdopt";
 import { touchChanged } from "@/lib/changes";
 import { logActivity } from "@/lib/activity";
 
-// POST /api/tasks/:id/adopt — 🏢 전체 과·여러 과 일정을 우리 과 촬영 일정으로 가져오기 (촬영 과 과장·부과장)
+// POST /api/tasks/:id/adopt — 🏢 전체 과·여러 과 일정을 우리 과 일정으로 가져오기 (그 과 과장·부과장, 촬영 과는 촬영으로)
 export async function POST(_req: Request, { params }: { params: { id: string } }) {
   { const bad = badId(params.id); if (bad) return bad; }
   const { user, error } = await requireActiveUser();
@@ -18,7 +18,7 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
   if ("error" in r) return json({ error: r.error }, r.status);
   if (r.created) {
     await touchChanged("task");
-    await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetType: "task", targetTitle: src.title, meta: { detail: "우리 과 촬영으로 가져오기" } });
+    await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetType: "task", targetTitle: src.title, meta: { detail: "우리 과 일정으로 가져오기" } });
   }
   return json({ id: r.id, created: r.created }, r.created ? 201 : 200);
 }

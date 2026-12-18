@@ -101,7 +101,8 @@ export async function notifyTeamNewTasks(tasks: any[], by: { id?: string; name?:
     const byUser = new Map<string, any[]>();
     for (const t of list) {
       const teams = new Set((t.teamIds ?? []).map(String));
-      const skip = new Set<string>([String(by.id ?? ""), ...((t.rsvp?.on ? t.rsvp?.targets : []) ?? []).map(String)]);
+      // 참석 확인 대상·과장 일정을 보는 사람은 따로 알림이 간다
+      const skip = new Set<string>([String(by.id ?? ""), ...((t.rsvp?.on || t.audience ? t.rsvp?.targets : []) ?? []).map(String)]);
       for (const p of people) {
         const uid = String(p._id);
         if (!teams.has(String(p.teamId)) || skip.has(uid)) continue;
@@ -150,5 +151,30 @@ export async function notifyTeamNewTasks(tasks: any[], by: { id?: string; name?:
     }
   } catch (e) {
     console.error("[notifyTeamNewTasks] 실패:", e);
+  }
+}
+
+/** 부장단·과장 일정(참석 확인 없이) — 볼 수 있는 사람(부장단 + 과장·부과장)에게 안내 */
+export async function notifyAudience(task: any, to: string[], by: { id?: string; name?: string | null }) {
+  const ids = to.map(String).filter((u) => u !== String(by.id ?? ""));
+  if (ids.length === 0) return;
+  try {
+    const cat: any = task.categoryId ? await Category.findById(task.categoryId).select("name").lean() : null;
+    const desc = String(task.description ?? "").trim();
+    const place = [task.location && `📍 ${task.location}`, cat?.name && `🏷 ${cat.name}`].filter(Boolean).join(" · ");
+    const who = task.audience === "leads" ? "부장단·과장·부과장" : "부장단·과장";
+    await notify(ids, {
+      type: "team_task",
+      title: `👔 ${who} 일정 — ${task.title}`,
+      body: [
+        by.name ? `👤 ${by.name} 님이 올렸어요 · ${who}만 보는 일정이에요` : `${who}만 보는 일정이에요`,
+        `🗓 ${whenText(task)}`,
+        place,
+        desc ? `📝 ${clip(desc.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3).join("\n"), 200)}` : "",
+      ].filter(Boolean).join("\n"),
+      link: `/calendar?task=${String(task._id)}`,
+    });
+  } catch (e) {
+    console.error("[notifyAudience] 실패:", e);
   }
 }

@@ -1357,7 +1357,7 @@ function TaskFormModal({
             repeatDates: repeat === "dates" ? repeatDates.filter((x) => x > startDate) : undefined,
             certainty,
             pipelineOn: repeat === "none" ? pipelineOn : false, rsvpOn: repeat === "none" ? rsvpOn : false,
-            rsvpAudience: canMulti && repeat === "none" && rsvpOn && rsvpAudience !== "all" ? rsvpAudience : undefined,
+            rsvpAudience: canMulti && repeat === "none" && rsvpAudience !== "all" ? rsvpAudience : undefined, // 과장 일정 — 참석 확인을 꺼도 그 사람들만 봄
             availOn: repeat === "none" && availOn && (pipelineOn || shootCat) && assignees.size === 0,
             // 다른 과의 같은 일정과 연결 — 지금도 비슷한 일정 목록에 있을 때만 (제목·시간을 바꿨으면 자동으로 풀린다)
             linkTo: repeat === "none" && linkTo && similar.some((x) => x.id === linkTo.id) ? linkTo.id : undefined,
@@ -1611,7 +1611,7 @@ function TaskFormModal({
               )}
               <div className="switch-row switch-click" style={pipelineAllowed && !wide ? { marginTop: 10 } : undefined} onClick={() => { setRsvpTouched(true); setRsvpOn(!rsvpOn); }}>
                 <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
-                  참석 확인 받기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>{canMulti && rsvpAudience !== "all" ? `부장단과 ${rsvpAudience === "heads" ? "과장" : "과장·부과장"}에게만 참석·불참 묻기 (과별로 모아 봐요)` : allDepts ? "모든 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : multi ? "고른 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : "과원 전체에게 참석·불참 묻기"}</em>
+                  참석 확인 받기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>{canMulti && rsvpAudience !== "all" ? `부장단과 ${rsvpAudience === "heads" ? "과장" : "과장·부과장"}에게만 참석·불참 묻기 (끄면 안내 알림만)` : allDepts ? "모든 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : multi ? "고른 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : "과원 전체에게 참석·불참 묻기"}</em>
                 </span>
                 <button
                   type="button" role="switch" aria-checked={rsvpOn} aria-label="참석 확인 받기"
@@ -1620,17 +1620,20 @@ function TaskFormModal({
                   <span className="toggle-knob" />
                 </button>
               </div>
-              {/* 부장단·관리자 — 참석 대상: 과원 전체 / 부장단+과장만 / 부장단+과장·부과장 */}
-              {canMulti && rsvpOn && (
+              {/* 부장단·관리자 — 보는 사람: 과원 전체 / 부장단+과장만 / 부장단+과장·부과장 (참석 확인과 따로) */}
+              {canMulti && (
                 <div className="rsvp-aud">
-                  <span className="rsvp-aud-k">참석 대상</span>
+                  <span className="rsvp-aud-k">보는 사람</span>
                   <div className="seg seg-fill">
                     {([["all", "과원 전체"], ["heads", "부장단+과장"], ["leads", "과장·부과장까지"]] as const).map(([k, l]) => (
                       <button type="button" key={k} className={rsvpAudience === k ? "on" : ""} onClick={() => setRsvpAudience(k)}>{l}</button>
                     ))}
                   </div>
                   {rsvpAudience !== "all" && (
-                    <p className="pe-hint">부장단 일정으로 올라가고, 부장단과 {wide ? "고른 과" : "모든 과"} {rsvpAudience === "heads" ? "과장" : "과장·부과장"}에게만 참석을 물어요. 과원 달력엔 안 보이고, 응답은 과별로 모여요.</p>
+                    <p className="pe-hint">
+                      부장단 일정으로 올라가고, 부장단과 {wide ? "고른 과" : "모든 과"} {rsvpAudience === "heads" ? "과장" : "과장·부과장"}만 달력에서 봐요. 과원 달력엔 안 보여요.
+                      {rsvpOn ? " 그 사람들에게 참석을 묻고, 응답은 과별로 모여요." : " 참석 확인 없이 안내 알림만 가요. (참석 확인은 등록할 때만 켤 수 있어요)"}
+                    </p>
                   )}
                 </div>
               )}
@@ -2074,7 +2077,7 @@ function TaskDetailModal({
   // 과별 촬영 진행 (상세 조회 후) — 공동 일정이면 과마다 따로
   const [pipes, setPipes] = useState<{ teamId: string; teamName: string; keys: StepKey[]; state: PipelineState | null }[] | null>(null);
   // 우리 과 촬영으로 가져오기 (부장단 전체 과·여러 과 일정) / 가져온 일정의 원래 부장단 일정 — 상세 조회 후
-  const [adopt, setAdopt] = useState<{ copyId: string | null } | null>(null);
+  const [adopt, setAdopt] = useState<{ copyId: string | null; shoot?: boolean } | null>(null);
   const [parent, setParent] = useState<{ id: string; title: string; startDate: string; endDate: string; allDay: boolean; location: string; rsvpOn: boolean; differs: boolean } | null>(null);
   const [adoptBusy, setAdoptBusy] = useState(false);
 
@@ -2265,17 +2268,19 @@ function TaskDetailModal({
             </div>
           );
         })()}
-        {/* 부장단 전체 과·여러 과 일정 → 우리 과 촬영으로 가져오기 (촬영 과 과장·부과장) */}
+        {/* 부장단 전체 과·여러 과 일정 → 우리 과 일정으로 가져오기 (그 과 과장·부과장, 촬영 과는 촬영으로) */}
         {adopt && (
           <div className="adopt-box">
             {adopt.copyId ? (
               <>
-                <span>📸 우리 과 촬영 일정으로 가져왔어요.</span>
-                {onOpenLinked && <button type="button" className="btn btn-line btn-sm" onClick={() => onOpenLinked(adopt.copyId!)}>우리 과 촬영 일정 열기 ›</button>}
+                <span>{adopt.shoot ? "📸 우리 과 촬영 일정으로 가져왔어요." : "📌 우리 과 일정으로 가져왔어요."}</span>
+                {onOpenLinked && <button type="button" className="btn btn-line btn-sm" onClick={() => onOpenLinked(adopt.copyId!)}>{adopt.shoot ? "우리 과 촬영 일정 열기 ›" : "우리 과 일정 열기 ›"}</button>}
               </>
             ) : (
               <>
-                <span>📸 우리 과 촬영이 필요한 일정이면 가져오세요. 촬영자 배치·촬영 진행·장비는 우리 과 일정에서 하고, 우리 과 달력엔 가져온 일정 하나만 보여요.</span>
+                <span>{adopt.shoot
+                  ? "📸 우리 과 촬영이 필요한 일정이면 가져오세요. 촬영자 배치·촬영 진행·장비는 우리 과 일정에서 하고, 우리 과 달력엔 가져온 일정 하나만 보여요."
+                  : "📌 우리 과도 맡을 일이 있으면 가져오세요. 담당자·장비·분류·메모는 우리 과 일정에서 정하고(부장단 일정은 그대로), 우리 과 달력엔 가져온 일정 하나만 보여요."}</span>
                 <button type="button" className="btn btn-primary btn-sm" disabled={adoptBusy} onClick={async () => {
                   setAdoptBusy(true); setErr("");
                   const r = await fetch(`/api/tasks/${task.id}/adopt`, { method: "POST" }).catch(() => null);
@@ -2283,7 +2288,7 @@ function TaskDetailModal({
                   setAdoptBusy(false);
                   if (!r?.ok || !d.id) { setErr(d.error ?? "가져오지 못했어요."); return; }
                   window.location.assign(`/calendar?task=${d.id}`); // 우리 과 일정 열기 (달력도 새로 — 부장단 일정은 숨김)
-                }}>{adoptBusy ? "가져오는 중…" : "우리 과 촬영으로 가져오기"}</button>
+                }}>{adoptBusy ? "가져오는 중…" : adopt.shoot ? "우리 과 촬영으로 가져오기" : "우리 과 일정으로 가져오기"}</button>
               </>
             )}
           </div>
@@ -2291,7 +2296,7 @@ function TaskDetailModal({
         {/* 가져온 일정 — 원래 부장단 일정과 날짜·시간·장소가 다르면 맞추기 */}
         {parent && (
           <div className="adopt-box">
-            <span>🔗 부장단 일정 「{parent.title}」에서 가져온 촬영이에요.{parent.differs && <><br /><b>부장단 일정이 바뀌었어요</b> — {parent.allDay ? `${new Date(parent.startDate).toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" })} 종일` : `${new Date(parent.startDate).toLocaleString("ko-KR", { month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false })} ~ ${new Date(parent.endDate).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false })}`}{parent.location ? ` · ${parent.location}` : ""}</>}</span>
+            <span>🔗 부장단 일정 「{parent.title}」에서 가져온 일정이에요.{parent.differs && <><br /><b>부장단 일정이 바뀌었어요</b> — {parent.allDay ? `${new Date(parent.startDate).toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" })} 종일` : `${new Date(parent.startDate).toLocaleString("ko-KR", { month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false })} ~ ${new Date(parent.endDate).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false })}`}{parent.location ? ` · ${parent.location}` : ""}</>}</span>
             {parent.differs && canEdit && (
               <button type="button" className="btn btn-primary btn-sm" disabled={adoptBusy} onClick={async () => {
                 setAdoptBusy(true); setErr("");

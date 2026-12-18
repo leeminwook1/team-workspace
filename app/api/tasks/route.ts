@@ -1,6 +1,6 @@
 import { taskIssues } from "@/lib/taskChecks";
 import { hiddenAllDeptsFor } from "@/lib/taskAdopt";
-import { notifyAssigned, notifyTeamNewTasks } from "@/lib/assignNotice";
+import { notifyAssigned, notifyTeamNewTasks, notifyAudience } from "@/lib/assignNotice";
 import { headsTargets } from "@/lib/rsvp";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
@@ -182,8 +182,9 @@ export async function POST(req: Request) {
   }
   // 전체 과 일정 — 부장단·관리자. 일정은 하나(부장단 달력에 하나로), 모든 과 달력에 보이고 참석 확인은 과마다 따로 모은다
   let allDepts = !!d.allDepts && isOrgUser(user);
-  // 부장단·과장 모임 — 참석 확인을 부장단과 과장(·부과장)에게만. 일정은 부장단 일정 하나로 두고 과원 달력엔 올리지 않는다
-  const audience: "" | "heads" | "leads" = isOrgUser(user) && d.rsvpOn && (d.rsvpAudience === "heads" || d.rsvpAudience === "leads") ? d.rsvpAudience : "";
+  // 부장단·과장 일정 — 부장단과 과장(·부과장)만 본다. 일정은 부장단 일정 하나로 두고 과원 달력엔 올리지 않는다.
+  // 참석 확인을 켜면 그 사람들에게 참석을 묻고, 끄면 안내 알림만 (볼 사람은 rsvp.targets에 — 달력 조회 기준)
+  const audience: "" | "heads" | "leads" = isOrgUser(user) && (!d.repeat || d.repeat === "none") && (d.rsvpAudience === "heads" || d.rsvpAudience === "leads") ? d.rsvpAudience : "";
   if (allDepts && (d.pickedDepts?.length ?? 0) > 0) {
     // 여러 과 고르기 — 고른 과들에만 (활성·실제 과만, 고른 순서대로. 첫 과가 주관)
     const ok = new Set((await getDepts()).filter((x) => !x.isTest).map((x) => x.id));
@@ -299,14 +300,14 @@ export async function POST(req: Request) {
     const askOn = availOn || rsvpOn;
     // 공동 촬영의 촬영 가능 여부는 과별로 — 올린 과에만 먼저 묻고, 협력 과는 그 과 과장이 일정 상세에서 [우리 과에 묻기]
     // 전체 과 일정은 모든 과에 한 번에 묻고, 응답은 과마다 따로 모은다
-    const split = (availOn && (d.teamIds ?? []).length > 1) || (allDepts && askOn) || !!audience;
+    const split = (availOn && (d.teamIds ?? []).length > 1) || (allDepts && askOn) || (!!audience && askOn);
     const askTeams = split && !allDepts ? [deptId] : d.teamIds; // 모임 참석 확인은 공동 일정이면 두 과 모두
     const withTeam = audience ? await headsTargets(audience, headTeams, boardTeam) : askOn ? await rsvpTargetsWithTeam(askTeams.map(String)) : [];
     const rsvpTargets = withTeam.map((x) => x.id);
     const rsvp = askOn ? {
       on: true, kind: availOn ? "shoot" : "meeting", targets: rsvpTargets, deadline: defaultRsvpDeadline(start), responses: [],
       ...(split ? { split: true, askedTeams: audience ? Array.from(new Set(withTeam.map((x) => x.teamId))) : allDepts ? d.teamIds.map(String) : [deptId], closedTeams: [], teamOf: Object.fromEntries(withTeam.map((x) => [x.id, x.teamId])) } : {}),
-    } : undefined;
+    } : audience ? { on: false, kind: "meeting", targets: rsvpTargets, responses: [] } : undefined; // 과장 일정 — 묻지 않고 볼 사람만
     const doc: any = { ...base, startDate: start, endDate: end, ...(pipeline ? { pipeline } : {}), ...(rsvp ? { rsvp } : {}), ...(link ? { linkGroup: link.group } : {}) };
     await syncTeamPipes(doc); // 공동 일정 — 촬영 진행을 쓰는 협력 과에도 진행을 따로 만든다
     const task = await Task.create(doc);
@@ -319,7 +320,8 @@ export async function POST(req: Request) {
     await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetTitle: task.title });
     await notifyAssignees(task);
     // 미정·제안 일정은 참석 확인·가능 여부를 아직 보내지 않는다 — 확정하면 그때 보낸다
-    if (rsvp && !quiet) await sendRsvpRequest(task, rsvpTargets); // 등록한 사람도 같은 메시지를 받는다 (텔레그램에서 바로 응답·현황 확인)
+    if (rsvp?.on && !quiet) await sendRsvpRequest(task, rsvpTargets); // 등록한 사람도 같은 메시지를 받는다 (텔레그램에서 바로 응답·현황 확인)
+    else if (audience && !quiet) await notifyAudience(task, rsvpTargets, user);
     if (split && !allDepts && !quiet) await notifyPartnerAsk(task, String(deptId), user.id);
     if (link) await notifyLinked(link.target, task.title, (await getDeptById(deptId))?.name ?? "다른 과", user.id);
     // 동시 예약으로 일부 장비 연동이 밀렸으면 성공(201)이되 경고를 함께 반환

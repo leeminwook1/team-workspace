@@ -17,7 +17,7 @@ import { taskWindow, findConflicts, conflictMessage, syncTaskReservations, postC
 import { logActivity, reservationLabel } from "./activity";
 import { rateLimit, isBlocked, recordFailure } from "./rateLimit";
 import { notify } from "./notify";
-import { notifyAssigned, notifyTeamNewTasks } from "./assignNotice";
+import { notifyAssigned, notifyTeamNewTasks, notifyAudience } from "./assignNotice";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 // 담당자 없이 올린 일정 → 과 전체 '새 일정' 알림. 여러 줄 /일정 은 다 올린 뒤 사람마다 한 번에 묶어서 (요청마다 따로 모으는 저장소)
@@ -55,7 +55,7 @@ const HELP = `📖 사용법
   · 날짜: 7/20, 오늘, 내일, 모레, 금요일, 다음주 화요일, 7/20-7/22(기간)
   · 시간: 14-16, 14:00-16:00, 14시-16시 (없으면 종일)
   · 옵션: #분류 !긴급 !높음 !참석(참석 확인) 장소:내용 @과명(부장단만 — 어느 과 일정인지)
-  · 부장단: @전체(모든 과) · @과 @과(여러 과) · !과장(부장단·과장 모임, !부과장 — 부과장까지)
+  · 부장단: @전체(모든 과) · @과 @과(여러 과) · !과장(부장단·과장 모임, !부과장 — 부과장까지) · !과장만(참석 확인 없이 과장만 보게)
   · 담당: 장비: 는 맨 뒤에 — 쉼표로 여러 명·여러 개
   · 줄을 바꿔 여러 개 적으면 한 번에 등록 (최대 30건)
   · 우리 과에 비슷한 일정이 이미 있으면 알려줘요 —
@@ -446,7 +446,7 @@ async function createTask(user: SessionUser, args: string): Promise<TgReply> {
 
 부장단 — 여러 과에 일정 하나로
 · @전체 — 모든 과 · @사진과 @음향과 — 고른 과만
-· !참석 — 참석 확인(과별로 모아 봄) · !과장 — 부장단·과장만 (!부과장 — 부과장까지)
+· !참석 — 참석 확인(과별로 모아 봄) · !과장 — 부장단·과장만 (!부과장 — 부과장까지) · !과장만 — 참석 확인 없이 부장단·과장만 보게 (!부과장만)
 예) /일정 연말 감사 모임 12/20 19-21 @전체 !참석
 
 여러 개를 한 번에 (줄바꿈, 최대 30건)
@@ -481,6 +481,9 @@ async function createTask(user: SessionUser, args: string): Promise<TgReply> {
     if (t === "!참석" && t !== tokens[0]) { rsvpOn = true; continue; }
     if (t === "!과장" && t !== tokens[0]) { audience = "heads"; rsvpOn = true; continue; }
     if (t === "!부과장" && t !== tokens[0]) { audience = "leads"; rsvpOn = true; continue; }
+    // !과장만·!부과장만 — 참석 확인 없이 부장단·과장(·부과장)만 보는 일정 (안내 알림만)
+    if (t === "!과장만" && t !== tokens[0]) { audience = "heads"; continue; }
+    if (t === "!부과장만" && t !== tokens[0]) { audience = "leads"; continue; }
     if (t.startsWith("#")) { catName = t.slice(1); continue; }
     if (t === "!긴급") { priority = "urgent"; continue; }
     if (t === "!높음") { priority = "high"; continue; }
@@ -660,22 +663,24 @@ async function createWideTask(user: SessionUser, f: Parameters<typeof createTask
   const task = await Task.create({
     title, teamIds, allDepts: !audience, audience, categoryId: f.categoryId ?? null, createdBy: user.id,
     startDate, endDate, allDay, priority: f.priority ?? "normal", location: f.location ?? "",
-    ...(withTeam.length ? { rsvp: {
+    ...(withTeam.length && (f.rsvpOn || !audience) ? { rsvp: {
       on: true, kind: "meeting", targets, deadline: defaultRsvpDeadline(startDate), responses: [],
       split: true, askedTeams: Array.from(new Set(withTeam.map((x) => x.teamId))), closedTeams: [], teamOf: Object.fromEntries(withTeam.map((x) => [x.id, x.teamId])),
-    } } : {}),
+    } } : audience ? { rsvp: { on: false, kind: "meeting", targets, responses: [] } } : {}), // !과장만 — 묻지 않고 볼 사람만
   });
   await logActivity({ actorId: user.id, actorName: user.name ?? "", action: "create", targetTitle: `${task.title} (텔레그램)` });
   await touchChanged("task");
-  if (targets.length) await sendRsvpRequest(task, targets);
+  const asked = !!task.rsvp?.on;
+  if (asked) await sendRsvpRequest(task, targets);
+  else if (audience) await notifyAudience(task, targets, user);
   await teamNotice(task, user);
   const { when, timeStr } = whenLabel(startDate, endDate, allDay);
   const names = new Map((await getDepts()).map((d) => [d.id, d.name]));
   const scope = audience
-    ? `👔 부장단·${audience === "heads" ? "과장" : "과장·부과장"} 모임 (${headTeams.length === real.length - 1 ? "모든 과" : headTeams.map((id) => names.get(id)).join("·")}) — 과원 달력엔 안 보여요`
+    ? `👔 부장단·${audience === "heads" ? "과장" : "과장·부과장"}${asked ? " 모임" : "만 보는 일정"} (${headTeams.length === real.length - 1 ? "모든 과" : headTeams.map((id) => names.get(id)).join("·")}) — 과원 달력엔 안 보여요`
     : f.wideAll ? `🏢 전체 과 (${teamIds.length}개 과 달력에 하나로)` : `🏢 ${teamIds.map((id) => names.get(id)).join("·")}`;
   return {
-    text: `✅ 일정 등록: <b>${esc(title)}</b> (${esc(user.name ?? "")})\n${when} ${timeStr}\n${esc(scope)}${f.location ? `\n📍${esc(f.location)}` : ""}${targets.length ? `\n🙋 참석 확인 ${targets.length}명 — 과별로 모여요` : "\n(참석 확인을 받으려면 !참석 을 붙여요)"}`,
+    text: `✅ 일정 등록: <b>${esc(title)}</b> (${esc(user.name ?? "")})\n${when} ${timeStr}\n${esc(scope)}${f.location ? `\n📍${esc(f.location)}` : ""}${asked ? `\n🙋 참석 확인 ${targets.length}명 — 과별로 모여요` : audience ? `\n🔔 ${targets.length}명에게 안내만 보냈어요 (참석 확인은 !과장 으로)` : "\n(참석 확인을 받으려면 !참석 을 붙여요)"}`,
     html: true,
     buttons: [[{ text: "↩ 방금 등록 취소", data: `undo:${task._id}` }]],
   };

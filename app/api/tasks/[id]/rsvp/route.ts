@@ -142,6 +142,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (!body.team) body.team = teamIds.includes(String(user.teamId)) ? String(user.teamId) : teamIds[0];
   }
 
+  // 참석 확인 없이 올린 부장단·과장 일정 — 대상(볼 사람)이 바뀌면 안 되니 나중에 켜지 않는다
+  if (task.audience && !task.rsvp?.split && body.on === true) {
+    return json({ error: "과장 일정의 참석 확인은 등록할 때만 켤 수 있어요. 참석 확인이 필요하면 새로 등록해 주세요." }, 400);
+  }
+
   // ── 과별 묻기 ──
   if (task.rsvp?.split) {
     const team = typeof body.team === "string" ? body.team : (typeof body.assign === "string" ? teamOfUser(task.rsvp, body.assign) : null);

@@ -61,6 +61,8 @@ async function splitDept(text: string): Promise<{ text: string; dept: { id: stri
     if (i > 0 && w === "!참석") { rsvp = true; continue; } // 첫 단어 !…는 "!제목"일 수 있어 옵션으로 안 봄
     if (i > 0 && w === "!과장") { audience = "heads"; rsvp = true; continue; }
     if (i > 0 && w === "!부과장") { audience = "leads"; rsvp = true; continue; }
+    if (i > 0 && w === "!과장만") { audience = "heads"; continue; } // 참석 확인 없이 과장만 보는 일정
+    if (i > 0 && w === "!부과장만") { audience = "leads"; continue; }
     if (w.startsWith("@")) { const d = await deptByName(w.slice(1)); if (d) { if (!depts.some((x) => x.id === d.id)) depts.push({ id: d.id, name: d.name }); continue; } }
     kept.push(w);
   }

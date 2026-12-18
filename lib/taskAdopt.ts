@@ -7,19 +7,19 @@ import { deptHas, getDeptById } from "./dept";
 import { isShootCategory, defaultReportDue } from "./pipeline";
 import { notify } from "./notify";
 
-// 우리 과 촬영으로 가져오기 — 부장단이 올린 🏢 전체 과·여러 과 일정(allDepts)을 촬영 과(사진과·영상과…)가
-// 자기 과 촬영 일정으로 하나 만들어 같은 일정으로 연결(linkGroup)한다.
-//  · 우리 과 일정: 촬영 분류·촬영 진행 켬·담당자(촬영자)는 과에서 배치 — 촬영 목록·통계·장비·진행이 그대로 동작
+// 우리 과 일정으로 가져오기 — 부장단이 올린 🏢 전체 과·여러 과 일정(allDepts)을 그 과가
+// 자기 과 일정으로 하나 만들어 같은 일정으로 연결(linkGroup)한다. 어느 과든 (음향과가 방송 볼 때 등)
+//  · 우리 과 일정: 담당자는 과에서 배치·장비 예약·분류도 과에서 — 부장단 일정은 그대로 두고 우리 과 것만 고친다
+//  · 촬영 진행을 쓰는 과(사진과·영상과…)는 촬영 분류·촬영 진행을 켜서 — 촬영 목록·통계·진행이 그대로 동작
 //  · 가져온 과 달력에서는 부장단 일정을 숨기고 우리 과 일정 하나만 (lib: hiddenAllDeptsFor)
 //  · 부장단 일정에 참석 확인이 켜져 있으면 가져온 일정 상세에서 응답 (parentOf)
 
 const oid = (v: any) => new Types.ObjectId(String(v));
 
-/** 이 사용자가 이 전체 과 일정을 가져올 수 있는 과 (없으면 null) — 그 과 과장·부과장, 촬영 진행을 쓰는 과, 일정에 들어 있는 과 */
+/** 이 사용자가 이 전체 과 일정을 가져올 수 있는 과 (없으면 null) — 일정에 들어 있는 과의 과장·부과장 */
 export async function adoptTeamFor(user: SessionUser, task: any): Promise<string | null> {
   if (!task?.allDepts || !isDeptLead(user.role) || !user.teamId) return null;
   if (!(task.teamIds ?? []).some((t: any) => String(t._id ?? t) === user.teamId)) return null;
-  if (!(await deptHas(user.teamId, "pipeline"))) return null;
   return user.teamId;
 }
 
@@ -33,7 +33,7 @@ export async function adoptedCopy(linkGroup: any, teamId: string): Promise<strin
 /** 가져오기 — 새 일정 id. 이미 가져왔으면 그 일정 id */
 export async function adoptTask(user: SessionUser, source: any): Promise<{ id: string; created: boolean } | { error: string; status: number }> {
   const teamId = await adoptTeamFor(user, source);
-  if (!teamId) return { error: "촬영 진행을 쓰는 과의 과장·부과장만 가져올 수 있어요.", status: 403 };
+  if (!teamId) return { error: "이 일정에 들어 있는 과의 과장·부과장만 가져올 수 있어요.", status: 403 };
   let group = source.linkGroup;
   if (!group) {
     group = new Types.ObjectId(String(source._id));
@@ -41,22 +41,29 @@ export async function adoptTask(user: SessionUser, source: any): Promise<{ id: s
   }
   const exist = await adoptedCopy(group, teamId);
   if (exist) return { id: exist, created: false };
-  // 우리 과 촬영 분류 — 과 전용 촬영 분류 먼저, 없으면 공통 촬영 분류
-  const cats: any[] = await Category.find({ isActive: true, teamId: { $in: [oid(teamId), null] } }).select("name isShoot teamId").sort({ createdAt: 1 }).lean();
-  const shoot = cats.filter((c) => isShootCategory(c.name, c.isShoot));
-  const cat = shoot.find((c) => String(c.teamId) === teamId) ?? shoot[0] ?? null;
+  // 촬영 과 — 우리 과 촬영 분류(과 전용 먼저, 없으면 공통) + 촬영 진행. 다른 과는 부장단 일정의 분류를 그대로 (과에서 바꿈)
+  const shootDept = await deptHas(teamId, "pipeline");
+  let cat: any = null;
+  if (shootDept) {
+    const cats: any[] = await Category.find({ isActive: true, teamId: { $in: [oid(teamId), null] } }).select("name isShoot teamId").sort({ createdAt: 1 }).lean();
+    const shoot = cats.filter((c) => isShootCategory(c.name, c.isShoot));
+    cat = shoot.find((c) => String(c.teamId) === teamId) ?? shoot[0] ?? null;
+  } else if (source.categoryId) {
+    const c: any = await Category.findById(source.categoryId).select("teamId isActive").lean();
+    if (c?.isActive && (!c.teamId || String(c.teamId) === teamId)) cat = c; // 공통 분류·우리 과 분류만
+  }
   const t = await Task.create({
     title: source.title, description: source.description ?? "", location: source.location ?? "",
     startDate: source.startDate, endDate: source.endDate, allDay: source.allDay,
     teamIds: [teamId], categoryId: cat?._id ?? null, assignees: [], createdBy: user.id,
     certainty: source.certainty ?? "confirmed", priority: source.priority ?? "normal",
-    pipeline: { on: true, reportDue: defaultReportDue(new Date(source.endDate)) },
+    ...(shootDept ? { pipeline: { on: true, reportDue: defaultReportDue(new Date(source.endDate)) } } : {}),
     linkGroup: group,
   });
   return { id: String(t._id), created: true };
 }
 
-/** 과원 달력 — 우리 과가 가져온 전체 과 일정은 숨긴다 (우리 과 촬영 일정 하나만 보이게). 숨길 일정 id */
+/** 과원 달력 — 우리 과가 가져온 전체 과 일정은 숨긴다 (우리 과 일정 하나만 보이게). 숨길 일정 id */
 export async function hiddenAllDeptsFor(tasks: any[], teamId: string | null | undefined): Promise<Set<string>> {
   const out = new Set<string>();
   if (!teamId) return out;
@@ -86,7 +93,7 @@ export async function notifyAdoptersOfChange(source: any, byUserId: string, what
     await notify(to, {
       type: "task_updated",
       title: `🔁 부장단 일정이 바뀌었어요 — ${source.title}`,
-      body: `${what}\n${dept?.name ?? "우리 과"} 촬영 일정을 열어 [부장단 일정에 맞추기]로 맞출 수 있어요.`,
+      body: `${what}\n${dept?.name ?? "우리 과"} 일정을 열어 [부장단 일정에 맞추기]로 맞출 수 있어요.`,
       link: `/calendar?task=${c._id}`,
     });
   }

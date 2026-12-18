@@ -25,6 +25,7 @@ import { rsvpSummary, sendRsvpRequest, openFor } from "@/lib/rsvp";
 import { serializePipeline } from "@/lib/pipeline";
 import { cleanCertainty, isConfirmed, seesProposed } from "@/lib/certainty";
 import { adoptTeamFor, adoptedCopy, parentOf, notifyAdoptersOfChange } from "@/lib/taskAdopt";
+import { deptHas } from "@/lib/dept";
 
 // 변경 알림 본문용 KST 포맷
 const fmtDateTime = (dt: Date | string) =>
@@ -61,9 +62,9 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     .populate("resourceId", "name").populate("reservedBy", "name").select("resourceId reservedBy status").lean();
   const pipesView = await pipelinesView(t);
   const links = (await linksFor([t], user)).get(String(t._id)) ?? [];
-  // 우리 과 촬영으로 가져오기 — 부장단 전체 과·여러 과 일정: 가져올 수 있는 과·이미 가져온 일정
+  // 우리 과 일정으로 가져오기 — 부장단 전체 과·여러 과 일정: 가져올 수 있는 과·이미 가져온 일정 (shoot = 촬영 과면 촬영으로)
   const adoptTeam = await adoptTeamFor(user, t);
-  const adopt = adoptTeam ? { copyId: await adoptedCopy(t.linkGroup, adoptTeam) } : null;
+  const adopt = adoptTeam ? { copyId: await adoptedCopy(t.linkGroup, adoptTeam), shoot: await deptHas(adoptTeam, "pipeline") } : null;
   // 가져온 일정 — 원래 부장단 일정 (날짜·시간·장소가 다르면 맞추기, 참석 확인이 켜져 있으면 여기서 응답)
   const p: any = await parentOf(t);
   const parent = p ? {
