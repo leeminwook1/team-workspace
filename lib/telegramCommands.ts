@@ -389,6 +389,7 @@ async function createBatch(args: string, one: (line: string) => Promise<TgReply>
   const parts: string[] = [];
   const undoRows: TgButton[][] = []; // 등록 건 취소 버튼 (4개씩 묶음)
   const joinRows: TgButton[][] = []; // 중복 경고의 참여 버튼 (라벨 그대로 한 줄씩)
+  const widenIds: { n: number; id: string }[] = []; // 부장단 일정 → 🏢 전체 과로 바꾸기 (lib/tgWide.ts)
   let ok = 0, warns = 0;
   for (let i = 0; i < lines.length; i++) {
     const r = await one(lines[i]);
@@ -402,20 +403,28 @@ async function createBatch(args: string, one: (line: string) => Promise<TgReply>
       joinRows.push(...(r.buttons ?? []));
     } else {
       ok++;
-      parts.push(`${i + 1}. ${r.text}`);
-      const undo = r.buttons?.[0]?.[0];
+      parts.push(`${i + 1}. ${r.text.split("\n\n💡")[0]}`); // 건마다 붙는 부장단 안내는 빼고 맨 위에 한 번만
+      // 버튼은 data로 구분 — 첫 버튼이 취소라고 가정하면 [전체 과로 바꾸기]가 취소 자리에 들어간다
+      const all = (r.buttons ?? []).flat();
+      const undo = all.find((b) => b.data?.startsWith("undo:") || b.data?.startsWith("pundo:"));
       if (undo) {
         if (undoRows.length === 0 || undoRows[undoRows.length - 1].length >= 4) undoRows.push([]);
         undoRows[undoRows.length - 1].push({ text: `↩ ${i + 1}번 취소`, data: undo.data });
       }
+      const wa = all.find((b) => b.data?.startsWith("wa:"));
+      if (wa?.data) widenIds.push({ n: i + 1, id: wa.data.slice(3) });
     }
   }
-  const buttons = [...joinRows, ...undoRows];
-  const head = ok === lines.length
+  // 🏢 전체 과로 바꾸기 — 하나씩(n번) 3개씩 한 줄 + 둘 이상이면 [모두]
+  const widenRows: TgButton[][] = [];
+  for (let j = 0; j < widenIds.length; j += 3) widenRows.push(widenIds.slice(j, j + 3).map((w) => ({ text: `🏢 ${w.n}번 전체 과로`, data: `wa:${w.id}:b` })));
+  if (widenIds.length > 1) widenRows.push([{ text: `🏢 ${widenIds.length}건 모두 전체 과로`, data: `wab:${widenIds[0].id}:${widenIds[widenIds.length - 1].id}` }]);
+  const buttons = [...joinRows, ...widenRows, ...undoRows];
+  const head = (ok === lines.length
     ? `📦 <b>${lines.length}건 모두 등록 완료</b>`
     : `📦 <b>${lines.length}건 중 ${ok}건 등록</b> — 실패한 줄만 고쳐서 다시 보내면 돼요.${
         warns > 0 ? "\n중복 경고(⚠️)는 같은 일정이면 버튼으로 참여, 다른 일정이면 제목 앞에 ! 를 붙여 주세요." : ""
-      }`;
+      }`) + (widenIds.length ? `\n💡 ${widenIds.length === ok ? "모두" : `${widenIds.map((w) => `${w.n}번`).join("·")}은`} 부장단 일정으로 올렸어요. 과들도 알아야 하면 아래 <b>🏢</b> 버튼으로 하나씩 또는 한 번에 바꿔요.` : "");
   // 건수가 많으면 4096자 제한에 걸리지 않게 줄인다 — 먼저 각 항목을 첫 줄만, 그래도 길면 뒤를 생략 (항목 경계에서만 자름: HTML 태그 보존)
   let body = parts.join("\n\n");
   if (head.length + body.length > TG_TEXT_MAX) body = parts.map((p) => p.split("\n")[0]).join("\n");
