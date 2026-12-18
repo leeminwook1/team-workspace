@@ -10,7 +10,7 @@ export async function logActivity(args: {
   actorName?: string | null;
   action: Action;
   targetTitle: string;
-  targetType?: "task" | "directive" | "event" | "reservation" | "user" | "absence" | "assignment" | "minutes" | "report";
+  targetType?: "task" | "directive" | "event" | "reservation" | "user" | "absence" | "assignment" | "minutes" | "report" | "checkup";
   meta?: Record<string, unknown>;
 }) {
   try {

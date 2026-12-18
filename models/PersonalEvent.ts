@@ -17,6 +17,8 @@ const PersonalEventSchema = new Schema(
     repeatFreq: { type: String, default: null, match: /^(daily|weekly|biweekly|monthly|dates|d\d{1,2}|w\d{1,2})$/ },
     // 면담으로 들어간 일정 — 면담 화면에서 시간을 바꾸거나 취소하면 함께 바뀐다 (models/Meeting.ts)
     meetingId: { type: Schema.Types.ObjectId, ref: "Meeting", default: null },
+    // 점검으로 들어간 일정 — 점검 화면에서 관리 (models/Checkup.ts)
+    checkupId: { type: Schema.Types.ObjectId, ref: "Checkup", default: null },
   },
   { timestamps: true }
 );

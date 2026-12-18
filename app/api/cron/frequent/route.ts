@@ -3,6 +3,7 @@ import { json } from "@/lib/api";
 import { isRetiredDeployment } from "@/lib/deployment";
 import { sendEveningBriefs, sendWrapPrompts } from "@/lib/timedNotices";
 import { sendMeetingReminders } from "@/lib/meetings";
+import { sendCheckupReminders } from "@/lib/checkups";
 import { sendWeeklyChecks } from "@/lib/tgWeekly";
 import { sendMinutesPrompts, sendMeetingDayGuides } from "@/lib/minutesPrompt";
 import { autoCompletePastTasks } from "@/lib/autoDone";
@@ -37,9 +38,10 @@ export async function GET(req: Request) {
   const eve = await sendEveningBriefs();
   const wrap = await sendWrapPrompts();
   const meet = await sendMeetingReminders(); // 면담 전날·1시간 전
+  const checkups = await sendCheckupReminders().catch(() => 0); // 부장단 점검 1시간 전
   const week = await sendWeeklyChecks(); // 일요일 저녁 — 다음 주 내 일정 확인
   const minutesAsk = await sendMinutesPrompts(); // 회의 끝나고 30분 뒤 — 회의록 쓰기
   const minutesGuide = await sendMeetingDayGuides(); // 회의 당일 시작 무렵 — 회의록은 여기서 (안건 포함)
   const autoDone = await autoCompletePastTasks(); // 밤(KST 0~6시) — 어제까지 끝난 확정 일정 자동 완료
-  return json({ ok: true, teamBriefings: morning, daily, autoDone, eveningBriefs: eve, wrapPrompts: wrap, meetingReminders: meet, weeklyChecks: week, minutesPrompts: minutesAsk, minutesGuides: minutesGuide });
+  return json({ ok: true, teamBriefings: morning, daily, autoDone, eveningBriefs: eve, wrapPrompts: wrap, meetingReminders: meet, checkupReminders: checkups, weeklyChecks: week, minutesPrompts: minutesAsk, minutesGuides: minutesGuide });
 }

@@ -26,7 +26,7 @@ export function card(o: { head?: string; title?: string; info?: Part[]; lines?: 
 export const TYPE_ICON: Record<string, string> = {
   task_assigned: "📌", event_assigned: "📌", team_task: "📅", change: "✏️", due: "⏰", late: "⚠️",
   directive: "📋", reservation: "📦", rsvp: "🙋", contest: "🏆", shoot: "📸",
-  notice: "📢", comment: "💬", meeting: "🤝", assignment: "📷", collab: "🔗",
+  notice: "📢", comment: "💬", meeting: "🤝", checkup: "📋", assignment: "📷", collab: "🔗",
   poll: "🗳", feedback: "💡", approved: "🎉", password: "🔑", email: "✉️",
 };
 

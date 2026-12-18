@@ -1,0 +1,49 @@
+/* 점검 화면 (components/checkups/CheckupBoard.tsx) */
+.ck-page { max-width: 960px; }
+.ck-head-btns { display: flex; gap: 6px; flex: none; flex-wrap: wrap; }
+.ck-msg { color: var(--primary); font-size: 13px; font-weight: 700; margin: 0 0 10px; }
+.ck-hint { padding: 14px 16px; font-size: 13px; color: var(--ink-soft); margin-bottom: 12px; line-height: 1.6; }
+.ck-sec { font-size: 15px; font-weight: 800; margin: 18px 0 8px; display: flex; gap: 8px; align-items: baseline; }
+.ck-sec span { font-size: 12px; font-weight: 600; color: var(--ink-faint); }
+.ck-list { display: grid; gap: 8px; }
+.ck-card { padding: 0; overflow: hidden; }
+.ck-card.done .ck-when { color: var(--ink-faint); }
+.ck-row { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 16px; cursor: pointer; flex-wrap: wrap; }
+.ck-row:hover { background: var(--surface-2); }
+.ck-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.ck-when { font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; min-width: 150px; }
+.ck-who { flex: 1; min-width: 0; font-size: 13.5px; color: var(--ink-soft); }
+.ck-who b { color: var(--ink); }
+.ck-place { color: var(--ink-faint); }
+.ck-tags { display: flex; gap: 5px; flex-wrap: wrap; }
+.ck-tag { display: inline-block; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-soft); margin-left: 6px; }
+.ck-tags .ck-tag { margin-left: 0; }
+.ck-tag.done { color: var(--primary); background: var(--accent-soft); }
+.ck-tag.warn { color: var(--danger); background: color-mix(in srgb, var(--danger) 11%, transparent); }
+.ck-body { border-top: 1px solid var(--line); padding: 14px 16px; display: grid; gap: 10px; }
+.ck-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ck-item { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; display: grid; gap: 6px; }
+.ck-item.s-ok { border-color: color-mix(in srgb, var(--primary) 35%, var(--line)); }
+.ck-item.s-issue { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); background: color-mix(in srgb, var(--danger) 4%, transparent); }
+.ck-item.s-na { opacity: 0.6; }
+.ck-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ck-item-text { font-weight: 700; font-size: 14px; }
+.ck-states { display: inline-flex; gap: 2px; flex: none; }
+.ck-states button { font-size: 12px; padding: 5px 9px; }
+.ck-x { color: var(--ink-faint); }
+.ck-state { font-size: 12.5px; font-weight: 700; color: var(--ink-soft); }
+.ck-memo { width: 100%; font-size: 13px; }
+.ck-memo-text { margin: 0; font-size: 13px; color: var(--ink-soft); white-space: pre-wrap; }
+.ck-add { display: flex; gap: 6px; }
+.ck-add input { flex: 1; }
+.ck-note label { display: block; font-size: 13px; font-weight: 700; color: var(--ink-soft); margin-bottom: 4px; }
+.ck-note label span { font-weight: 500; color: var(--ink-faint); font-size: 12px; margin-left: 4px; }
+.ck-note textarea { width: 100%; }
+.ck-note p { margin: 0; white-space: pre-wrap; font-size: 13px; }
+.ck-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ck-danger { color: var(--danger); }
+.ck-plan-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; }
+@media (max-width: 640px) {
+  .ck-when { min-width: 0; }
+  .ck-plan-row { grid-template-columns: 1fr 1fr; }
+}

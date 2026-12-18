@@ -21,6 +21,7 @@ type PEvent = {
   startDate: string; endDate: string; allDay: boolean;
   recurrenceId?: string | null; repeatFreq?: string | null;
   meetingId?: string | null; // 면담 일정 — 면담 화면에서 관리 (여기선 보기만)
+  checkupId?: string | null; // 점검 일정 — 점검 화면에서 관리 (여기선 보기만)
 };
 // 담당 업무 (팀 달력의 일정 중 이 캘린더 주인이 담당자인 것 — 읽기 전용 오버레이)
 type ATask = {
@@ -297,7 +298,7 @@ export default function PersonalCalendar({ meId, meName, viewables }: { meId: st
           weekly={weekly}
           selected={mSel}
           onSelect={setMSel}
-          onEventClick={(e) => (readOnly || e.meetingId ? setViewing(e) : setEditing(e))}
+          onEventClick={(e) => (readOnly || e.meetingId || e.checkupId ? setViewing(e) : setEditing(e))}
           onTaskClick={(t) => router.push(t.href ?? `/calendar?task=${t.id}`)}
           onAddAt={readOnly ? undefined : (day) => openCreate(day)}
         />
@@ -347,7 +348,7 @@ export default function PersonalCalendar({ meId, meName, viewables }: { meId: st
             if (taskId) { router.push(`/calendar?task=${taskId}`); return; }
             const e = events.find((x) => x.id === arg.event.id);
             if (!e) return;
-            if (readOnly || e.meetingId) setViewing(e);
+            if (readOnly || e.meetingId || e.checkupId) setViewing(e);
             else setEditing(e);
           }}
         />
@@ -379,6 +380,9 @@ export default function PersonalCalendar({ meId, meName, viewables }: { meId: st
             )}
             {viewing.meetingId && (
               <div className="modal-actions"><a className="btn btn-line" href="/meetings" style={{ textDecoration: "none" }}>🗣 면담에서 관리 →</a></div>
+            )}
+            {viewing.checkupId && (
+              <div className="modal-actions"><a className="btn btn-line" href="/checkups" style={{ textDecoration: "none" }}>📋 점검에서 보기 →</a></div>
             )}
           </div>
         </div>
