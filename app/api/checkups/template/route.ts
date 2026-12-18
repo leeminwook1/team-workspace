@@ -1,9 +1,13 @@
+import { Types } from "mongoose";
 import { connectDB } from "@/lib/mongodb";
 import { CheckupTemplate } from "@/models/CheckupTemplate";
 import { json, limitWrites, requireActiveUser } from "@/lib/api";
 import { canHostCheckups, cleanItems } from "@/lib/checkups";
+import { getDepts } from "@/lib/dept";
 
-// PUT /api/checkups/template — 내 점검 항목 저장 { items: string[] } (점검하는 사람마다 따로)
+// PUT /api/checkups/template — 내 점검 항목 양식 저장 (점검하는 사람마다 따로)
+//  { items: string[] }                    공통 — 모든 점검에
+//  { byTeam?: { [과 id]: string[] } }      과별로 더하는 항목 — 그 과 사람을 점검할 때만
 export async function PUT(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
@@ -12,7 +16,12 @@ export async function PUT(req: Request) {
   if (limited) return limited;
   const b = await req.json().catch(() => null);
   const items = cleanItems(b?.items);
+  const valid = new Set((await getDepts()).map((d) => d.id));
+  const byTeam = Object.entries(b?.byTeam && typeof b.byTeam === "object" ? b.byTeam : {})
+    .filter(([id]) => valid.has(id))
+    .map(([id, v]) => ({ teamId: new Types.ObjectId(id), items: cleanItems(v) }))
+    .filter((x) => x.items.length);
   await connectDB();
-  await CheckupTemplate.updateOne({ hostId: user.id }, { $set: { items } }, { upsert: true });
-  return json({ items });
+  await CheckupTemplate.updateOne({ hostId: user.id }, { $set: { items, byTeam } }, { upsert: true });
+  return json({ items, byTeam: Object.fromEntries(byTeam.map((x) => [String(x.teamId), x.items])) });
 }

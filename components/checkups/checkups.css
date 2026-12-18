@@ -97,6 +97,63 @@
 
 .ck-plan-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
+/* 보기 — 과별 / 날짜순 */
+.ck-view { margin: 4px 0 12px; }
+
+/* 과별 — 사람(과)마다 한 줄: [과·이름] [다음·지난 점검] [⌄] */
+.ck-depts { display: grid; gap: 8px; }
+.ck-dept { padding: 0; overflow: hidden; }
+.ck-dept-row {
+  all: unset; box-sizing: border-box; width: 100%; cursor: pointer;
+  display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 14px;
+}
+.ck-dept-row:hover { background: var(--surface-2); }
+.ck-dept-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.ck-dept-name { display: grid; gap: 2px; min-width: 0; border-left: 4px solid var(--line); padding-left: 10px; }
+.ck-dept-name b { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ck-dept-name small { font-size: 12px; color: var(--ink-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ck-dept-info { display: grid; gap: 3px; min-width: 0; font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.ck-dept-info b { color: var(--ink); }
+.ck-none { color: var(--ink-faint); }
+.ck-dept-sub { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--ink-faint); }
+.ck-dept-body { padding: 0 12px 12px; display: grid; gap: 8px; justify-items: start; }
+.ck-dept-body > .ck-list { width: 100%; }
+.ck-dept .ck-card { box-shadow: none; border: 1px solid var(--line); }
+
+/* 양식 탭 — 공통 + 과 */
+.ck-tpl-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.ck-tpl-tabs button {
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); border-radius: 999px;
+  font-size: 12.5px; font-weight: 700; padding: 5px 11px; cursor: pointer;
+}
+.ck-tpl-tabs button span { color: var(--ink-faint); font-weight: 600; margin-left: 3px; }
+.ck-tpl-tabs button.on { border-color: var(--primary); color: var(--primary); background: var(--accent-soft); }
+
+/* 점검 자료 — 주간 업무 보고 + 과 자료 */
+.ck-brief { display: grid; gap: 8px; padding: 12px; margin-bottom: 12px; border-radius: 12px; background: var(--surface-2); }
+.ck-brief-h { font-size: 13px; font-weight: 800; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.ck-brief-h span { font-size: 11.5px; font-weight: 600; color: var(--ink-faint); }
+.ck-report { display: grid; gap: 6px; padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
+.ck-report-body summary { cursor: pointer; font-size: 12.5px; color: var(--primary); font-weight: 700; }
+.ck-report-sec { margin-top: 8px; }
+.ck-report-sec b { font-size: 12.5px; }
+.ck-report-sec p { margin: 2px 0 0; white-space: pre-wrap; font-size: 13px; line-height: 1.6; color: var(--ink-soft); word-break: keep-all; overflow-wrap: anywhere; }
+.ck-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.ck-stat {
+  display: grid; gap: 1px; align-content: start; text-align: left; padding: 8px 10px; border-radius: 10px;
+  background: var(--surface); border: 1px solid var(--line); font: inherit; color: inherit;
+}
+button.ck-stat { cursor: pointer; }
+button.ck-stat:disabled { cursor: default; }
+button.ck-stat:not(:disabled):hover, .ck-stat.on { border-color: var(--primary); }
+.ck-stat small { font-size: 11px; color: var(--ink-faint); font-weight: 600; }
+.ck-stat small.warn { color: var(--danger); }
+.ck-stat b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ck-brief-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; }
+.ck-brief-list li { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.ck-brief-list .w { color: var(--ink-faint); font-variant-numeric: tabular-nums; font-size: 12px; }
+.ck-abs { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
+
 @media (max-width: 640px) {
   .ck-row { grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; padding: 12px; }
   .ck-date { grid-row: span 2; }
@@ -107,4 +164,8 @@
   .ck-actions-main { display: grid; grid-template-columns: 1fr 1.4fr; }
   .ck-actions-main > :only-child { grid-column: 1 / -1; }
   .ck-actions-sub { justify-content: center; }
+  .ck-dept-row { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px; }
+  .ck-dept-row .ck-chev { display: none; }
+  .ck-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ck-brief { padding: 10px; }
 }

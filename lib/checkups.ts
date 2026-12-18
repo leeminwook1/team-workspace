@@ -61,12 +61,25 @@ export async function guestsOf(u: SessionUser) {
   const rank = (r: string) => roles.indexOf(r as Role);
   return us
     .sort((a, b) => rank(a.role) - rank(b.role) || (a.teamId?.order ?? 0) - (b.teamId?.order ?? 0) || a.name.localeCompare(b.name, "ko"))
-    .map((x) => ({ id: String(x._id), name: x.name, role: x.role, roleName: ROLE_LABEL[x.role as Role] ?? x.role, teamName: x.role === "leader" ? x.teamId?.name ?? "" : "" }));
+    .map((x) => ({
+      id: String(x._id), name: x.name, role: x.role, roleName: ROLE_LABEL[x.role as Role] ?? x.role,
+      teamName: x.role === "leader" ? x.teamId?.name ?? "" : "",
+      deptId: x.teamId?._id ? String(x.teamId._id) : "", deptName: x.teamId?.name ?? "",
+    }));
 }
 
-export async function templateOf(hostId: string): Promise<string[]> {
+/** 내 양식 전체 — 공통 항목 + 과별 더하는 항목 { 과 id: 항목[] } */
+export async function templateFull(hostId: string): Promise<{ items: string[]; byTeam: Record<string, string[]> }> {
   const t: any = await CheckupTemplate.findOne({ hostId: oid(hostId) }).lean();
-  return (t?.items ?? []) as string[];
+  const byTeam: Record<string, string[]> = {};
+  for (const x of t?.byTeam ?? []) if (x?.teamId && (x.items ?? []).length) byTeam[String(x.teamId)] = x.items;
+  return { items: (t?.items ?? []) as string[], byTeam };
+}
+/** 새 점검에 채울 항목 — 공통 + 받는 사람 과의 항목 (겹치면 한 번) */
+export async function templateOf(hostId: string, teamId?: any): Promise<string[]> {
+  const t = await templateFull(hostId);
+  const extra = teamId ? t.byTeam[idOf(teamId)] ?? [] : [];
+  return Array.from(new Set([...t.items, ...extra]));
 }
 export function cleanItems(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
@@ -121,11 +134,11 @@ function buildItems(template: string[], issues: any[]) {
 /** 점검 잡기 — weeks회(매주 같은 시간). 받은 사람에게 알림 한 번 */
 export async function createCheckups(host: SessionUser, guestId: string, start: Date, durationMin: number, place: string, weeks: number) {
   await connectDB();
-  const guest: any = await User.findById(guestId).select("name role status").lean();
+  const guest: any = await User.findById(guestId).select("name role status teamId").lean();
   if (!guest || !canHostGuest(host, guest)) return { error: "점검할 수 없는 사람이에요.", status: 403 as const };
   if (start.getTime() < Date.now() - 60 * 60_000) return { error: "이미 지난 시간이에요.", status: 400 as const };
   const n = Math.min(26, Math.max(1, Math.floor(weeks || 1)));
-  const template = await templateOf(host.id);
+  const template = await templateOf(host.id, guest.teamId);
   const issues = await openIssues(host.id, guestId);
   const seriesId = n > 1 ? new Types.ObjectId() : null;
   const made: any[] = [];
@@ -169,7 +182,8 @@ export async function nextWeek(c: any, actor: SessionUser) {
   const start = new Date(new Date(c.startAt).getTime() + 7 * DAY);
   const exists = await Checkup.findOne({ hostId: c.hostId, guestId: c.guestId, status: "scheduled", startAt: { $gte: new Date(start.getTime() - DAY), $lt: new Date(start.getTime() + DAY) } }).select("_id").lean();
   if (exists) return { error: "다음 주에 이미 잡힌 점검이 있어요.", status: 409 as const };
-  const template = await templateOf(idOf(c.hostId));
+  const g: any = await User.findById(c.guestId).select("teamId").lean();
+  const template = await templateOf(idOf(c.hostId), g?.teamId);
   const n = new Checkup({
     hostId: c.hostId, guestId: c.guestId, startAt: start, endAt: new Date(start.getTime() + c.durationMin * 60_000),
     durationMin: c.durationMin, place: c.place, seriesId: c.seriesId,
@@ -182,7 +196,11 @@ export async function nextWeek(c: any, actor: SessionUser) {
 }
 
 export function serializeCheckup(c: any, u: SessionUser) {
-  const person = (p: any) => ({ id: idOf(p), name: p?.name ?? "(탈퇴)", role: p?.role ?? "", roleName: ROLE_LABEL[p?.role as Role] ?? "", teamName: p?.role === "leader" ? p?.teamId?.name ?? "" : "" });
+  const person = (p: any) => ({
+    id: idOf(p), name: p?.name ?? "(탈퇴)", role: p?.role ?? "", roleName: ROLE_LABEL[p?.role as Role] ?? "",
+    teamName: p?.role === "leader" ? p?.teamId?.name ?? "" : "",
+    deptId: p?.teamId?._id ? String(p.teamId._id) : "", deptName: p?.teamId?.name ?? "",
+  });
   return {
     id: String(c._id), host: person(c.hostId), guest: person(c.guestId), status: c.status,
     startAt: c.startAt, endAt: c.endAt, durationMin: c.durationMin, place: c.place ?? "", seriesId: c.seriesId ? String(c.seriesId) : null,

@@ -8,14 +8,25 @@ import { LoadError } from "@/components/LoadError";
 import "./checkups.css";
 
 // 점검 — 부장단 1:1 점검 (부장 → 총교관·서무·과장, 총교관 → 과장). lib/checkups.ts
-type Person = { id: string; name: string; role: string; roleName: string; teamName: string };
+type Person = { id: string; name: string; role: string; roleName: string; teamName: string; deptId: string; deptName: string };
 type Item = { text: string; state: "" | "ok" | "issue" | "na"; memo: string; carried: boolean };
 type Ck = {
   id: string; host: Person; guest: Person; status: "scheduled" | "done" | "cancelled";
   startAt: string; endAt: string; durationMin: number; place: string; seriesId: string | null;
   items: Item[]; note: string | null; doneAt: string | null; canManage: boolean; isGuest: boolean;
 };
-type Data = { meId: string; canHost: boolean; guests: Person[]; template: string[]; checkups: Ck[] };
+type Tpl = { items: string[]; byTeam: Record<string, string[]> };
+type Dept = { id: string; name: string; color: string };
+type Data = { meId: string; canHost: boolean; guests: Person[]; template: Tpl; depts: Dept[]; checkups: Ck[] };
+type BriefTask = { when: string; title: string; done: boolean; hold: boolean; people: number };
+type Brief = {
+  deptName: string; reportPeriod: string;
+  report: { period: string; label: string; which: "this" | "last"; sections: { title: string; body: string }[]; updatedAt: string } | null;
+  past: { from: string; to: string; total: number; done: number; list: BriefTask[] };
+  next: { total: number; unassigned: number; list: BriefTask[] };
+  todo: { open: number; late: number; review: number };
+  absences: { name: string; type: string; when: string }[];
+};
 
 const KST = 9 * 3600_000;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -40,7 +51,9 @@ export default function CheckupBoard() {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [openId, setOpenId] = useState("");
-  const [plan, setPlan] = useState<{ edit?: Ck } | null>(null);
+  const [plan, setPlan] = useState<{ edit?: Ck; guestId?: string } | null>(null);
+  const [view, setView] = useState<"dept" | "date">("dept");
+  const [openGuest, setOpenGuest] = useState("");
   const [tplOpen, setTplOpen] = useState(false);
   const confirm = useConfirm();
 
@@ -95,24 +108,37 @@ export default function CheckupBoard() {
         <h1 className="page-title">점검</h1>
         {data.canHost && (
           <div className="ck-head-btns">
-            <button type="button" className="btn btn-line btn-sm" onClick={() => setTplOpen(true)}>📝 내 항목 {data.template.length}</button>
+            <button type="button" className="btn btn-line btn-sm" onClick={() => setTplOpen(true)}>📝 항목 양식</button>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => setPlan({})}>+ 점검 잡기</button>
           </div>
         )}
       </div>
       <p className="page-sub ck-sub">
         부장단 1:1 점검 — 부장 → 총교관·서무·과장, 총교관 → 과장.
+        점검을 열면 받는 사람의 주간 업무 보고와 그 과의 지난주·다음 주 자료가 함께 보여요.
         항목과 결과는 두 사람이 같이 보고, 🔒 비공개 메모는 점검한 사람만 봐요. ⚠ 항목은 다음 점검으로 넘어가요.
       </p>
       {err && <p className="form-error" role="alert">{err}</p>}
       {msg && <p className="ck-msg" role="status">{msg}</p>}
 
-      {data.canHost && data.template.length === 0 && (
+      {data.canHost && data.template.items.length === 0 && Object.keys(data.template.byTeam).length === 0 && (
         <div className="card ck-hint">
-          먼저 <b>내 점검 항목</b>에 매번 확인할 것을 적어 두세요 (예: 지난주 일정 진행 · 인원 출석 · 장비 · 다음 주 준비). 점검을 잡으면 그 항목이 채워져요.
+          먼저 <b>📝 항목 양식</b>에 매번 확인할 것을 적어 두세요 (예: 주간 보고 확인 · 지난주 일정 진행 · 다음 주 준비). 과마다 더 볼 것도 따로 적을 수 있어요. 점검을 잡으면 그 항목이 채워져요.
         </div>
       )}
 
+      {data.canHost && (
+        <div className="seg ck-view" role="tablist" aria-label="보기">
+          <button type="button" role="tab" aria-selected={view === "dept"} className={view === "dept" ? "on" : ""} onClick={() => setView("dept")}>과별</button>
+          <button type="button" role="tab" aria-selected={view === "date"} className={view === "date" ? "on" : ""} onClick={() => setView("date")}>날짜순</button>
+        </div>
+      )}
+
+      {data.canHost && view === "dept" ? (
+        <DeptView data={data} openGuest={openGuest} setOpenGuest={setOpenGuest} renderCard={(c, rest) => (
+          <Card key={c.id} c={c} rest={rest} meId={data.meId} open={openId === c.id} onToggle={() => setOpenId(openId === c.id ? "" : c.id)} busy={busy} patch={patch} confirm={confirm} onEdit={() => setPlan({ edit: c })} list={data.checkups} />
+        )} restOf={restOf} onPlan={(guestId) => setPlan({ guestId })} />
+      ) : (<>
       <h2 className="ck-sec">다가오는 점검 <span>{upcoming.length}명</span></h2>
       {upcoming.length === 0 ? <p className="muted-note">잡힌 점검이 없어요.</p> : (
         <div className="ck-list">{upcoming.map((c) => <Card key={c.id} c={c} rest={restOf.get(c.id) ?? []} meId={data.meId} open={openId === c.id} onToggle={() => setOpenId(openId === c.id ? "" : c.id)} busy={busy} patch={patch} confirm={confirm} onEdit={() => setPlan({ edit: c })} list={data.checkups} />)}</div>
@@ -122,9 +148,10 @@ export default function CheckupBoard() {
       {past.length === 0 ? <p className="muted-note">아직 없어요.</p> : (
         <div className="ck-list">{past.map((c) => <Card key={c.id} c={c} meId={data.meId} open={openId === c.id} onToggle={() => setOpenId(openId === c.id ? "" : c.id)} busy={busy} patch={patch} confirm={confirm} onEdit={() => setPlan({ edit: c })} list={data.checkups} />)}</div>
       )}
+      </>)}
 
-      {plan && <PlanModal data={data} edit={plan.edit} onClose={() => setPlan(null)} onDone={async (m) => { setPlan(null); await load(); setMsg(m); }} patch={patch} />}
-      {tplOpen && <TemplateModal items={data.template} onClose={() => setTplOpen(false)} onSaved={async () => { setTplOpen(false); await load(); setMsg("점검 항목을 저장했어요. 다음에 잡는 점검부터 들어가요."); }} />}
+      {plan && <PlanModal data={data} edit={plan.edit} initialGuest={plan.guestId} onClose={() => setPlan(null)} onDone={async (m) => { setPlan(null); await load(); setMsg(m); }} patch={patch} />}
+      {tplOpen && <TemplateModal tpl={data.template} depts={data.depts} onClose={() => setTplOpen(false)} onSaved={async () => { setTplOpen(false); await load(); setMsg("점검 항목을 저장했어요. 다음에 잡는 점검부터 들어가요."); }} />}
     </div>
   );
 }
@@ -191,6 +218,7 @@ function Card({ c, rest = [], meId, open, onToggle, busy, patch, confirm, onEdit
           {rest.length > 0 && (
             <p className="ck-rest">🔁 이후 회차 · {rest.map((x) => { const q = md(x.startAt); return `${q.mon}/${q.day}(${q.dow})`; }).join(" · ")}</p>
           )}
+          <BriefPanel id={c.id} isGuest={c.isGuest} />
           {items.length > 0 && (
             <div className="ck-progress" aria-label={`괜찮음 ${live.ok}, 문제 ${live.issue}, 남음 ${live.todo}`}>
               <div className="ck-bar">
@@ -287,11 +315,11 @@ function Card({ c, rest = [], meId, open, onToggle, busy, patch, confirm, onEdit
   );
 }
 
-function PlanModal({ data, edit, onClose, onDone, patch }: {
-  data: Data; edit?: Ck; onClose: () => void; onDone: (msg: string) => void;
+function PlanModal({ data, edit, initialGuest, onClose, onDone, patch }: {
+  data: Data; edit?: Ck; initialGuest?: string; onClose: () => void; onDone: (msg: string) => void;
   patch: (c: Ck, body: object, okMsg?: string) => Promise<any>;
 }) {
-  const [guestId, setGuestId] = useState(edit?.guest.id ?? "");
+  const [guestId, setGuestId] = useState(edit?.guest.id ?? initialGuest ?? "");
   const [date, setDate] = useState(edit ? ymd(edit.startAt) : todayStr());
   const [time, setTime] = useState(edit ? hm(edit.startAt) : "19:00");
   const [dur, setDur] = useState(edit?.durationMin ?? 30);
@@ -364,31 +392,172 @@ function PlanModal({ data, edit, onClose, onDone, patch }: {
   );
 }
 
-function TemplateModal({ items, onClose, onSaved }: { items: string[]; onClose: () => void; onSaved: () => void }) {
-  const [text, setText] = useState(items.join("\n"));
+function TemplateModal({ tpl, depts, onClose, onSaved }: { tpl: Tpl; depts: Dept[]; onClose: () => void; onSaved: () => void }) {
+  // 탭: "" = 공통, 과 id = 그 과에만 더하는 항목
+  const [tab, setTab] = useState("");
+  const [texts, setTexts] = useState<Record<string, string>>(() => {
+    const t: Record<string, string> = { "": tpl.items.join("\n") };
+    for (const d of depts) t[d.id] = (tpl.byTeam[d.id] ?? []).join("\n");
+    return t;
+  });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const lines = (v: string) => v.split("\n").map((x) => x.trim()).filter(Boolean);
   async function save() {
     setBusy(true); setErr("");
-    const list = text.split("\n").map((s) => s.trim()).filter(Boolean);
-    const r = await fetch("/api/checkups/template", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: list }) }).catch(() => null);
+    const byTeam: Record<string, string[]> = {};
+    for (const d of depts) { const l = lines(texts[d.id] ?? ""); if (l.length) byTeam[d.id] = l; }
+    const r = await fetch("/api/checkups/template", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: lines(texts[""] ?? ""), byTeam }) }).catch(() => null);
     setBusy(false);
     if (!r?.ok) { setErr("저장하지 못했어요."); return; }
     onSaved();
   }
+  const dept = depts.find((d) => d.id === tab);
   return (
     <div className="modal-overlay">
       <div className="modal modal-sm" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2 className="modal-title">내 점검 항목</h2>
-        <p className="pe-hint" style={{ marginTop: 0 }}>한 줄에 하나씩 (최대 30개). 점검을 잡을 때마다 이 항목이 채워지고, 지난번 ⚠ 항목은 위에 붙어요. 이미 잡힌 점검은 그대로예요.</p>
-        <textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} placeholder={"지난주 일정 진행\n과원 출석·결석 사유\n장비 상태\n다음 주 준비\n건의·어려운 점"} style={{ width: "100%" }} />
+        <h2 className="modal-title">점검 항목 양식</h2>
+        <div className="ck-tpl-tabs" role="tablist" aria-label="양식">
+          <button type="button" role="tab" aria-selected={tab === ""} className={tab === "" ? "on" : ""} onClick={() => setTab("")}>공통 <span>{lines(texts[""] ?? "").length}</span></button>
+          {depts.map((d) => {
+            const n = lines(texts[d.id] ?? "").length;
+            return <button type="button" role="tab" key={d.id} aria-selected={tab === d.id} className={tab === d.id ? "on" : ""} onClick={() => setTab(d.id)}>{d.name}{n > 0 && <span>+{n}</span>}</button>;
+          })}
+        </div>
+        <p className="pe-hint" style={{ marginTop: 0 }}>
+          {dept
+            ? <><b>{dept.name}</b> 사람을 점검할 때만 공통 항목 아래에 더해져요. 한 줄에 하나씩.</>
+            : <>모든 점검에 들어가는 항목이에요. 한 줄에 하나씩 (최대 30개). 과마다 더 볼 것은 위에서 과를 골라 적어요.</>}
+          {" "}지난번 ⚠ 항목은 맨 위에 붙어요. 이미 잡힌 점검은 그대로예요.
+        </p>
+        <textarea rows={10} value={texts[tab] ?? ""} onChange={(e) => setTexts({ ...texts, [tab]: e.target.value })}
+          placeholder={dept ? "예: 장비 반납·파손\n촬영 결과물 정리" : "주간 보고 확인\n지난주 일정 진행\n과원 출석·부재\n다음 주 준비\n건의·어려운 점"} style={{ width: "100%" }} />
         {err && <p className="form-error" role="alert">{err}</p>}
         <div className="modal-actions">
           <button type="button" className="btn btn-line" onClick={onClose}>닫기</button>
           <button type="button" className="btn btn-primary" disabled={busy} onClick={save}>{busy ? "저장 중…" : "저장"}</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** 과별 — 내가 점검하는 사람마다 한 줄 (과 순서). 지난 점검·다음 점검·남은 ⚠ */
+function DeptView({ data, openGuest, setOpenGuest, renderCard, restOf, onPlan }: {
+  data: Data; openGuest: string; setOpenGuest: (id: string) => void;
+  renderCard: (c: Ck, rest: Ck[]) => React.ReactNode; restOf: Map<string, Ck[]>; onPlan: (guestId: string) => void;
+}) {
+  const now = Date.now();
+  const order = new Map(data.depts.map((d, i) => [d.id, i]));
+  // 과장은 과 순서대로, 부장단(부장·총교관·서무)은 맨 뒤에
+  const board = (g: Person) => g.role !== "leader";
+  const guests = [...data.guests].sort((a, b) => Number(board(a)) - Number(board(b)) || (order.get(a.deptId) ?? 99) - (order.get(b.deptId) ?? 99));
+  if (guests.length === 0) return <p className="muted-note">점검할 사람이 없어요.</p>;
+  return (
+    <div className="ck-depts">
+      {guests.map((g) => {
+        const mine = data.checkups.filter((c) => c.guest.id === g.id);
+        const up = mine.filter((c) => c.status === "scheduled" && new Date(c.endAt).getTime() >= now);
+        const pa = mine.filter((c) => !up.includes(c)).sort((a, b) => +new Date(b.startAt) - +new Date(a.startAt));
+        const last = pa.find((c) => c.status === "done");
+        const lastIssues = last ? last.items.filter((i) => i.state === "issue").length : 0;
+        const due = pa.filter((c) => c.status === "scheduled").length; // 지났는데 결과 안 적은 것
+        const nextC = up[0];
+        const open = openGuest === g.id;
+        // 매주 반복은 가장 가까운 회차만
+        const shownUp = up.filter((c) => !c.seriesId || up.find((x) => x.seriesId === c.seriesId) === c);
+        const dept = data.depts.find((d) => d.id === g.deptId);
+        return (
+          <div key={g.id} className={`card ck-dept${open ? " open" : ""}`}>
+            <button type="button" className="ck-dept-row" aria-expanded={open} onClick={() => setOpenGuest(open ? "" : g.id)}>
+              <span className="ck-dept-name" style={dept?.color ? { borderColor: dept.color } : undefined}>
+                <b>{board(g) ? `${g.name} ${g.roleName}` : g.deptName || "—"}</b>
+                <small>{board(g) ? g.deptName : `${g.name} ${g.roleName}`}</small>
+              </span>
+              <span className="ck-dept-info">
+                <span>{nextC ? <>다음 <b>{when(nextC.startAt)}</b></> : <span className="ck-none">다음 점검 없음</span>}</span>
+                <span className="ck-dept-sub">
+                  {last ? <>지난 {when(last.startAt).split(" ")[0]}{lastIssues > 0 && <span className="ck-tag warn">⚠ {lastIssues}</span>}</> : "아직 점검 안 함"}
+                  {due > 0 && <span className="ck-tag warn">결과 미입력 {due}</span>}
+                </span>
+              </span>
+              <span className={`ck-chev${open ? " up" : ""}`} aria-hidden>⌄</span>
+            </button>
+            {open && (
+              <div className="ck-dept-body">
+                {!nextC && <button type="button" className="btn btn-primary btn-sm" onClick={() => onPlan(g.id)}>+ {g.name} 님 점검 잡기</button>}
+                {shownUp.length + pa.length === 0 ? <p className="muted-note">최근 120일 점검이 없어요.</p> : (
+                  <div className="ck-list">
+                    {shownUp.map((c) => renderCard(c, restOf.get(c.id) ?? []))}
+                    {pa.map((c) => renderCard(c, []))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 점검 자료 — 받는 사람의 주간 업무 보고 + 그 과 사이트 자료 (점검을 열 때 불러온다) */
+function BriefPanel({ id, isGuest }: { id: string; isGuest: boolean }) {
+  const [b, setB] = useState<Brief | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [more, setMore] = useState<"" | "past" | "next">("");
+  useEffect(() => {
+    let alive = true;
+    fetch(`/api/checkups/${id}/brief`).then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => { if (alive) setB(d); }).catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; };
+  }, [id]);
+  if (failed) return <p className="muted-note">점검 자료를 불러오지 못했어요.</p>;
+  if (!b) return <p className="muted-note">점검 자료 불러오는 중…</p>;
+  const tasks = (list: BriefTask[], past: boolean) => (
+    <ul className="ck-brief-list">
+      {list.map((t, i) => (
+        <li key={i}><span className="w">{t.when}</span> {t.title}{past && t.done && " ✔"}{t.hold && " (보류)"}{!past && t.people === 0 && <span className="ck-tag warn">담당 미정</span>}</li>
+      ))}
+    </ul>
+  );
+  return (
+    <div className="ck-brief">
+      <div className="ck-report">
+        <div className="ck-brief-h">📄 주간 업무 보고 {b.report && <span>{b.report.label} · {b.report.which === "this" ? "이번 주" : "지난주"}</span>}</div>
+        {b.report ? (
+          <details className="ck-report-body">
+            <summary>{b.report.sections.filter((s) => s.body.trim()).map((s) => s.title).join(" · ")} — 펼쳐 보기</summary>
+            {b.report.sections.filter((s) => s.body.trim()).map((s, i) => (
+              <div key={i} className="ck-report-sec"><b>{s.title}</b><p>{s.body}</p></div>
+            ))}
+          </details>
+        ) : (
+          <p className="muted-note" style={{ margin: 0 }}>
+            아직 이번 주·지난주 주간 보고가 없어요.
+            {isGuest && <> <a href="/reports">업무 보고에서 쓰기 →</a></>}
+          </p>
+        )}
+      </div>
+      <div className="ck-brief-h">📊 {b.deptName || "과"} 자료 <span>사이트 기록 기준</span></div>
+      <div className="ck-stats">
+        <button type="button" className={`ck-stat${more === "past" ? " on" : ""}`} disabled={!b.past.total} onClick={() => setMore(more === "past" ? "" : "past")}>
+          <small>지난 7일 일정</small><b>{b.past.total}건</b>{b.past.done > 0 && <small>완료 {b.past.done}</small>}
+        </button>
+        <button type="button" className={`ck-stat${more === "next" ? " on" : ""}`} disabled={!b.next.total} onClick={() => setMore(more === "next" ? "" : "next")}>
+          <small>다음 7일 일정</small><b>{b.next.total}건</b>{b.next.unassigned > 0 && <small className="warn">담당 미정 {b.next.unassigned}</small>}
+        </button>
+        <div className="ck-stat">
+          <small>진행 중 TODO</small><b>{b.todo.open}건</b>
+          {(b.todo.late > 0 || b.todo.review > 0) && <small className={b.todo.late ? "warn" : ""}>{[b.todo.late ? `마감 지남 ${b.todo.late}` : "", b.todo.review ? `확인 대기 ${b.todo.review}` : ""].filter(Boolean).join(" · ")}</small>}
+        </div>
+        <div className="ck-stat">
+          <small>부재 (다음 7일)</small><b>{b.absences.length}명</b>
+        </div>
+      </div>
+      {more === "past" && tasks(b.past.list, true)}
+      {more === "next" && tasks(b.next.list, false)}
+      {b.absences.length > 0 && <p className="ck-abs">🏖 {b.absences.map((a) => `${a.name} ${a.type} ${a.when}`).join(" · ")}</p>}
     </div>
   );
 }

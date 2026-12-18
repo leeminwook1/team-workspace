@@ -3,7 +3,8 @@ import { Checkup } from "@/models/Checkup";
 import "@/models/User";
 import "@/models/Team";
 import { json, limitWrites, requireActiveUser } from "@/lib/api";
-import { canHostCheckups, createCheckups, guestsOf, kstDate, serializeCheckup, templateOf, usesCheckups } from "@/lib/checkups";
+import { canHostCheckups, createCheckups, guestsOf, kstDate, serializeCheckup, templateFull, usesCheckups } from "@/lib/checkups";
+import { getDepts } from "@/lib/dept";
 import { logActivity } from "@/lib/activity";
 
 // GET /api/checkups — 내가 하는·받는 점검 (예정 전부 + 지난 120일). 관리자는 전체
@@ -19,10 +20,13 @@ export async function GET() {
     .populate({ path: "guestId", select: "name role teamId", populate: { path: "teamId", select: "name" } })
     .sort({ startAt: 1 }).limit(500).lean();
   const canHost = canHostCheckups(user);
+  const guests = canHost ? await guestsOf(user) : [];
+  // 양식의 과 목록 — 내가 점검하는 사람들의 과 (과 순서대로)
+  const deptIds = new Set(guests.map((g) => g.deptId).filter(Boolean));
   return json({
-    meId: user.id, canHost,
-    guests: canHost ? await guestsOf(user) : [],
-    template: canHost ? await templateOf(user.id) : [],
+    meId: user.id, canHost, guests,
+    template: canHost ? await templateFull(user.id) : { items: [], byTeam: {} },
+    depts: canHost ? (await getDepts()).filter((d) => deptIds.has(d.id)).map((d) => ({ id: d.id, name: d.name, color: d.color })) : [],
     checkups: list.map((c) => serializeCheckup(c, user)),
   });
 }
