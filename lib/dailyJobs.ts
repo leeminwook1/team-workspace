@@ -248,7 +248,7 @@ export async function runDailyJobs() {
     await sendRsvpRequest(t, pending, { reminder: true });
     await Task.updateOne({ _id: t._id }, { $set: { "rsvp.remindedAt": new Date() } });
     rsvpReminded += pending.length;
-    // 과 단체방에도 현황 카드 — 미응답이 있을 때만 (단체방이 연결된 과)
+    // 과 단체방에도 현황 카드 — 미응답이 있을 때만 (단체방이 연결된 과). 이미 답한 사람도 보는 글이라 무음으로 올린다
     if (pending.length) rsvpGroupCards += await sendRsvpGroupCards(t).catch(() => 0);
   }
 

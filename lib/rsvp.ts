@@ -218,7 +218,7 @@ export function rsvpGroupText(t: any, teamId: string, teamName?: string) {
     ],
     lines: [
       status,
-      open && none > 0 ? `아직 <b>${none}명</b>이 안 알려줬어요. 아래 버튼으로 바로 답할 수 있어요.` : null,
+      open && none > 0 ? `아직 <b>${none}명</b>이 안 알려줬어요. 아래 버튼으로 바로 답할 수 있어요. (이미 답했으면 그대로 두면 돼요)` : null,
     ],
     foot: [open ? "누른 사람 계정으로 기록돼요 · 누가 답했는지는 웹 일정에서" : null],
   });
@@ -241,7 +241,7 @@ export async function sendRsvpGroupCards(t: any): Promise<number> {
     // 과별 묻기면 그 과 대상자가 있어야
     const scoped = split ? scopeRsvp(t.rsvp, id) : t.rsvp;
     if (!(scoped?.targets ?? []).length) continue;
-    const mid = await sendTelegramWithId(d.telegramChatId, rsvpGroupText(t, id, split ? d.name : undefined), { html: true, buttons: rsvpTgButtons(String(t._id), kindOf(t)) });
+    const mid = await sendTelegramWithId(d.telegramChatId, rsvpGroupText(t, id, split ? d.name : undefined), { html: true, silent: true, buttons: rsvpTgButtons(String(t._id), kindOf(t)) });
     if (mid) sent.push({ teamId: id, chatId: d.telegramChatId, messageId: mid });
   }
   if (sent.length) await Task.updateOne({ _id: t._id }, { $push: { "rsvp.groupMessages": { $each: sent } } });

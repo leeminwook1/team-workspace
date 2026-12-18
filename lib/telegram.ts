@@ -14,7 +14,8 @@ export function esc(s: string) {
 
 // 인라인 버튼 — data(콜백) 또는 url(링크) 중 하나
 export type TgButton = { text: string; data?: string; url?: string; webApp?: string }; // webApp — 미니 앱 열기 (1:1 대화방만)
-export type TgSendOpts = { html?: boolean; buttons?: TgButton[][] };
+// silent — 소리·진동 없이 조용히 (단체방 현황 카드처럼 이미 답한 사람도 보는 글)
+export type TgSendOpts = { html?: boolean; buttons?: TgButton[][]; silent?: boolean };
 
 function replyMarkup(buttons?: TgButton[][]) {
   if (!buttons || buttons.length === 0) return undefined;
@@ -65,6 +66,7 @@ export async function sendTelegramWithId(chatId: string, text: string, opts?: Tg
       body: JSON.stringify({
         chat_id: chatId, text, disable_web_page_preview: true,
         ...(opts?.html ? { parse_mode: "HTML" } : {}),
+        ...(opts?.silent ? { disable_notification: true } : {}),
         ...(markup ? { reply_markup: markup } : {}),
       }),
       signal: ctrl.signal,
@@ -91,6 +93,7 @@ export async function sendTelegram(chatId: string, text: string, opts?: TgSendOp
     text,
     disable_web_page_preview: true,
     ...(opts?.html ? { parse_mode: "HTML" } : {}),
+    ...(opts?.silent ? { disable_notification: true } : {}),
     ...(markup ? { reply_markup: markup } : {}),
   });
 }
