@@ -77,16 +77,24 @@ export function InstallSteps({ env }: { env: InstallEnv }) {
 const DISMISS_KEY = "chq-install-dismissed";
 const DISMISS_DAYS = 14;
 
-/** 모바일 하단 설치 배너 — 닫으면 14일 동안 안 보임 */
-export function InstallBanner() {
+/** 모바일 하단 설치 배너 — 계정마다 한 번만 (보여 주면 바로 저장). 텔레그램·카톡 안 브라우저는 저장소가 자꾸 지워져서
+ *  기기 저장(localStorage)만으로는 매번 다시 떴다 — 계정에도 저장한다. 설치 방법은 설정의 '앱으로 설치'에서 언제든 */
+export function InstallBanner({ seen = false }: { seen?: boolean }) {
   const { env, install } = useInstall();
   const [hidden, setHidden] = useState(true);
   useEffect(() => {
     let dismissedAt = 0;
     try { dismissedAt = Number(localStorage.getItem(DISMISS_KEY) ?? 0); } catch {}
     const mobile = window.matchMedia("(max-width: 880px)").matches;
-    setHidden(!mobile || Date.now() - dismissedAt < DISMISS_DAYS * 86_400_000);
-  }, []);
+    setHidden(seen || !mobile || Date.now() - dismissedAt < DISMISS_DAYS * 86_400_000);
+  }, [seen]);
+  // 한 번 보여 주면 계정에 저장 — 다음 접속부터는 안 뜬다
+  const shown = !hidden && env !== "installed" && env !== "unknown";
+  useEffect(() => {
+    if (!shown) return;
+    try { localStorage.setItem(DISMISS_KEY, String(Date.now())); } catch {}
+    fetch("/api/me/guide", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seen: "install-banner" }) }).catch(() => {});
+  }, [shown]);
   // manual = 설치 창을 띄울 수 없는 브라우저(삼성 인터넷 등) — 메뉴에서 설치하라고 안내
   if (hidden || env === "installed" || env === "unknown") return null;
 

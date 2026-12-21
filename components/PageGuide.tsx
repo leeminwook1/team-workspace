@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { GUIDES, type Guide, type GuideWho } from "@/lib/guides";
 
 // 화면별 첫 방문 안내 (lib/guides.ts) — 가리킬 요소에 테두리를 두르고 옆에 짧은 설명 카드.
-// 화면을 가리지 않는다(클릭 막는 덮개 없음). Esc·[닫기]·[다 봤어요]면 본 것으로 저장, [안내 끄기]면 모두 끄기.
+// 화면을 가리지 않는다(클릭 막는 덮개 없음). 한 번 뜨면 바로 본 것으로 저장한다 — 닫지 않고 다른 화면으로 가거나
+// 로그아웃해도 다시 안 뜬다. [안내 끄기]면 모두 끄기.
 
 type Rect = { top: number; left: number; width: number; height: number };
 
@@ -35,6 +36,12 @@ export default function PageGuide({ who, initialSeen, off }: { who: GuideWho | "
     return w === "all" || w === who;
   }, [who]);
 
+  // 띄우는 순간 본 것으로 저장 (닫기를 안 눌러도 다음에 다시 안 뜨게)
+  const show = useCallback((g: Guide) => {
+    setActive(g); setStep(0);
+    saveGuide({ seen: g.id });
+  }, []);
+
   const finish = useCallback((g: Guide, turnOff: boolean) => {
     setActive(null); setRect(null);
     if (turnOff) { setDisabled(true); saveGuide({ off: true }); return; }
@@ -47,9 +54,9 @@ export default function PageGuide({ who, initialSeen, off }: { who: GuideWho | "
     if (disabled) return;
     const g = GUIDES.find((x) => x.path === pathname && !seen.has(x.id) && allowed(x));
     if (!g) return;
-    const t = setTimeout(() => { if (!activeRef.current) { setActive(g); setStep(0); } }, 1200);
+    const t = setTimeout(() => { if (!activeRef.current) show(g); }, 1200);
     return () => clearTimeout(t);
-  }, [pathname, disabled, seen, allowed]);
+  }, [pathname, disabled, seen, allowed, show]);
 
   // 창 안내 (일정 등록 창 등) — 그 요소가 나타나면. 화면 안내가 떠 있으면 그건 본 것으로 하고 창 안내로 바꾼다
   useEffect(() => {
@@ -60,10 +67,10 @@ export default function PageGuide({ who, initialSeen, off }: { who: GuideWho | "
       const g = triggers.find((x) => findTip(x.trigger));
       if (!g || activeRef.current?.id === g.id) return;
       if (activeRef.current) finish(activeRef.current, false);
-      setActive(g); setStep(0);
+      show(g);
     }, 700);
     return () => clearInterval(iv);
-  }, [disabled, seen, allowed, finish]);
+  }, [disabled, seen, allowed, finish, show]);
 
   // 가리킬 요소 위치 따라가기 (스크롤·창 크기·늦게 그려지는 것까지) — 창 안내는 창이 닫히면 끝
   const cur = active?.steps[step];

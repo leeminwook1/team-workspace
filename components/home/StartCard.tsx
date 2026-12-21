@@ -1,14 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export type StartItem = { key: string; label: string; desc: string; href: string; done: boolean };
 
-/** 홈 — 시작하기 체크리스트 (처음 쓰는 과장·과원). 다 하면 안 보이고, [닫기]를 누르면 다시 안 뜬다 */
+/** 홈 — 시작하기 체크리스트 (처음 쓰는 과장·과원). 한 번 보여 주면 그걸로 끝 — 다음 접속부터는 안 뜬다 (도움말의 "화면 안내 처음부터 다시 보기"로 다시) */
 export default function StartCard({ title, items }: { title: string; items: StartItem[] }) {
   const [hidden, setHidden] = useState(false);
   const done = items.filter((i) => i.done).length;
+  // 보여 준 순간 닫은 것으로 저장 — 이번 화면에서는 그대로 보이고, 다음부터는 안 뜬다
+  useEffect(() => {
+    if (done === items.length) return;
+    fetch("/api/me/guide", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ startDone: true }) }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (hidden || done === items.length) return null;
   const close = () => {
     setHidden(true);

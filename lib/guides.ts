@@ -92,4 +92,6 @@ export const GUIDES: Guide[] = [
   },
 ];
 
-export const GUIDE_IDS = GUIDES.map((g) => g.id);
+// 안내 카드 말고도 "한 번 보여 줬음"을 저장하는 것 — 모바일 앱 설치 배너
+export const EXTRA_SEEN_IDS = ["install-banner"];
+export const GUIDE_IDS = [...GUIDES.map((g) => g.id), ...EXTRA_SEEN_IDS];

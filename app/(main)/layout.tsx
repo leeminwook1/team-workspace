@@ -151,7 +151,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
 
       {/* ── 모바일 하단 탭바 ── */}
       <BottomNav items={navItems} mine={meNav?.mobileNav ?? []} />
-      <InstallBanner />
+      <InstallBanner seen={(meNav?.guide?.seen ?? []).includes("install-banner")} />
     </div>
   );
 }
