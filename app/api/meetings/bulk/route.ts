@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     if (skip.has(g.id)) continue;
     const slots = await suggestSlots(user.id, g.id, durationMin);
     if (slots.length === 0) { noSlot.push(g.name); continue; }
-    const m = await Meeting.create({ teamId: g.teamId ?? user.teamId, hostId: user.id, guestId: g.id, slots, durationMin, place, placeUrl });
+    const m = await Meeting.create({ teamId: g.teamId ?? user.teamId, hostId: user.id, byBoard: !["leader", "vice_leader"].includes(user.role), guestId: g.id, slots, durationMin, place, placeUrl });
     await sendProposal(m, { id: user.id, name: user.name ?? "" });
     sent.push(g.name);
   }

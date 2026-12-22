@@ -1,4 +1,5 @@
 import { connectDB } from "@/lib/mongodb";
+import { certaintyScope } from "@/lib/certainty";
 import { Task } from "@/models/Task";
 import "@/models/Team";
 import { requireActiveUser, json } from "@/lib/api";
@@ -10,7 +11,7 @@ export async function GET() {
   if (error) return error;
 
   await connectDB();
-  const q: any = { deletedAt: { $ne: null, $gte: new Date(Date.now() - 30 * 86_400_000) } };
+  const q: any = { deletedAt: { $ne: null, $gte: new Date(Date.now() - 30 * 86_400_000) }, ...certaintyScope(user) }; // 제안 일정은 볼 수 있는 사람만
   const scope = visibleTeamIds(user);
   if (scope !== "all") {
     if (scope.length === 0) return json({ tasks: [] });

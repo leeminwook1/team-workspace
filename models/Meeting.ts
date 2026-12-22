@@ -7,6 +7,7 @@ const MeetingSchema = new Schema(
   {
     teamId: { type: Schema.Types.ObjectId, ref: "Team", required: true, index: true },
     hostId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true }, // 면담하는 사람 (과장·부과장)
+    byBoard: { type: Boolean, default: false }, // 부장단·관리자가 잡은 면담 — 메모·관리는 잡은 사람만 (그 과 과장 X)
     guestId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true }, // 면담받는 사람
     status: { type: String, enum: ["proposed", "confirmed", "done", "cancelled"], default: "proposed", index: true },
     slots: [{ type: Date }], // 후보 시작 시각

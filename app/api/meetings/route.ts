@@ -104,7 +104,7 @@ export async function POST(req: Request) {
     m.slots = slots; m.durationMin = durationMin; m.place = place; m.placeUrl = placeUrl; m.wantsOther = false; m.otherNote = ""; m.seenAt = null;
     await m.save();
   } else {
-    m = await Meeting.create({ teamId: guest.teamId, hostId: user.id, guestId: guest._id, slots, durationMin, place, placeUrl }); // 면담받는 사람의 과 (부장단 면담도 그 과로)
+    m = await Meeting.create({ teamId: guest.teamId, hostId: user.id, byBoard: !["leader", "vice_leader"].includes(user.role), guestId: guest._id, slots, durationMin, place, placeUrl }); // 면담받는 사람의 과 (부장단 면담도 그 과로)
   }
   // confirm: true — 묻지 않고 첫 후보 시각으로 바로 정한다 (이미 말로 정한 경우)
   if (body?.confirm === true) {

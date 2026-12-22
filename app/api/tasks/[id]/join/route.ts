@@ -3,7 +3,8 @@ import { Task } from "@/models/Task";
 import { User } from "@/models/User";
 import "@/models/Team";
 import { requireActiveUser, json, limitWrites, badId } from "@/lib/api";
-import { canCreateTaskInAll, canSeeTeams } from "@/lib/permissions";
+import { canCreateTaskInAll, canEditTask, canSeeTeams } from "@/lib/permissions";
+import { boardTeamId } from "@/lib/dept";
 import { logActivity } from "@/lib/activity";
 import { touchChanged } from "@/lib/changes";
 import { notify } from "@/lib/notify";
@@ -40,7 +41,13 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const existingTeams: string[] = (task.teamIds ?? []).map(String);
   // 볼 수 없는 다른 과 일정 — 중복 감지로 찾은 경우(내가 등록하려던 일정과 제목이 비슷하고 시간이 겹칠 때)만 합류.
   // id만 알면 아무 일정에 우리 과를 붙여 열람·수정하던 구멍은 계속 막는다
-  if (!canSeeTeams(user, existingTeams)) {
+  const outsider = !canSeeTeams(user, existingTeams);
+  if (outsider) {
+    // 합류하면 그 일정의 내용을 보고 고칠 수 있게 된다 — 부장단 일정·부장단/과장만 보는 일정·제안 일정은 밖에서 합류 불가,
+    // 다른 과 일정에 우리 과를 붙이는 것은 과장·부과장·부장단만 (과원은 '연결해서 등록'으로 우리 과 일정을 따로 만든다) (보안 점검 2026-12-22)
+    const board = await boardTeamId();
+    if (task.audience || task.allDepts || task.certainty === "proposed" || (board && existingTeams.includes(String(board)))) return json({ error: "일정을 찾을 수 없습니다." }, 404);
+    if (!d.teamIds.every((id) => canEditTask(user, id))) return json({ error: "다른 과 일정에 우리 과를 더하는 것은 과장·부과장만 할 수 있어요. 등록 화면의 '연결해서 등록'을 써 주세요." }, 403);
     const m = d.match;
     const from = m ? new Date(m.from) : null, to = m ? new Date(m.to) : null;
     const overlaps = !!from && !!to && !isNaN(from.getTime()) && !isNaN(to.getTime()) && new Date(task.startDate) < to && new Date(task.endDate) > from;
@@ -58,7 +65,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const wantAssignees = d.assignees.filter((id) => !existingAssignees.has(id));
   let newAssignees: string[] = [];
   if (wantAssignees.length > 0) {
-    const allTeams = Array.from(new Set(existingTeams.concat(newTeams)));
+    // 밖에서 합류하는 사람은 자기가 더하는 과 사람만 담당자로 (남의 과 사람을 끼워 넣지 못하게)
+    const allTeams = outsider ? newTeams : Array.from(new Set(existingTeams.concat(newTeams)));
     const valid: any[] = await User.find({
       _id: { $in: wantAssignees }, status: "active", teamId: { $in: allTeams },
     }).select("_id").lean();

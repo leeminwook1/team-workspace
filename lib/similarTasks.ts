@@ -40,7 +40,9 @@ export async function findSimilarTasks(title: string, from: Date, to: Date, limi
     { startDate: { $lt: to }, endDate: { $gt: from } },
     { allDay: true, startDate: { $lt: new Date(to.getTime() + 9 * H) }, endDate: { $gt: new Date(from.getTime() - 15 * H) } },
   ] };
-  const candidates: any[] = await Task.find({ ...when, ...(teamIds === "all" ? {} : { teamIds: { $in: teamIds } }) })
+  // 다른 과까지 찾을 때는 제안 일정·부장단/과장만 보는 일정을 뺀다 — 제목이 과원에게 새지 않게 (보안 점검 2026-12-22)
+  const open = teamIds === "all" ? { certainty: { $ne: "proposed" }, audience: { $nin: ["heads", "leads"] } } : {};
+  const candidates: any[] = await Task.find({ ...when, ...open, ...(teamIds === "all" ? {} : { teamIds: { $in: teamIds } }) })
     .populate("teamIds", "name color")
     .sort({ startDate: 1 })
     .limit(300)
