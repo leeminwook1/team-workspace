@@ -19,7 +19,7 @@ import ErrorReporter from "@/components/ErrorReporter";
 import PageGuide from "@/components/PageGuide";
 import { InstallBanner } from "@/components/PwaSupport";
 import { pendingCollabCount } from "@/lib/collab";
-import { availableNav, hiddenNavOf } from "@/lib/navAccess";
+import { availableNav, canHideOwnMenu, hiddenNavOf } from "@/lib/navAccess";
 import { NAV_GROUP_LABEL } from "@/lib/nav";
 import { Icon } from "@/components/icons";
 import { getDeptById, APP_NAME } from "@/lib/dept";
@@ -61,7 +61,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
     unreadNoticeCount(user),
     getDeptById(user.teamId),
     pendingCollabCount(user).catch(() => 0),
-    User.findById(user.id).select("mobileNav mustChangePassword guide").lean().catch(() => null) as Promise<any>,
+    User.findById(user.id).select("mobileNav myHiddenNav mustChangePassword guide").lean().catch(() => null) as Promise<any>,
   ]);
   // 브랜드 — 소속 과 이름 (부장단·관리자는 앱 이름)
   const brandName = myDept?.name ?? APP_NAME;
@@ -73,7 +73,9 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   );
 
   // 메뉴 — 권한·과 기능으로 쓸 수 있는 것 중 우리 과가 숨기지 않은 것 (lib/nav.ts, 과 관리·관리자 → 우리 과)
-  const [navDefs, hiddenNav] = await Promise.all([availableNav(user), hiddenNavOf(user)]);
+  const [navDefs, deptHidden] = await Promise.all([availableNav(user), hiddenNavOf(user)]);
+  // + 내가 숨긴 메뉴 (부장단·과장·부과장 — 설정 → 내 메뉴)
+  const hiddenNav = [...deptHidden, ...(canHideOwnMenu(user) ? meNav?.myHiddenNav ?? [] : [])];
   const badges: Record<string, number> = { "/directives": todoBadge, "/notices": noticeBadge, "/collab": collabBadge };
   const navItems: NavItem[] = navDefs
     .filter((d) => d.fixed || !hiddenNav.includes(d.href))

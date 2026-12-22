@@ -23,6 +23,8 @@ const UserSchema = new Schema(
     },
     // 모바일 하단 메뉴 — 고른 메뉴 주소(최대 5개, 순서대로). 비어 있으면 기본 (components/NavLinks.tsx)
     mobileNav: { type: [String], default: undefined },
+    // 내가 숨긴 메뉴 — 부장단·과장·부과장이 각자 (과에서 숨긴 것과 합쳐서 숨김, lib/navAccess.ts)
+    myHiddenNav: { type: [String], default: undefined },
     // 홈 위젯 배치 — 순서대로 렌더, size: 1(반폭)|2(전폭). 비어 있으면 기본 배치 사용
     homeLayout: {
       type: [{ _id: false, id: { type: String, required: true }, size: { type: Number, default: 1 } }],

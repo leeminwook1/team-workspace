@@ -23,6 +23,11 @@ export async function availableNav(user: SessionUser): Promise<NavDef[]> {
   return NAV_DEFS.filter((d) => ok[d.href] ?? true);
 }
 
+/** 내 메뉴를 따로 숨길 수 있는 사람 — 부장단·과장·부과장 (과원 메뉴는 과장이 과 전체로) */
+export function canHideOwnMenu(user: Pick<SessionUser, "role">) {
+  return ["admin", "manager", "deputy", "secretary", "leader", "vice_leader"].includes(user.role);
+}
+
 /** 소속 과에서 숨긴 메뉴 (부장단·관리자처럼 소속 과가 없으면 없음) */
 export async function hiddenNavOf(user: Pick<SessionUser, "teamId">): Promise<string[]> {
   return (await getDeptById(user.teamId))?.hiddenNav ?? [];
