@@ -48,6 +48,8 @@ export default function TeamBoard({
   const [hiddenNames, setHiddenNames] = useState<string[]>([]);
   const [offMembers, setOffMembers] = useState<Set<string>>(new Set()); // 레전드에서 끈 멤버
   const [curStart, setCurStart] = useState<Date | null>(null);
+  const [remindOpen, setRemindOpen] = useState(false); // 개인 일정 등록 요청 (과장)
+  const [remindMsg, setRemindMsg] = useState("");
   const [viewEv, setViewEv] = useState<{ ownerName: string; ev: OverlayEvent } | null>(null); // 개인일정 읽기전용 상세
   // 모바일(≤640px)은 칸이 좁아 시간·이름이 잘리므로 '이름 막대 달력 + 선택한 날 목록'으로 보여준다 (내 캘린더와 같은 방식)
   const [isMobile, setIsMobile] = useState(false);
@@ -155,12 +157,26 @@ export default function TeamBoard({
           </h1>
           <p className="page-sub">과원들의 개인 일정을 한눈에 겹쳐서 확인하세요.</p>
         </div>
+        {me?.role === "leader" && (
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => { setRemindMsg(""); setRemindOpen(true); }}>📣 일정 등록 요청</button>
+        )}
         {teams.length > 1 && (
           <select className="pc-viewer" value={teamId} onChange={(e) => router.push(`/team?team=${e.target.value}`)} aria-label="팀 선택">
             {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         )}
       </div>
+
+      {remindMsg && <p className="tb-remind-done" role="status">{remindMsg}</p>}
+      {remindOpen && (
+        <RemindModal
+          members={members.filter((m) => m.id !== me?.id && (m.role === "vice_leader" || m.role === "member"))}
+          counts={events.reduce((acc, e) => acc.set(e.userId, (acc.get(e.userId) ?? 0) + 1), new Map<string, number>())}
+          monthLabel={monthLabel}
+          onClose={() => setRemindOpen(false)}
+          onSent={(n) => { setRemindOpen(false); setRemindMsg(`${n}명에게 개인 일정 등록 요청을 보냈어요.`); }}
+        />
+      )}
 
       {/* 개인일정 겹쳐보기 */}
       <div className="tb-cal-head">
@@ -354,6 +370,84 @@ function TeamMobileMonth({ monthDate, events, members, colorOf, selected, onSele
             </button>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+/** 개인 일정 등록 요청 — 과장이 부과장·과원에게 알림 보내기. 보고 있는 달에 올린 일정 수를 같이 보여 준다 */
+function RemindModal({ members, counts, monthLabel, onClose, onSent }: {
+  members: OverlayMember[]; counts: Map<string, number>; monthLabel: string; onClose: () => void; onSent: (n: number) => void;
+}) {
+  const PERIODS = ["이번 주", "다음 주", "이번 달", "다음 달"];
+  const [period, setPeriod] = useState("다음 주");
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(members.map((m) => m.id)));
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const none = members.filter((m) => !counts.get(m.id));
+  const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  async function send() {
+    if (picked.size === 0) { setErr("받을 사람을 골라 주세요."); return; }
+    setBusy(true); setErr("");
+    try {
+      const r = await fetch("/api/personal-events/remind", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userIds: Array.from(picked), period, message }) });
+      const d = await r.json().catch(() => ({} as any));
+      if (!r.ok) { setErr(d.error ?? "보내지 못했어요."); return; }
+      onSent(d.sent ?? picked.size);
+    } catch { setErr("연결이 끊겼어요. 다시 해 주세요."); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal modal-sm" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="개인 일정 등록 요청">
+        <h2 className="modal-title">개인 일정 등록 요청</h2>
+        <p className="pe-hint" style={{ marginTop: 0 }}>고른 사람에게 “내 캘린더에 개인 일정을 올려 주세요” 알림이 가요 (앱 알림 · 텔레그램).</p>
+
+        <div className="field">
+          <label>언제 일정</label>
+          <div className="tb-remind-chips">
+            {PERIODS.map((p) => (
+              <button type="button" key={p} className={`chip chip-btn${period === p ? " sel" : ""}`} aria-pressed={period === p} onClick={() => setPeriod(p)}>{p}</button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field">
+          <label>받는 사람 <em className="tf-label-sub">{picked.size}명 · 숫자는 {monthLabel || "이 달"}에 올린 개인 일정</em></label>
+          <div className="tb-remind-quick">
+            <button type="button" className="btn btn-line btn-sm" onClick={() => setPicked(new Set(members.map((m) => m.id)))}>모두</button>
+            <button type="button" className="btn btn-line btn-sm" disabled={none.length === 0} onClick={() => setPicked(new Set(none.map((m) => m.id)))}>일정 없는 사람만 ({none.length})</button>
+            <button type="button" className="btn btn-line btn-sm" onClick={() => setPicked(new Set())}>모두 빼기</button>
+          </div>
+          {members.length === 0 ? <p className="pe-hint">보낼 수 있는 과원이 없어요.</p> : (
+            <ul className="tb-remind-list">
+              {members.map((m) => {
+                const n = counts.get(m.id) ?? 0;
+                return (
+                  <li key={m.id}>
+                    <button type="button" role="checkbox" aria-checked={picked.has(m.id)} className={`tb-remind-row${picked.has(m.id) ? " on" : ""}`} onClick={() => toggle(m.id)}>
+                      <span className="tb-remind-check" aria-hidden>{picked.has(m.id) ? "✓" : ""}</span>
+                      <span className="tb-remind-name">{m.name}<small>{m.role === "vice_leader" ? "부과장" : "과원"}</small></span>
+                      <span className={`tb-remind-n${n === 0 ? " zero" : ""}`}>{n === 0 ? "일정 없음" : `${n}건`}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <div className="field">
+          <label>한마디 (선택)</label>
+          <input value={message} maxLength={300} onChange={(e) => setMessage(e.target.value)} placeholder="예: 금요일까지 올려 주세요" />
+        </div>
+
+        {err && <p className="form-error" role="alert">{err}</p>}
+        <div className="modal-actions">
+          <button type="button" className="btn btn-line" onClick={onClose}>닫기</button>
+          <button type="button" className="btn btn-primary" disabled={busy || picked.size === 0} onClick={send}>{busy ? "보내는 중…" : `${picked.size}명에게 보내기`}</button>
+        </div>
       </div>
     </div>
   );

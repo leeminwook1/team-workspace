@@ -4423,3 +4423,18 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .ev-closed-toggle { background: none; border: 0; padding: 0; font-family: inherit; text-align: left; display: flex; align-items: center; gap: 8px; width: calc(100% - 4px); cursor: pointer; }
 .ev-closed-toggle span { margin-left: auto; font-size: 12.5px; font-weight: 700; color: var(--primary); }
 .ev-closed-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
+
+/* 과원 일정 — 개인 일정 등록 요청 (과장) */
+.tb-remind-done { color: var(--primary); font-size: 13px; font-weight: 700; margin: 0 0 10px; }
+.tb-remind-chips, .tb-remind-quick { display: flex; gap: 6px; flex-wrap: wrap; }
+.tb-remind-quick { margin-bottom: 8px; }
+.tb-remind-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow-y: auto; }
+.tb-remind-row { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.tb-remind-row.on { border-color: var(--primary); background: var(--accent-soft); }
+.tb-remind-row:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.tb-remind-check { flex: none; width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--line-strong, #cbd5e1); display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #fff; background: var(--surface); }
+.tb-remind-row.on .tb-remind-check { background: var(--primary); border-color: var(--primary); }
+.tb-remind-name { flex: 1; min-width: 0; font-size: 14px; color: var(--ink); }
+.tb-remind-name small { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--ink-faint); }
+.tb-remind-n { flex: none; font-size: 12px; font-weight: 700; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.tb-remind-n.zero { color: var(--danger); }
