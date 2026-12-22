@@ -2478,7 +2478,7 @@ a { color: inherit; text-decoration: none; }
   padding: 1px 2px 1px 3px; border-left: 2px solid; border-radius: 3px;
   white-space: nowrap; overflow: hidden; text-overflow: clip; text-align: left;
 }
-.mc-evbar.done { background: var(--line) !important; color: var(--ink-faint) !important; }
+/* 끝난 일정 — 과 색은 연하게 두고 ✓만 붙인다 (색은 CalendarView에서) */
 .mc-evbar.done::before { content: "✓"; margin-right: 1px; }
 /* 과원 일정 모바일 — 시간(위) + 이름(아래) 두 줄 */
 .mc-evbar.tb2 { display: flex; flex-direction: column; padding-top: 1px; padding-bottom: 1px; }
@@ -2636,7 +2636,7 @@ a { color: inherit; text-decoration: none; }
   background: var(--danger-soft); padding: 1px 4px; border-radius: 4px;
 }
 /* 완료 — 월 달력 칸과 "+N개" 하루 목록 창(팝오버) 모두 */
-/* 끝난 일정 — 흐리게 지우지 않고 회색 칩 + ✓ (CalendarView eventContent) */
+/* 끝난 일정 — 과 색은 연하게 두고 ✓만 붙인다 (CalendarView eventContent) */
 
 /* 주말 색상 (일=빨강, 토=파랑) */
 .fc .fc-day-sun .fc-daygrid-day-number, .fc .fc-col-header-cell.fc-day-sun .fc-col-header-cell-cushion { color: #e5484d; }
