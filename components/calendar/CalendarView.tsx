@@ -541,10 +541,10 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
               <span
                 className={`ev1c${p.names?.length ? " has-names" : ""}`}
                 style={p.done
-                  ? { background: `color-mix(in srgb, ${color} 8%, transparent)`, borderLeft: `3px solid color-mix(in srgb, ${color} 45%, transparent)` }
+                  ? { background: "var(--line)", borderLeft: `3px solid ${color}` }
                   : { background: `color-mix(in srgb, ${color} 16%, transparent)`, borderLeft: `3px solid ${color}` }}
               >
-                <span className="ev1c-t" style={{ color: p.done ? `color-mix(in srgb, ${color} 40%, var(--ink-soft))` : `color-mix(in srgb, ${color} 50%, var(--ink))` }}>{p.done ? "✓ " : ""}{arg.event.title}</span>
+                <span className="ev1c-t" style={{ color: p.done ? "var(--ink-faint)" : `color-mix(in srgb, ${color} 50%, var(--ink))` }}>{p.done ? "✓ " : ""}{arg.event.title}</span>
                 {!!p.linkN && <b className="ev1c-link" title={`${p.linkN}개 과가 같은 일정`}>🔗{p.linkN}</b>}
                 {p.rsvp && <RsvpBadge r={p.rsvp} compact />}
                 {p.urgent && !p.done && <b className="ev1c-urgent">긴급</b>}
@@ -810,7 +810,7 @@ function MobileMonthCal({ monthDate, tasks, selected, onSelect, onTaskClick, onA
               <span className={`mc-num${c.wd === 0 ? " sun" : c.wd === 6 ? " sat" : ""}`}>{c.num}</span>
               {/* 제목 막대 최대 2개 + 나머지 개수 — 날짜를 안 눌러도 무슨 일정인지 보이게 */}
               {list.slice(0, 2).map((t) => (
-                <span key={t.id} className={`mc-evbar${t.status === "done" || t.pastDone ? " done" : ""}${t.certainty && t.certainty !== "confirmed" ? " tentative" : ""}`} style={t.status === "done" || t.pastDone ? { background: taskColor(t) + "14", color: `color-mix(in srgb, ${taskColor(t)} 40%, var(--ink-soft))`, borderLeftColor: taskColor(t) + "73" } : { background: taskColor(t) + "2b", color: `color-mix(in srgb, ${taskColor(t)} 50%, var(--ink))`, borderLeftColor: taskColor(t) }}>
+                <span key={t.id} className={`mc-evbar${t.status === "done" || t.pastDone ? " done" : ""}${t.certainty && t.certainty !== "confirmed" ? " tentative" : ""}`} style={t.status === "done" || t.pastDone ? { background: "var(--line)", color: "var(--ink-faint)", borderLeftColor: taskColor(t) } : { background: taskColor(t) + "2b", color: `color-mix(in srgb, ${taskColor(t)} 50%, var(--ink))`, borderLeftColor: taskColor(t) }}>
                   {t.title}
                 </span>
               ))}

@@ -2478,7 +2478,7 @@ a { color: inherit; text-decoration: none; }
   padding: 1px 2px 1px 3px; border-left: 2px solid; border-radius: 3px;
   white-space: nowrap; overflow: hidden; text-overflow: clip; text-align: left;
 }
-/* 끝난 일정 — 과 색은 연하게 두고 ✓만 붙인다 (색은 CalendarView에서) */
+/* 끝난 일정 — 회색 칩 + ✓, 왼쪽 띠만 과 색 (색은 CalendarView에서) */
 .mc-evbar.done::before { content: "✓"; margin-right: 1px; }
 /* 과원 일정 모바일 — 시간(위) + 이름(아래) 두 줄 */
 .mc-evbar.tb2 { display: flex; flex-direction: column; padding-top: 1px; padding-bottom: 1px; }
