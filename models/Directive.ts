@@ -35,6 +35,8 @@ const DirectiveSchema = new Schema(
     readAt: { type: Date, default: null }, // (이전 방식) 과장 열람 시각 — 지금은 과원별 assignments.readAt
     readBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     doneAt: { type: Date, default: null }, // 완료 처리 시각 — 처리 소요 리포트용
+    // 행사 마일스톤 담당으로 생긴 TODO — 완료가 마일스톤 ✓와 같이 움직인다 (lib/milestoneTodo.ts)
+    milestone: { eventId: { type: Schema.Types.ObjectId, ref: "Event", default: null }, msId: { type: Schema.Types.ObjectId, default: null } },
   },
   { timestamps: true }
 );

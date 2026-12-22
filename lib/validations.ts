@@ -129,6 +129,8 @@ const eventMilestoneSchema = z.object({
   round: z.string().max(6).optional().default(""),
   mtype: z.enum(["", "check", "rehearsal", "meeting", "deadline"]).optional().default(""),
   visibility: z.enum(["all", "leads", "me"]).optional().default("all"),
+  teamId: objectId.nullable().optional(), // 담당 과
+  assigneeId: objectId.nullable().optional(), // 담당자 — 그 사람의 TODO로 들어간다
 });
 const eventItemSchema = z.object({
   id: z.string().optional(), // 기존 항목이면 _id 유지

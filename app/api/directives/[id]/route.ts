@@ -1,4 +1,5 @@
 import { connectDB } from "@/lib/mongodb";
+import { milestoneFromDirective, unlinkMilestone } from "@/lib/milestoneTodo";
 import { Directive } from "@/models/Directive";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { canManageDirective, canEditDirective } from "@/lib/permissions";
@@ -89,6 +90,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   await dir.save();
   await touchChanged("directive"); // 상태·분배 변경은 로그를 안 남기므로 직접 신호
+  if (dir.milestone?.msId && d.status !== undefined) await milestoneFromDirective(dir); // 행사 마일스톤 ✓도 같이
   if (added.length) {
     await notify(added, {
       type: "directive",
@@ -114,6 +116,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   }
 
   await Directive.deleteOne({ _id: params.id });
+  await unlinkMilestone(dir); // 행사 마일스톤 담당으로 생긴 TODO면 그 담당도 비운다
   await logActivity({ actorId: user.id, actorName: user.name, action: "delete", targetType: "directive", targetTitle: dir.title });
   return json({ deleted: true });
 }

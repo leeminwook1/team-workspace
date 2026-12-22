@@ -87,6 +87,8 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   const confirm = useConfirm();
   const { data: session } = useSession();
   const myId = session?.user?.id;
+  // 마일스톤 담당자(= 그 사람의 TODO)를 남에게 정할 수 있는 사람 — TODO를 보낼 수 있는 직급
+  const canAssignTodo = ["admin", "manager", "deputy", "secretary", "leader", "vice_leader"].includes(String((session?.user as any)?.role ?? ""));
   const [ev, setEv] = useState<EventFull | null>(null);
   const [loading, setLoading] = useState(true);
   const [mineOnly, setMineOnly] = useState(false);
@@ -235,7 +237,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   }
   function saveMilestones(rows: Milestone[]) {
     setEv((prev) => (prev ? { ...prev, milestones: rows } : prev));
-    patchEvent({ milestones: rows.map((m) => ({ id: m.id || undefined, title: m.title, offset: m.offset, date: m.offset === null ? m.date : null, done: m.done, time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "", visibility: m.visibility ?? "all" })) });
+    patchEvent({ milestones: rows.map((m) => ({ id: m.id || undefined, title: m.title, offset: m.offset, date: m.offset === null ? m.date : null, done: m.done, time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "", visibility: m.visibility ?? "all", teamId: m.teamId ?? null, assigneeId: m.assignee?.id ?? null })) });
   }
 
   function setStatus(item: Item, status: Item["status"]) {
@@ -416,6 +418,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
       <EventShareBar ev={ev} allTeams={allTeams} canJoin={canJoin} pickTeam={pickTeam} onChanged={load} />
 
       <MilestonesCard milestones={ev.milestones ?? []} eventDate={ev.eventDate} type={ev.type ?? ""} canEdit={canManage}
+        teams={ev.teams} canAssign={canAssignTodo} myId={myId ?? ""}
         onSave={saveMilestones} onTemplate={applyTemplate} />
 
       {/* 세부 행사 — 큰 행사 안의 작은 행사들 (한 단계) */}

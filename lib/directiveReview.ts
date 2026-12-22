@@ -53,6 +53,7 @@ export async function applyReview(dir: any, review: "approve" | "reject", note: 
     await notify(people, { type: "directive", title: `↩ 다시 요청 — ${dir.title}`, body: note ? `${byName}: ${note}` : `${byName}님이 다시 확인을 요청했어요.`, link: `/directives?q=${encodeURIComponent(dir.title)}` });
   }
   await touchChanged("directive");
+  if (dir.milestone?.msId) await (await import("./milestoneTodo")).milestoneFromDirective(dir); // 다시 요청하면 마일스톤 ✓도 풀린다
   return null;
 }
 

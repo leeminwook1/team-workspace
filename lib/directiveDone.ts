@@ -24,6 +24,7 @@ export async function setMyDirectiveDone(dir: any, user: SessionUser, done: bool
   }
   await dir.save();
   await touchChanged("directive");
+  if (dir.milestone?.msId) await (await import("./milestoneTodo")).milestoneFromDirective(dir); // 행사 마일스톤 ✓도 같이
   if (done && dir.status === "review") {
     await sendReviewRequest(dir, user.name ?? "");
   } else if (done && String(dir.createdBy) !== user.id) {

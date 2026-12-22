@@ -1,0 +1,111 @@
+import { Types } from "mongoose";
+import { Directive } from "@/models/Directive";
+import { Event } from "@/models/Event";
+import { User } from "@/models/User";
+import { milestoneDate } from "./eventTemplates";
+import { boardTeamId } from "./dept";
+import { notifyDirectiveAssignees } from "./directiveDone";
+import { touchChanged } from "./changes";
+import type { SessionUser } from "./permissions";
+
+// 마일스톤 담당자 ↔ TODO — 행사 마일스톤에 담당자를 정하면 그 사람의 TODO로 들어간다.
+//  · 담당자 지정 → TODO 하나 생김(마감 = 마일스톤 날짜). 담당자를 바꾸면 TODO도 새 사람에게, 빼거나 마일스톤을 지우면 TODO도 지움(끝난 것은 남김)
+//  · 마일스톤 이름·날짜를 바꾸면 TODO 제목·마감도 같이
+//  · 완료는 양쪽이 같이 움직인다 — 마일스톤 ✓ → TODO 완료 / TODO 완료 → 마일스톤 ✓ (milestoneFromDirective)
+//  · 내가 나를 담당자로 = 직접 할 일(self), 남을 지정 = 맡긴 일(완료하면 확인 대기 없이 바로 마일스톤 ✓)
+
+const KST = 9 * 3600_000;
+const todoTitle = (ev: any, m: any) => `◆ ${m.title} — ${ev.title}`.slice(0, 200);
+/** TODO 마감은 날짜만 (UTC 자정) — 마일스톤 날짜의 한국 날짜로 */
+function dueOf(ev: any, m: any): Date | null {
+  const d = milestoneDate(m, ev.eventDate);
+  if (!d) return null;
+  const k = new Date(d.getTime() + KST);
+  return new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()));
+}
+
+/** 행사 저장 뒤 — 마일스톤 담당자에 맞춰 TODO 만들기·고치기·지우기. removed = 이번 저장으로 사라진 마일스톤의 TODO id들.
+ *  ev는 mongoose 문서 (directiveId를 적어 넣고 필요하면 다시 저장한다) */
+export async function syncMilestoneTodos(ev: any, user: SessionUser, removed: string[] = []) {
+  let dirty = false, touched = false;
+  // 지워진 마일스톤의 TODO — 아직 안 끝난 것만 지운다
+  if (removed.length) {
+    const r = await Directive.deleteMany({ _id: { $in: removed }, status: { $ne: "done" } });
+    await Directive.updateMany({ _id: { $in: removed } }, { $unset: { milestone: 1 } });
+    if (r.deletedCount) touched = true;
+  }
+  const ms: any[] = ev.milestones ?? [];
+  const need = ms.filter((m) => m.assigneeId || m.directiveId);
+  if (need.length === 0) { if (touched) await touchChanged("directive"); return; }
+  const dirs: any[] = await Directive.find({ _id: { $in: need.map((m) => m.directiveId).filter(Boolean) } });
+  const byId = new Map(dirs.map((d) => [String(d._id), d]));
+  const people: any[] = await User.find({ _id: { $in: need.map((m) => m.assigneeId).filter(Boolean) } }).select("teamId").lean();
+  const teamOf = new Map(people.map((p) => [String(p._id), p.teamId ? String(p.teamId) : ""]));
+  const board = await boardTeamId();
+
+  for (const m of ms) {
+    const want = m.assigneeId ? String(m.assigneeId) : "";
+    const dir = m.directiveId ? byId.get(String(m.directiveId)) : null;
+    if (!want) {
+      // 담당자를 뺐다 — TODO도 뺀다 (끝난 것은 기록으로 남기고 연결만 끊음)
+      if (m.directiveId) {
+        if (dir && dir.status !== "done") await Directive.deleteOne({ _id: dir._id });
+        else if (dir) await Directive.updateOne({ _id: dir._id }, { $unset: { milestone: 1 } });
+        m.directiveId = null; dirty = true; touched = true;
+      }
+      continue;
+    }
+    const teamId = m.teamId ? String(m.teamId) : teamOf.get(want) || (board ? String(board) : "") || String(ev.teamIds?.[0] ?? "");
+    if (!teamId) continue;
+    const title = todoTitle(ev, m), due = dueOf(ev, m), self = want === user.id;
+    const same = dir && (dir.assignments ?? []).length === 1 && String(dir.assignments[0].userId) === want;
+    if (!dir || !same) {
+      // 새로 만들기 (담당자가 바뀌었으면 옛 TODO는 지우고 새 사람에게)
+      if (dir) await Directive.deleteOne({ _id: dir._id });
+      const created = await Directive.create({
+        title, body: `행사 「${ev.title}」 마일스톤이에요. 끝내면 행사 화면의 마일스톤도 완료로 바뀌어요.`,
+        teamId, createdBy: user.id, dueDate: due, kind: self ? "self" : "delegate",
+        status: m.done ? "done" : "todo", doneAt: m.done ? new Date() : null,
+        assignments: [{ userId: want, note: "", done: !!m.done, doneAt: m.done ? new Date() : null, ...(self ? { readAt: new Date() } : {}) }],
+        milestone: { eventId: ev._id, msId: m._id },
+      });
+      m.directiveId = created._id; dirty = true; touched = true;
+      if (!m.done) await notifyDirectiveAssignees(user, created, [{ userId: want, note: "" }], `행사 「${ev.title}」 마일스톤`);
+      continue;
+    }
+    // 있던 TODO — 제목·마감·완료를 마일스톤에 맞춘다
+    let ch = false;
+    if (dir.title !== title) { dir.title = title; ch = true; }
+    if ((dir.dueDate ? +dir.dueDate : 0) !== (due ? +due : 0)) { dir.dueDate = due; ch = true; }
+    const a = dir.assignments[0];
+    if (m.done && dir.status !== "done") { a.done = true; a.doneAt = a.doneAt ?? new Date(); dir.status = "done"; dir.doneAt = new Date(); ch = true; }
+    else if (!m.done && (dir.status === "done" || dir.status === "review" || a.done)) { a.done = false; a.doneAt = null; dir.status = "todo"; dir.doneAt = null; ch = true; }
+    if (ch) { await dir.save(); touched = true; }
+  }
+  if (dirty) { ev.markModified("milestones"); await ev.save(); }
+  if (touched) await touchChanged("directive");
+}
+
+/** TODO 쪽에서 완료·취소 → 마일스톤 ✓도 같이. 받은 사람이 완료하면 바로 ✓ (확인 대기를 기다리지 않는다) */
+export async function milestoneFromDirective(dir: any) {
+  const link = dir?.milestone;
+  if (!link?.eventId || !link?.msId) return;
+  const as: any[] = dir.assignments ?? [];
+  const done = dir.status === "done" || (as.length > 0 && as.every((a) => a.done));
+  const r = await Event.updateOne(
+    { _id: link.eventId, milestones: { $elemMatch: { _id: link.msId, done: !done } } },
+    { $set: { "milestones.$.done": done, "milestones.$.doneAt": done ? new Date() : null } },
+  );
+  if (r.modifiedCount) await touchChanged("event");
+}
+
+/** TODO를 지우면 — 마일스톤의 담당자·연결을 비운다 (다음 저장 때 TODO가 다시 생기지 않게) */
+export async function unlinkMilestone(dir: any) {
+  const link = dir?.milestone;
+  if (!link?.eventId || !link?.msId) return;
+  await Event.updateOne(
+    { _id: link.eventId, "milestones._id": new Types.ObjectId(String(link.msId)) },
+    { $set: { "milestones.$.assigneeId": null, "milestones.$.directiveId": null } },
+  );
+  await touchChanged("event");
+}

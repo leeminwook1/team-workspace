@@ -10,7 +10,7 @@ import { EVENT_STAGES, EVENT_TEMPLATES, EVENT_TYPES, type EventStage, type Event
 
 type Team = { id: string; name: string; color: string };
 type Item = { id: string; title: string; status: "todo" | "doing" | "hold" | "review" | "done"; teamId?: string | null; assignee: { id: string; name: string } | null; dueDate: string | null; note: string; ownerId?: string | null; visibility?: "all" | "leads" | "me" };
-export type Milestone = { id: string; title: string; offset: number | null; date: string | null; done: boolean; time?: string; round?: string; mtype?: "" | "check" | "rehearsal" | "meeting" | "deadline"; visibility?: "all" | "leads" | "me" };
+export type Milestone = { id: string; title: string; offset: number | null; date: string | null; done: boolean; time?: string; round?: string; mtype?: "" | "check" | "rehearsal" | "meeting" | "deadline"; visibility?: "all" | "leads" | "me"; teamId?: string | null; assignee?: { id: string; name: string } | null };
 export const MTYPE: Record<string, { label: string; color: string }> = {
   check: { label: "점검", color: "#f0466e" }, rehearsal: { label: "리허설", color: "#7c5cff" },
   meeting: { label: "회의", color: "#12b3a6" }, deadline: { label: "마감", color: "#e8951b" },
@@ -77,8 +77,9 @@ export function TeamProgress({ teams, items, onPick }: { teams: Team[]; items: I
 }
 
 /* ── 마일스톤 — 행사 흐름의 중간 목표 (행사일 기준 D-n이면 행사일을 옮기면 같이 움직인다) ── */
-export function MilestonesCard({ milestones, eventDate, type, canEdit, onSave, onTemplate }: {
+export function MilestonesCard({ milestones, eventDate, type, canEdit, onSave, onTemplate, teams = [], canAssign = false, myId = "" }: {
   milestones: Milestone[]; eventDate: string | null; type: string; canEdit: boolean;
+  teams?: { id: string; name: string; color?: string }[]; canAssign?: boolean; myId?: string; // 담당 과·담당자 (담당자 = 그 사람의 TODO)
   onSave: (rows: Milestone[]) => void; onTemplate: (t: EventType) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -122,6 +123,11 @@ export function MilestonesCard({ milestones, eventDate, type, canEdit, onSave, o
                   {m.round && <b className="evp-ms-round">{m.round}</b>}{m.title}
                   {m.visibility && m.visibility !== "all" && <em className="evp-vis">{m.visibility === "me" ? "🔒" : "👔"}</em>}
                   {m.mtype && MTYPE[m.mtype] && <em className="evp-ms-type" style={{ color: MTYPE[m.mtype].color, background: `color-mix(in srgb, ${MTYPE[m.mtype].color} 12%, transparent)` }}>{MTYPE[m.mtype].label}</em>}
+                  {(m.assignee || m.teamId) && (
+                    <em className="evp-ms-who" title={m.assignee ? "담당자의 TODO에도 들어 있어요" : undefined}>
+                      {m.assignee ? `👤 ${m.assignee.name}` : ""}{m.assignee && m.teamId ? " · " : ""}{m.teamId ? teams.find((t) => t.id === m.teamId)?.name ?? "" : ""}
+                    </em>
+                  )}
                 </span>
                 <span className="evp-ms-when">
                   {m.date ? md(m.date) : "날짜 미정"}{m.time ? ` ${m.time}` : ""}
@@ -135,12 +141,29 @@ export function MilestonesCard({ milestones, eventDate, type, canEdit, onSave, o
         </ol>
       )}
       {!eventDate && milestones.some((m) => m.offset !== null) && <p className="evp-hint">행사일을 정하면 D-n 마일스톤의 날짜가 정해져요.</p>}
-      {open && <MilestonesModal initial={milestones} eventDate={eventDate} onClose={() => setOpen(false)} onSave={(rows) => { setOpen(false); onSave(rows); }} />}
+      {open && <MilestonesModal initial={milestones} eventDate={eventDate} teams={teams} canAssign={canAssign} myId={myId} onClose={() => setOpen(false)} onSave={(rows) => { setOpen(false); onSave(rows); }} />}
     </section>
   );
 }
 
-function MilestonesModal({ initial, eventDate, onClose, onSave }: { initial: Milestone[]; eventDate: string | null; onClose: () => void; onSave: (rows: Milestone[]) => void }) {
+function MilestonesModal({ initial, eventDate, onClose, onSave, teams, canAssign, myId }: {
+  initial: Milestone[]; eventDate: string | null; onClose: () => void; onSave: (rows: Milestone[]) => void;
+  teams: { id: string; name: string }[]; canAssign: boolean; myId: string;
+}) {
+  // 담당자 후보 — 과를 고르면 그 과 사람, 안 고르면 행사에 들어온 과 전체 + 부장단 (과별로 한 번만 불러온다)
+  const [people, setPeople] = useState<Record<string, { id: string; name: string }[]>>({});
+  const loadPeople = (key: string) => {
+    if (people[key]) return;
+    setPeople((p) => ({ ...p, [key]: [] }));
+    const get = (u: string) => fetch(u).then((r) => (r.ok ? r.json() : { users: [] })).then((d) => (d.users ?? []) as any[]).catch(() => [] as any[]);
+    const urls = key === "" ? [...teams.map((t) => `/api/users?team=${t.id}`), "/api/users?board=1"] : [`/api/users?team=${key}`];
+    Promise.all(urls.map(get)).then((ls) => {
+      const seen = new Set<string>();
+      const list = ls.flat().filter((u) => u.role !== "admin" && !seen.has(u.id) && seen.add(u.id)).map((u) => ({ id: u.id as string, name: u.name as string }));
+      setPeople((p) => ({ ...p, [key]: list }));
+    });
+  };
+  useEffect(() => { loadPeople(""); initial.forEach((m) => m.teamId && loadPeople(m.teamId)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [rows, setRows] = useState<Milestone[]>(initial.length ? initial : [{ id: "", title: "", offset: eventDate ? -7 : null, date: null, done: false }]);
   const [err, setErr] = useState("");
   const set = (i: number, p: Partial<Milestone>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...p } : r)));
@@ -189,9 +212,30 @@ function MilestonesModal({ initial, eventDate, onClose, onSave }: { initial: Mil
                 <option value="all">👀 전체</option><option value="leads">👔 과장까지</option><option value="me">🔒 나만</option>
               </select>
             </div>
+            <div className="evp-ms-extra evp-ms-assign">
+              {teams.length > 0 && (
+                <select value={r.teamId ?? ""} aria-label="담당 과" onChange={(e) => {
+                  const t = e.target.value || null;
+                  if (t) loadPeople(t);
+                  set(i, { teamId: t, assignee: null }); // 과를 바꾸면 담당자는 다시 고른다
+                }}>
+                  <option value="">담당 과 없음</option>
+                  {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              )}
+              <select value={r.assignee?.id ?? ""} aria-label="담당자" onChange={(e) => {
+                const u = (people[r.teamId ?? ""] ?? []).find((x) => x.id === e.target.value);
+                set(i, { assignee: u ? { id: u.id, name: u.name } : null });
+              }}>
+                <option value="">👤 담당자 없음</option>
+                {(people[r.teamId ?? ""] ?? []).filter((u) => canAssign || u.id === myId || u.id === r.assignee?.id).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                {r.assignee && !(people[r.teamId ?? ""] ?? []).some((u) => u.id === r.assignee!.id) && <option value={r.assignee.id}>{r.assignee.name}</option>}
+              </select>
+            </div>
           </div>
         ))}
         {rows.length < 40 && <button type="button" className="pe-more" onClick={() => setRows((rs) => [...rs, { id: "", title: "", offset: eventDate ? -7 : null, date: eventDate ? null : new Date().toISOString(), done: false }])}>+ 마일스톤 추가</button>}
+        <p className="evp-hint" style={{ marginTop: 8 }}>👤 담당자를 정하면 그 사람의 <b>TODO</b>에 들어가고 알림이 가요 (마감 = 마일스톤 날짜). TODO를 끝내면 마일스톤도 ✓, 마일스톤을 ✓ 하면 TODO도 끝나요.</p>
         {err && <p className="err-msg">{err}</p>}
         <div className="modal-actions">
           <button type="button" className="btn btn-line" onClick={onClose}>취소</button>

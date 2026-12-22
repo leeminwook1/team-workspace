@@ -1,4 +1,5 @@
 import { connectDB } from "@/lib/mongodb";
+import { Directive } from "@/models/Directive";
 import { Event } from "@/models/Event";
 import "@/models/Team";
 import "@/models/User";
@@ -14,6 +15,8 @@ import { EVENT_TEMPLATES, milestoneDate } from "@/lib/eventTemplates";
 import { canSeeItem, cleanVis } from "@/lib/itemVisibility";
 import { filterValidAssignees } from "@/lib/assignees";
 import type { SessionUser } from "@/lib/permissions";
+import { canCreateDirective } from "@/lib/permissions";
+import { syncMilestoneTodos } from "@/lib/milestoneTodo";
 
 function serializeFull(e: any, u?: SessionUser) {
   const see = (it: any) => !u || canSeeItem(u, it);
@@ -76,6 +79,8 @@ function serializeFull(e: any, u?: SessionUser) {
     milestones: (e.milestones ?? []).filter(see).map((m: any) => ({
       id: String(m._id), title: m.title, offset: m.offset ?? null, done: !!m.done,
       time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "", visibility: m.visibility ?? "all",
+      teamId: m.teamId ? String(m.teamId) : null,
+      assignee: m.assigneeId ? { id: String(m.assigneeId._id ?? m.assigneeId), name: m.assigneeId.name ?? "" } : null,
       date: milestoneDate(m, e.eventDate)?.toISOString() ?? null,
     })).sort((a: any, b: any) => (a.date ?? "9").localeCompare(b.date ?? "9")),
   };
@@ -91,6 +96,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   const ev: any = await Event.findById(params.id)
     .populate("teamIds", "name color")
     .populate("items.assigneeId", "name")
+    .populate("milestones.assigneeId", "name")
     .populate("positions.userIds", "name")
     .populate("managerId", "name")
     .populate("files.uploadedBy", "name")
@@ -151,13 +157,16 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       (d.endDate !== undefined && t(d.endDate) !== t(ev.endDate)) ||
       (d.prepStart !== undefined && t(d.prepStart) !== t(ev.prepStart)) ||
       (d.location !== undefined && d.location !== (ev.location ?? "")) ||
+      (d.description !== undefined && d.description !== (ev.description ?? "")) ||
+      (d.meetTime !== undefined && d.meetTime !== (ev.meetTime ?? "")) ||
+      (d.meetPlace !== undefined && d.meetPlace !== (ev.meetPlace ?? "")) ||
       (d.type !== undefined && d.type !== (ev.type ?? "")) ||
       (d.color !== undefined && d.color !== (ev.color ?? "")) ||
       (d.ongoing !== undefined && d.ongoing !== !!ev.ongoing) ||
       (d.onHold !== undefined && d.onHold !== !!ev.onHold) ||
       (d.stage !== undefined && d.stage !== (ev.stage ?? "plan")) ||
       (d.managerId !== undefined && String(d.managerId ?? "") !== String(ev.managerId ?? ""));
-    if (changed) return json({ error: "행사 제목·날짜·장소·단계·종료처럼 기본 정보는 주관 과·부장단만 바꿀 수 있어요. 우리 과 할 일·포지션·식순·문서는 고칠 수 있어요." }, 403);
+    if (changed) return json({ error: "행사 제목·날짜·장소·단계·종료처럼 기본 정보(설명·집결 시간·장소 포함)는 주관 과·부장단만 바꿀 수 있어요. 우리 과 할 일·포지션·식순·문서는 고칠 수 있어요." }, 403);
   }
   // 동시 편집 — 화면을 불러온 뒤 다른 사람이 할 일·식순·포지션·마일스톤을 고쳤으면 통째 저장으로 덮어쓰지 않는다
   // (내가 연달아 고친 것은 괜찮다 — 마지막으로 고친 사람이 나면 통과)
@@ -209,19 +218,31 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (d.managerId) ids.add(d.managerId);
     for (const p of d.positions ?? []) for (const u of p.userIds ?? []) ids.add(u);
     for (const it of d.items ?? []) if (it.assigneeId) ids.add(it.assigneeId);
+    for (const m of d.milestones ?? []) if (m.assigneeId) ids.add(m.assigneeId);
     const evTeamIds = (ev.teamIds ?? []).map(String);
     if (ids.size && evTeamIds.length) { // 과 없는 행사는 예전처럼
       const okIds = new Set(await filterValidAssignees(Array.from(ids).filter((x) => mongoose.isValidObjectId(x)), evTeamIds, { board: true }));
       // 이미 들어 있던 사람은 그대로 허용 (예전 데이터·과를 옮긴 사람 때문에 저장이 막히지 않게)
       for (const p of ev.positions ?? []) for (const u of p.userIds ?? []) okIds.add(String(u));
       for (const it of ev.items ?? []) if (it.assigneeId) okIds.add(String(it.assigneeId));
+      for (const m of ev.milestones ?? []) if (m.assigneeId) okIds.add(String(m.assigneeId));
       if (prevManagerId) okIds.add(prevManagerId);
       const bad = Array.from(ids).filter((x) => !okIds.has(x));
       if (bad.length) return json({ error: "이 행사에 합류한 과 사람만 지정할 수 있어요." }, 400);
     }
   }
   // 마일스톤 — 통째로 갱신 (_id 유지). 행사일 기준(offset)이 아니면 날짜를 직접
+  let removedTodos: string[] = [];
   if (d.milestones !== undefined) {
+    // 담당자 = 그 사람의 TODO가 된다 — 남에게 맡기는 것은 TODO를 보낼 수 있는 사람(과장·부과장·부장단)만, 그 외는 자기 자신만
+    const prevAssignee = new Map((ev.milestones ?? []).map((m: any) => [String(m._id), m.assigneeId ? String(m.assigneeId) : ""]));
+    if (!canCreateDirective(user) && d.milestones.some((m) => m.assigneeId && m.assigneeId !== user.id && m.assigneeId !== (m.id ? prevAssignee.get(m.id) : ""))) {
+      return json({ error: "마일스톤 담당자는 과장·부과장·부장단이 정할 수 있어요. (자기 자신은 누구나)" }, 403);
+    }
+    const prevDir = new Map((ev.milestones ?? []).map((m: any) => [String(m._id), m.directiveId ?? null]));
+    const keepIds = new Set(d.milestones.map((m) => m.id).filter(Boolean) as string[]);
+    removedTodos = (ev.milestones ?? []).filter((m: any) => m.directiveId && canSeeItem(user, m) && !keepIds.has(String(m._id))).map((m: any) => String(m.directiveId));
+    const evTeamSet = new Set((ev.teamIds ?? []).map(String));
     const prevDone = new Map((ev.milestones ?? []).map((m: any) => [String(m._id), m.doneAt]));
     const prevBy = new Map((ev.milestones ?? []).map((m: any) => [String(m._id), m.createdBy ?? null]));
     const hiddenMs = (ev.milestones ?? []).filter((m: any) => !canSeeItem(user, m)).map((m: any) => (m.toObject ? m.toObject() : m));
@@ -235,6 +256,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "",
       doneAt: m.done ? (m.id ? prevDone.get(m.id) ?? new Date() : new Date()) : null,
       visibility: cleanVis(m.visibility), createdBy: (m.id ? prevBy.get(m.id) : null) ?? user.id,
+      teamId: m.teamId && (evTeamSet.size === 0 || evTeamSet.has(m.teamId)) ? m.teamId : null,
+      assigneeId: m.assigneeId || null,
+      directiveId: (m.id ? prevDir.get(m.id) : null) ?? null, // 연결된 TODO는 서버가 관리 (보낸 값은 안 믿는다)
     }))];
   }
   // 템플릿 더하기 — 이미 있는 이름은 건너뛰고, 할 일은 내 과(부장단은 첫 과)로
@@ -344,6 +368,10 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
 
   await ev.save();
+  // 마일스톤 담당자 → 그 사람의 TODO (이름·날짜·완료도 같이 맞춘다. 행사일을 옮겨 D-n 날짜가 바뀐 경우 포함)
+  if (removedTodos.length || (ev.milestones ?? []).some((m: any) => m.assigneeId || m.directiveId)) {
+    try { await syncMilestoneTodos(ev, user, removedTodos); } catch (e) { console.error("[milestone todo]", (e as Error)?.message); }
+  }
 
   // 알림 — 포지션 배정 + 할 일 담당자 신규 지정
   const dateLabel = ev.eventDate ? (() => { const k = new Date(new Date(ev.eventDate).getTime() + 9 * 3600_000); return ` (${k.getUTCMonth() + 1}/${k.getUTCDate()})`; })() : "";
@@ -398,6 +426,8 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   }
 
   await Event.updateOne({ _id: params.id }, { $set: { deletedAt: new Date() } });
+  // 마일스톤 담당으로 생긴 TODO 중 아직 안 끝난 것은 같이 지운다 (행사를 되살리면 다음 저장 때 다시 생긴다)
+  await Directive.deleteMany({ "milestone.eventId": params.id, status: { $ne: "done" } }).catch(() => null);
   await logActivity({ actorId: user.id, actorName: user.name, action: "delete", targetType: "event", targetTitle: ev.title });
   return json({ deleted: true });
 }

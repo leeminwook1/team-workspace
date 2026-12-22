@@ -53,6 +53,10 @@ const EventMilestoneSchema = new Schema(
     mtype: { type: String, enum: ["", "check", "rehearsal", "meeting", "deadline"], default: "" }, // 점검·리허설·회의·마감
     createdBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     visibility: { type: String, enum: ["all", "leads", "me"], default: "all" }, // 공개 범위
+    // 담당 과·담당자 — 담당자를 정하면 그 사람의 TODO로 들어간다 (lib/milestoneTodo.ts)
+    teamId: { type: Schema.Types.ObjectId, ref: "Team", default: null },
+    assigneeId: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    directiveId: { type: Schema.Types.ObjectId, ref: "Directive", default: null },
   },
   { _id: true }
 );
