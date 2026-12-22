@@ -151,15 +151,19 @@ function MilestonesModal({ initial, eventDate, onClose, onSave, teams, canAssign
   teams: { id: string; name: string }[]; canAssign: boolean; myId: string;
 }) {
   // 담당자 후보 — 과를 고르면 그 과 사람, 안 고르면 행사에 들어온 과 전체 + 부장단 (과별로 한 번만 불러온다)
-  const [people, setPeople] = useState<Record<string, { id: string; name: string }[]>>({});
+  // group = 어느 과 사람인지 (과 id, 부장단은 "board") — 과를 안 골랐을 때 과별로 묶어 보여 주고, 고르면 담당 과를 채운다
+  const [people, setPeople] = useState<Record<string, { id: string; name: string; group: string }[]>>({});
   const loadPeople = (key: string) => {
     if (people[key]) return;
     setPeople((p) => ({ ...p, [key]: [] }));
     const get = (u: string) => fetch(u).then((r) => (r.ok ? r.json() : { users: [] })).then((d) => (d.users ?? []) as any[]).catch(() => [] as any[]);
     const urls = key === "" ? [...teams.map((t) => `/api/users?team=${t.id}`), "/api/users?board=1"] : [`/api/users?team=${key}`];
+    const groups = key === "" ? [...teams.map((t) => t.id), "board"] : [key];
     Promise.all(urls.map(get)).then((ls) => {
       const seen = new Set<string>();
-      const list = ls.flat().filter((u) => u.role !== "admin" && !seen.has(u.id) && seen.add(u.id)).map((u) => ({ id: u.id as string, name: u.name as string }));
+      const list = ls.flatMap((us, gi) => us.map((u: any) => ({ ...u, group: groups[gi] })))
+        .filter((u) => u.role !== "admin" && !seen.has(u.id) && seen.add(u.id))
+        .map((u) => ({ id: u.id as string, name: u.name as string, group: u.group as string }));
       setPeople((p) => ({ ...p, [key]: list }));
     });
   };
@@ -225,10 +229,23 @@ function MilestonesModal({ initial, eventDate, onClose, onSave, teams, canAssign
               )}
               <select value={r.assignee?.id ?? ""} aria-label="담당자" onChange={(e) => {
                 const u = (people[r.teamId ?? ""] ?? []).find((x) => x.id === e.target.value);
-                set(i, { assignee: u ? { id: u.id, name: u.name } : null });
+                // 과를 안 고르고 사람을 고르면 담당 과는 그 사람의 과로 (부장단은 비워 둠)
+                const fill = !r.teamId && u && u.group !== "board" ? { teamId: u.group } : {};
+                if (fill.teamId) setPeople((p) => (p[fill.teamId!] ? p : { ...p, [fill.teamId!]: (p[""] ?? []).filter((x) => x.group === fill.teamId) }));
+                set(i, { assignee: u ? { id: u.id, name: u.name } : null, ...fill });
               }}>
-                <option value="">👤 담당자 없음</option>
-                {(people[r.teamId ?? ""] ?? []).filter((u) => canAssign || u.id === myId || u.id === r.assignee?.id).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                <option value="">{r.teamId ? "👤 담당자 없음" : "👤 담당자 없음 (과를 먼저 고르면 그 과 사람만)"}</option>
+                {(() => {
+                  const list = (people[r.teamId ?? ""] ?? []).filter((u) => canAssign || u.id === myId || u.id === r.assignee?.id);
+                  if (r.teamId) return list.map((u) => <option key={u.id} value={u.id}>{u.name}</option>);
+                  // 과를 안 골랐으면 과별로 묶어서 — 사람이 많아도 찾기 쉽게
+                  const groupName = (g: string) => (g === "board" ? "부장단" : teams.find((t) => t.id === g)?.name ?? "");
+                  const order = [...teams.map((t) => t.id), "board"];
+                  return order.map((g) => {
+                    const us = list.filter((u) => u.group === g);
+                    return us.length ? <optgroup key={g} label={groupName(g)}>{us.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</optgroup> : null;
+                  });
+                })()}
                 {r.assignee && !(people[r.teamId ?? ""] ?? []).some((u) => u.id === r.assignee!.id) && <option value={r.assignee.id}>{r.assignee.name}</option>}
               </select>
             </div>

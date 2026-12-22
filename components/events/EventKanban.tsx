@@ -99,7 +99,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   const [tab, setTab] = useState<"overview" | "tasks" | "day" | "docs">("overview"); // 개요 · 할 일 · 당일 · 자료
   const [managerOpen, setManagerOpen] = useState(false);
   const askTemplate = useTemplateConfirm();
-  const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
+  const [members, setMembers] = useState<{ id: string; name: string; board?: boolean }[]>([]);
   const [itemModal, setItemModal] = useState<{ status: Item["status"]; item?: Item } | null>(null);
   const [editEvent, setEditEvent] = useState(false);
   const [subOpen, setSubOpen] = useState(false); // 세부 행사 추가
@@ -165,7 +165,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
         const order = (r: string) => (["leader", "vice_leader", "member"].includes(r) ? 0 : 1);
         const list = (d.users ?? []).filter((u: any) => u.role !== "admin")
           .sort((a: any, b: any) => order(a.role) - order(b.role) || a.name.localeCompare(b.name, "ko"));
-        setMembers(list.map((u: any) => ({ id: u.id, name: u.name })));
+        setMembers(list.map((u: any) => ({ id: u.id, name: u.name, board: !["leader", "vice_leader", "member"].includes(u.role) })));
       })
       .catch(() => setMembers([]));
   }, [memberTeam]);
@@ -708,7 +708,7 @@ type ItemForm = { title: string; assigneeId: string; dueDate: string; note: stri
 function ItemModal({
   members, status, item, onClose, onSave, onDelete, teams = [], teamId = null, onTeamChange,
 }: {
-  members: { id: string; name: string }[]; status: Item["status"]; item?: Item;
+  members: { id: string; name: string; board?: boolean }[]; status: Item["status"]; item?: Item;
   onClose: () => void; onSave: (d: ItemForm, existing?: Item) => void; onDelete?: () => void;
   teams?: Team[]; teamId?: string | null; onTeamChange?: (id: string) => void; // teams: 부장단·관리자 — 어느 과 할 일인지 고른다
 }) {
@@ -757,7 +757,16 @@ function ItemModal({
               <label>담당자</label>
               <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
                 <option value="">정하지 않음</option>
-                {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                {/* 고른 과 사람 먼저, 부장단은 따로 묶어서 — 사람이 많아도 찾기 쉽게 */}
+                {(() => {
+                  const dept = members.filter((m) => !m.board), board = members.filter((m) => m.board);
+                  const deptName = teams.find((t) => t.id === team)?.name ?? "과";
+                  if (board.length === 0) return dept.map((m) => <option key={m.id} value={m.id}>{m.name}</option>);
+                  return (<>
+                    {dept.length > 0 && <optgroup label={deptName}>{dept.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</optgroup>}
+                    <optgroup label="부장단">{board.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</optgroup>
+                  </>);
+                })()}
                 {item?.assignee && !members.some((m) => m.id === item.assignee!.id) && <option value={item.assignee.id}>{item.assignee.name}</option>}
               </select>
             </div>
