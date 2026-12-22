@@ -1,5 +1,6 @@
 import { connectDB } from "@/lib/mongodb";
 import { Checkup } from "@/models/Checkup";
+import { Directive } from "@/models/Directive";
 import "@/models/User";
 import "@/models/Team";
 import { json, limitWrites, requireActiveUser } from "@/lib/api";
@@ -19,6 +20,10 @@ export async function GET() {
     .populate({ path: "hostId", select: "name role teamId", populate: { path: "teamId", select: "name" } })
     .populate({ path: "guestId", select: "name role teamId", populate: { path: "teamId", select: "name" } })
     .sort({ startAt: 1 }).limit(500).lean();
+  // 점검에서 내린 TODO
+  const dirs: any[] = list.length ? await Directive.find({ checkupId: { $in: list.map((c) => c._id) } }).select("title dueDate status checkupId").sort({ createdAt: 1 }).lean() : [];
+  const todosOf = new Map<string, any[]>();
+  for (const d of dirs) todosOf.set(String(d.checkupId), [...(todosOf.get(String(d.checkupId)) ?? []), { id: String(d._id), title: d.title, dueDate: d.dueDate, status: d.status }]);
   const canHost = canHostCheckups(user);
   const guests = canHost ? await guestsOf(user) : [];
   // 양식의 과 목록 — 내가 점검하는 사람들의 과 (과 순서대로)
@@ -27,7 +32,7 @@ export async function GET() {
     meId: user.id, canHost, guests,
     template: canHost ? await templateFull(user.id) : { items: [], byTeam: {} },
     depts: canHost ? (await getDepts()).filter((d) => deptIds.has(d.id)).map((d) => ({ id: d.id, name: d.name, color: d.color })) : [],
-    checkups: list.map((c) => serializeCheckup(c, user)),
+    checkups: list.map((c) => serializeCheckup(c, user, todosOf.get(String(c._id)) ?? [])),
   });
 }
 

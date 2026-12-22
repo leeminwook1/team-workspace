@@ -14,7 +14,10 @@ type Ck = {
   id: string; host: Person; guest: Person; status: "scheduled" | "done" | "cancelled";
   startAt: string; endAt: string; durationMin: number; place: string; seriesId: string | null;
   items: Item[]; note: string | null; doneAt: string | null; canManage: boolean; isGuest: boolean;
+  feedback: string; todos: CkTodo[];
 };
+type CkTodo = { id: string; title: string; dueDate: string | null; status: "todo" | "in_progress" | "review" | "done" | "hold" };
+const TODO_LABEL: Record<CkTodo["status"], string> = { todo: "대기", in_progress: "진행중", review: "점검 대기", done: "완료", hold: "보류" };
 type Tpl = { items: string[]; byTeam: Record<string, string[]> };
 type Dept = { id: string; name: string; color: string };
 type Data = { meId: string; canHost: boolean; guests: Person[]; template: Tpl; depts: Dept[]; checkups: Ck[] };
@@ -69,11 +72,11 @@ export default function CheckupBoard() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  async function patch(c: Ck, body: object, okMsg?: string) {
+  async function patch(c: Ck, body: object, okMsg?: string, sub?: string) {
     if (busy) return null;
     setBusy(true); setErr(""); setMsg("");
     try {
-      const r = await fetch(`/api/checkups/${c.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const r = await fetch(`/api/checkups/${c.id}${sub ? `/${sub}` : ""}`, { method: sub ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const d = await r.json().catch(() => ({} as any));
       if (!r.ok) { setErr(d.error ?? "저장하지 못했어요."); return null; }
       await load();
@@ -177,23 +180,31 @@ const tally = (items: Item[]) => ({
 
 function Card({ c, rest = [], meId, open, onToggle, busy, patch, confirm, onEdit, list }: {
   c: Ck; rest?: Ck[]; meId: string; open: boolean; onToggle: () => void; busy: boolean;
-  patch: (c: Ck, body: object, okMsg?: string) => Promise<any>; confirm: ReturnType<typeof useConfirm>; onEdit: () => void; list: Ck[];
+  patch: (c: Ck, body: object, okMsg?: string, sub?: string) => Promise<any>; confirm: ReturnType<typeof useConfirm>; onEdit: () => void; list: Ck[];
 }) {
   const [items, setItems] = useState<Item[]>(c.items);
   const [note, setNote] = useState(c.note ?? "");
   const [add, setAdd] = useState("");
+  const [feedback, setFeedback] = useState(c.feedback);
+  const [todoTitle, setTodoTitle] = useState("");
+  const [todoDue, setTodoDue] = useState("");
   // 서버 값이 실제로 바뀌었을 때만 맞춘다 — 다른 동작(시간 바꾸기 등)으로 목록을 다시 불러와도 적던 체크·메모가 안 지워지게
-  const serverKey = JSON.stringify([c.items, c.note]);
-  useEffect(() => { setItems(c.items); setNote(c.note ?? ""); }, [serverKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const serverKey = JSON.stringify([c.items, c.note, c.feedback]);
+  useEffect(() => { setItems(c.items); setNote(c.note ?? ""); setFeedback(c.feedback); }, [serverKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const mineHost = c.host.id === meId, mineGuest = c.guest.id === meId;
   const other = mineHost ? c.guest : c.host;
   const t = tally(c.items), live = tally(items);
   const pastDue = c.status === "scheduled" && new Date(c.endAt).getTime() < Date.now();
   const hasNext = list.some((x) => x.status === "scheduled" && x.host.id === c.host.id && x.guest.id === c.guest.id && new Date(x.startAt) > new Date(c.startAt));
-  const dirty = JSON.stringify(items) !== JSON.stringify(c.items) || (c.note !== null && note !== (c.note ?? ""));
+  const dirty = JSON.stringify(items) !== JSON.stringify(c.items) || (c.note !== null && note !== (c.note ?? "")) || feedback !== c.feedback;
   const edit = c.canManage;
   const setItem = (i: number, v: Partial<Item>) => setItems(items.map((x, j) => (j === i ? { ...x, ...v } : x)));
-  const save = (extra?: object, m?: string) => patch(c, { items, ...(c.note !== null ? { note } : {}), ...extra }, m);
+  const save = (extra?: object, m?: string) => patch(c, { items, feedback, ...(c.note !== null ? { note } : {}), ...extra }, m);
+  const sendTodo = async () => {
+    const title = todoTitle.trim();
+    if (!title) return;
+    if (await patch(c, { title, dueDate: todoDue || null }, `${other.name} 님에게 TODO를 보냈어요.`, "todos")) { setTodoTitle(""); setTodoDue(""); }
+  };
   const d = md(c.startAt);
   const endT = hm(c.endAt);
   const started = c.status === "done" || t.ok + t.issue > 0;
@@ -233,6 +244,37 @@ function Card({ c, rest = [], meId, open, onToggle, busy, patch, confirm, onEdit
             <p className="ck-rest">🔁 이후 회차 · {rest.map((x) => { const q = md(x.startAt); return `${q.mon}/${q.day}(${q.dow})`; }).join(" · ")}</p>
           )}
           <BriefPanel id={c.id} isGuest={c.isGuest} />
+
+          <div className="ck-fb">
+            <label className="ck-sub">💬 피드백 <span>{edit ? `${other.name} 님도 봐요` : `${c.host.name} 님이 남긴 말`}</span></label>
+            {edit ? (
+              <textarea rows={4} value={feedback} maxLength={3000} onChange={(e) => setFeedback(e.target.value)} placeholder="점검하며 짚은 것, 잘한 점, 다음 주까지 챙길 것…" />
+            ) : <p className={feedback ? "ck-fb-text" : "muted-note"}>{feedback || "아직 피드백이 없어요."}</p>}
+          </div>
+
+          <div className="ck-todos">
+            <label className="ck-sub">📌 TODO <span>{edit ? `${other.name} 님 TODO로 들어가요` : "내 TODO 메뉴에도 있어요"}</span></label>
+            {c.todos.length > 0 ? (
+              <ul>
+                {c.todos.map((t) => (
+                  <li key={t.id} className={`ck-todo s-${t.status}`}>
+                    <a href="/directives">{t.title}</a>
+                    {t.dueDate && <span className="ck-todo-due">~{ymd(t.dueDate).slice(5).replace("-", "/")}</span>}
+                    <span className={`ck-todo-st s-${t.status}`}>{TODO_LABEL[t.status] ?? t.status}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : !edit && <p className="muted-note">받은 TODO가 없어요.</p>}
+            {edit && (
+              <form className="ck-todo-add" onSubmit={(e) => { e.preventDefault(); sendTodo(); }}>
+                <input value={todoTitle} onChange={(e) => setTodoTitle(e.target.value)} maxLength={200} placeholder={`${other.name} 님에게 내릴 할 일`} />
+                <div className="ck-todo-due-f"><DateField value={todoDue} onChange={setTodoDue} min={todayStr()} clearable short aria-label="마감" /></div>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !todoTitle.trim()}>보내기</button>
+              </form>
+            )}
+          </div>
+
+          {(items.length > 0 || edit) && <label className="ck-sub">☑ 체크 항목 <span>{edit ? "양식에 적어 둔 것 — 필요할 때만" : ""}</span></label>}
           {items.length > 0 && (
             <div className="ck-progress" aria-label={`괜찮음 ${live.ok}, 문제 ${live.issue}, 남음 ${live.todo}`}>
               <div className="ck-bar">
@@ -244,7 +286,7 @@ function Card({ c, rest = [], meId, open, onToggle, busy, patch, confirm, onEdit
               <span className="ck-progress-t">✅ {live.ok} · ⚠ {live.issue}{live.todo ? ` · 남음 ${live.todo}` : ""} / {items.length}</span>
             </div>
           )}
-          {items.length === 0 && <p className="muted-note">점검 항목이 없어요.{edit ? " 아래에서 더해요." : ""}</p>}
+          {items.length === 0 && edit && <p className="muted-note">체크 항목이 없어요. 아래에서 더하거나 📝 항목 양식에 적어 두세요.</p>}
           <ul className="ck-items">
             {items.map((it, i) => (
               <li key={i} className={`ck-item s-${it.state || "none"}`}>
@@ -279,7 +321,7 @@ function Card({ c, rest = [], meId, open, onToggle, busy, patch, confirm, onEdit
               {edit ? <textarea rows={3} value={note} maxLength={3000} onChange={(e) => setNote(e.target.value)} placeholder="상대에게 안 보이는 메모" /> : <p>{c.note || "—"}</p>}
             </div>
           )}
-          {c.isGuest && <p className="muted-note">항목과 결과는 {c.host.name} 님이 적어요. ⚠ 항목은 다음 점검 전까지 챙겨 주세요.</p>}
+          {c.isGuest && <p className="muted-note">피드백·TODO·항목은 {c.host.name} 님이 적어요. TODO는 내 TODO 메뉴에서 완료하고, ⚠ 항목은 다음 점검 전까지 챙겨 주세요.</p>}
 
           {edit && (
             <div className="ck-actions">

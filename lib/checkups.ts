@@ -202,7 +202,8 @@ export async function nextWeek(c: any, actor: SessionUser) {
   return { id: String(n._id) };
 }
 
-export function serializeCheckup(c: any, u: SessionUser) {
+type CkTodo = { id: string; title: string; dueDate: Date | null; status: string };
+export function serializeCheckup(c: any, u: SessionUser, todos: CkTodo[] = []) {
   const person = (p: any) => ({
     id: idOf(p), name: p?.name ?? "(탈퇴)", role: p?.role ?? "", roleName: ROLE_LABEL[p?.role as Role] ?? "",
     teamName: p?.role === "leader" ? p?.teamId?.name ?? "" : "",
@@ -213,6 +214,7 @@ export function serializeCheckup(c: any, u: SessionUser) {
     startAt: c.startAt, endAt: c.endAt, durationMin: c.durationMin, place: c.place ?? "", seriesId: c.seriesId ? String(c.seriesId) : null,
     items: (c.items ?? []).map((i: any) => ({ text: i.text, state: i.state ?? "", memo: i.memo ?? "", carried: !!i.carried })),
     note: canSeeNote(u, c) ? c.note ?? "" : null,
+    feedback: c.feedback ?? "", todos,
     doneAt: c.doneAt, canManage: canManageCheckup(u, c), isGuest: idOf(c.guestId) === u.id,
   };
 }

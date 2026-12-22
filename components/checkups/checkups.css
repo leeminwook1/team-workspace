@@ -169,3 +169,26 @@ button.ck-stat:not(:disabled):hover, .ck-stat.on { border-color: var(--primary);
   .ck-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ck-brief { padding: 10px; }
 }
+
+/* 피드백 · 점검에서 내린 TODO */
+.ck-sub { display: block; font-size: 14px; font-weight: 700; color: var(--ink); margin: 14px 0 6px; }
+.ck-sub span { font-weight: 500; color: var(--ink-faint); font-size: 12px; margin-left: 4px; }
+.ck-fb textarea { width: 100%; border: 1px solid var(--line, #e5e8eb); border-radius: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.55; }
+.ck-fb-text { margin: 0; white-space: pre-wrap; font-size: 14px; line-height: 1.55; background: var(--surface-2, #f9fafb); border-radius: 10px; padding: 10px 12px; }
+.ck-todos ul { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ck-todo { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2, #f9fafb); font-size: 14px; }
+.ck-todo a { flex: 1; min-width: 0; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.ck-todo.s-done a { text-decoration: line-through; color: var(--ink-faint); }
+.ck-todo-due { font-size: 12px; color: var(--ink-soft); white-space: nowrap; }
+.ck-todo-st { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #eef1f4; color: var(--ink-soft); white-space: nowrap; }
+.ck-todo-st.s-in_progress { background: #e8f1ff; color: #1b64da; }
+.ck-todo-st.s-review { background: #fff4e0; color: #b45309; }
+.ck-todo-st.s-done { background: #e8f7ee; color: #15803d; }
+.ck-todo-add { display: flex; gap: 6px; align-items: center; }
+.ck-todo-add input { flex: 1; min-width: 0; }
+.ck-todo-due-f { flex: 0 0 auto; }
+@media (max-width: 640px) {
+  .ck-todo-add { flex-wrap: wrap; }
+  .ck-todo-add input { flex-basis: 100%; }
+  .ck-todo-add .btn { flex: 1; justify-content: center; }
+}

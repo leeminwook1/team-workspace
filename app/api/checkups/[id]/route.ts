@@ -1,6 +1,7 @@
 import { connectDB } from "@/lib/mongodb";
 import { Checkup } from "@/models/Checkup";
 import { PersonalEvent } from "@/models/PersonalEvent";
+import { Directive } from "@/models/Directive";
 import "@/models/User";
 import { badId, json, limitWrites, requireActiveUser } from "@/lib/api";
 import { canManageCheckup, carryOver, kstDate, nextWeek, syncPersonalEvents, whenLabel } from "@/lib/checkups";
@@ -9,7 +10,7 @@ import { notify } from "@/lib/notify";
 const STATES = new Set(["", "ok", "issue", "na"]);
 
 // PATCH /api/checkups/:id — 점검한 사람·관리자
-//  { items?, note? }            항목 체크·메모 저장
+//  { items?, note?, feedback? } 항목 체크·메모·피드백 저장
 //  { done: true }               완료 (⚠ 항목은 다음 예정 점검으로)
 //  { reopen: true }             완료 취소
 //  { date, time, durationMin?, place? }  시간·장소 바꾸기
@@ -63,6 +64,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     })).filter((i: any) => i.text);
   }
   if (typeof b.note === "string") c.note = b.note.slice(0, 3000);
+  if (typeof b.feedback === "string") c.feedback = b.feedback.slice(0, 3000);
 
   let moved = false;
   if (b.date || b.time) {
@@ -80,7 +82,19 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (b.reopen && c.status === "done") { c.status = "scheduled"; c.doneAt = null; }
   if (moved) await syncPersonalEvents(c);
   await c.save();
-  if (b.done) carried = await carryOver(c);
+  if (b.done) {
+    carried = await carryOver(c);
+    // 받은 사람에게 결과 — 피드백·⚠·내린 TODO
+    const todos = await Directive.countDocuments({ checkupId: c._id });
+    const issues = (c.items ?? []).filter((i: any) => i.state === "issue").length;
+    const fb = String(c.feedback ?? "").trim();
+    await notify([guestId], {
+      type: "checkup",
+      title: `📋 점검 결과 — ${user.name ?? ""}`,
+      body: [fb ? `💬 ${fb.length > 300 ? fb.slice(0, 300) + "…" : fb}` : "", issues ? `⚠ ${issues}개` : "", todos ? `📌 TODO ${todos}개` : ""].filter(Boolean).join("\n") || "점검을 마쳤어요.",
+      link: "/checkups",
+    });
+  }
   if (moved && c.status === "scheduled") {
     await notify([guestId], { type: "checkup", title: `📋 점검 시간이 바뀌었어요 — ${user.name ?? ""}`, body: `🗓 ${whenLabel(c.startAt, c.durationMin)}${c.place ? `\n📍 ${c.place}` : ""}`, link: "/checkups" });
   }

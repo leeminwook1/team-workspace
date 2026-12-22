@@ -25,6 +25,7 @@ const CheckupSchema = new Schema(
     seriesId: { type: Schema.Types.ObjectId, default: null, index: true }, // 매주 반복으로 함께 잡은 묶음
     items: { type: [ItemSchema], default: [] },
     note: { type: String, default: "", maxlength: 3000 }, // 비공개 메모 — 점검한 사람만
+    feedback: { type: String, default: "", maxlength: 3000 }, // 피드백 — 받은 사람도 본다
     doneAt: { type: Date, default: null },
     personalEventIds: [{ type: Schema.Types.ObjectId, ref: "PersonalEvent" }], // 두 사람 내 캘린더 일정
     remindedHourAt: { type: Date, default: null }, // 1시간 전 알림
