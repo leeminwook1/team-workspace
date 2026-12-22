@@ -8,7 +8,7 @@ import { canSeeItem } from "@/lib/itemVisibility";
 export const dynamic = "force-dynamic";
 
 // GET /api/events/timeline?from=&to= (또는 ?year=2026) — 행사 간트
-// 그 기간에 걸치는 행사(준비 기간 포함)·세부 행사 + 상시·보류 프로젝트(날짜 없어도). 마일스톤(시간·회차·유형) 포함.
+// 그 기간에 걸치는 행사(준비 기간 포함)·세부 행사 + 상시·보류 프로젝트(날짜 없어도). 마일스톤(시간·회차·유형) 포함. 종료한 행사는 빼고.
 // 막대: 준비(prepStart, 없으면 가장 이른 할 일 마감) → 행사(eventDate ~ endDate)
 export async function GET(req: Request) {
   const { user, error } = await requireActiveUser();
@@ -28,7 +28,7 @@ export async function GET(req: Request) {
   const sel = "title eventDate endDate prepStart teamIds parentId items.status items.dueDate closedAt color ongoing onHold milestones";
   const [dated, undated]: any[][] = await Promise.all([
     Event.find({
-      deletedAt: null, eventDate: { $ne: null },
+      deletedAt: null, closedAt: null, eventDate: { $ne: null }, // 종료한 행사는 간트에서 뺀다
       $or: [
         { eventDate: { $gte: from, $lt: to } },
         { endDate: { $gte: from }, eventDate: { $lt: to } },

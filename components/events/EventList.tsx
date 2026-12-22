@@ -109,8 +109,10 @@ export default function EventList({ teams, canManage, multiDept = false, allTeam
           const held = shown.filter((e) => !e.closedAt && e.onHold);
           const always = shown.filter((e) => !e.closedAt && !e.onHold && e.ongoing && !e.eventDate);
           const active = shown.filter((e) => !e.closedAt && !e.onHold && !(e.ongoing && !e.eventDate));
-          const ongoing = active.filter((e) => !isPast(e));
-          const past = active.filter(isPast);
+          // 행사일이 가까운 것 먼저 (등록순 X) — 날짜 없는 것은 뒤로. 지난 행사는 최근에 지난 것 먼저
+          const at = (e: EventSummary) => (e.eventDate ? new Date(e.eventDate).getTime() : Infinity);
+          const ongoing = active.filter((e) => !isPast(e)).sort((a, b) => at(a) - at(b));
+          const past = active.filter(isPast).sort((a, b) => at(b) - at(a));
           const renderCard = (ev: EventSummary) => {
             const dday = ddayOf(ev.eventDate);
             const pct = ev.itemsTotal ? Math.round((ev.itemsDone / ev.itemsTotal) * 100) : 0;
