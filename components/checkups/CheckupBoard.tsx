@@ -118,19 +118,11 @@ export default function CheckupBoard() {
           </div>
         )}
       </div>
-      <p className="page-sub ck-sub">
-        부장단 1:1 점검 — 부장 → 총교관·서무·과장, 총교관 → 과장.
-        점검을 열면 받는 사람의 주간 업무 보고와 그 과의 지난주·다음 주 자료가 함께 보여요.
-        항목과 결과는 두 사람이 같이 보고, 🔒 비공개 메모는 점검한 사람만 봐요. ⚠ 항목은 다음 점검으로 넘어가요.
+      <p className="page-sub ck-intro">
+        {data.canHost ? "점검을 눌러 열고 피드백을 적거나 TODO를 내려요. 받은 사람도 같이 봐요." : "받은 점검을 누르면 피드백과 TODO가 보여요."}
       </p>
       {err && <p className="form-error" role="alert">{err}</p>}
       {msg && <p className="ck-msg" role="status">{msg}</p>}
-
-      {data.canHost && data.template.items.length === 0 && Object.keys(data.template.byTeam).length === 0 && (
-        <div className="card ck-hint">
-          먼저 <b>📝 항목 양식</b>에 매번 확인할 것을 적어 두세요 (예: 주간 보고 확인 · 지난주 일정 진행 · 다음 주 준비). 과마다 더 볼 것도 따로 적을 수 있어요. 점검을 잡으면 그 항목이 채워져요.
-        </div>
-      )}
 
       {data.canHost && (
         <div className="seg ck-view" role="tablist" aria-label="보기">
@@ -243,38 +235,46 @@ function Card({ c, rest = [], meId, open, onToggle, busy, patch, confirm, onEdit
           {rest.length > 0 && (
             <p className="ck-rest">🔁 이후 회차 · {rest.map((x) => { const q = md(x.startAt); return `${q.mon}/${q.day}(${q.dow})`; }).join(" · ")}</p>
           )}
-          <BriefPanel id={c.id} isGuest={c.isGuest} />
+          <details className="ck-block" open={c.status !== "done"}>
+            <summary className="ck-block-h"><span>📊 점검 자료</span><small>주간 보고 · {c.guest.deptName || "과"} 현황</small></summary>
+            <BriefPanel id={c.id} isGuest={c.isGuest} />
+          </details>
 
-          <div className="ck-fb">
-            <label className="ck-sub">💬 피드백 <span>{edit ? `${other.name} 님도 봐요` : `${c.host.name} 님이 남긴 말`}</span></label>
+          <section className="ck-block">
+            <h3 className="ck-block-h"><span>💬 피드백</span><small>{edit ? `${other.name} 님도 봐요` : `${c.host.name} 님이 남긴 말`}</small></h3>
             {edit ? (
-              <textarea rows={4} value={feedback} maxLength={3000} onChange={(e) => setFeedback(e.target.value)} placeholder="점검하며 짚은 것, 잘한 점, 다음 주까지 챙길 것…" />
-            ) : <p className={feedback ? "ck-fb-text" : "muted-note"}>{feedback || "아직 피드백이 없어요."}</p>}
-          </div>
+              <textarea className="ck-fb-input" rows={4} value={feedback} maxLength={3000} onChange={(e) => setFeedback(e.target.value)} placeholder="짚은 점, 잘한 점, 다음 주까지 챙길 것을 적어요" />
+            ) : <p className={feedback ? "ck-fb-text" : "ck-empty"}>{feedback || "아직 피드백이 없어요."}</p>}
+          </section>
 
-          <div className="ck-todos">
-            <label className="ck-sub">📌 TODO <span>{edit ? `${other.name} 님 TODO로 들어가요` : "내 TODO 메뉴에도 있어요"}</span></label>
+          <section className="ck-block">
+            <h3 className="ck-block-h"><span>📌 TODO{c.todos.length > 0 && <em>{c.todos.length}</em>}</span><small>{edit ? `보내면 ${other.name} 님 TODO로 들어가요` : "내 TODO 메뉴에 들어와 있어요"}</small></h3>
             {c.todos.length > 0 ? (
-              <ul>
+              <ul className="ck-todo-list">
                 {c.todos.map((t) => (
                   <li key={t.id} className={`ck-todo s-${t.status}`}>
-                    <a href="/directives">{t.title}</a>
+                    <span className="ck-todo-t">{t.title}</span>
                     {t.dueDate && <span className="ck-todo-due">~{ymd(t.dueDate).slice(5).replace("-", "/")}</span>}
                     <span className={`ck-todo-st s-${t.status}`}>{TODO_LABEL[t.status] ?? t.status}</span>
                   </li>
                 ))}
               </ul>
-            ) : !edit && <p className="muted-note">받은 TODO가 없어요.</p>}
+            ) : !edit && <p className="ck-empty">받은 TODO가 없어요.</p>}
+            {!edit && c.todos.length > 0 && <a className="ck-go" href="/directives">TODO 메뉴에서 완료하기 →</a>}
             {edit && (
               <form className="ck-todo-add" onSubmit={(e) => { e.preventDefault(); sendTodo(); }}>
-                <input value={todoTitle} onChange={(e) => setTodoTitle(e.target.value)} maxLength={200} placeholder={`${other.name} 님에게 내릴 할 일`} />
-                <div className="ck-todo-due-f"><DateField value={todoDue} onChange={setTodoDue} min={todayStr()} clearable short aria-label="마감" /></div>
-                <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !todoTitle.trim()}>보내기</button>
+                <input value={todoTitle} onChange={(e) => setTodoTitle(e.target.value)} maxLength={200} placeholder="내릴 할 일을 적어요" aria-label="내릴 할 일" />
+                <div className="ck-todo-add-row">
+                  <span className="ck-todo-due-f"><small>마감</small><DateField value={todoDue} onChange={setTodoDue} min={todayStr()} clearable short aria-label="마감" /></span>
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !todoTitle.trim()}>TODO 보내기</button>
+                </div>
               </form>
             )}
-          </div>
+          </section>
 
-          {(items.length > 0 || edit) && <label className="ck-sub">☑ 체크 항목 <span>{edit ? "양식에 적어 둔 것 — 필요할 때만" : ""}</span></label>}
+          {(items.length > 0 || edit) && (
+          <details className="ck-block" open={items.length > 0}>
+            <summary className="ck-block-h"><span>☑ 체크 항목{items.length > 0 && <em>{items.length}</em>}</span><small>{items.length > 0 ? `✅ ${live.ok} · ⚠ ${live.issue}${live.todo ? ` · 남음 ${live.todo}` : ""}` : "선택 — 필요할 때만"}</small></summary>
           {items.length > 0 && (
             <div className="ck-progress" aria-label={`괜찮음 ${live.ok}, 문제 ${live.issue}, 남음 ${live.todo}`}>
               <div className="ck-bar">
@@ -286,7 +286,7 @@ function Card({ c, rest = [], meId, open, onToggle, busy, patch, confirm, onEdit
               <span className="ck-progress-t">✅ {live.ok} · ⚠ {live.issue}{live.todo ? ` · 남음 ${live.todo}` : ""} / {items.length}</span>
             </div>
           )}
-          {items.length === 0 && edit && <p className="muted-note">체크 항목이 없어요. 아래에서 더하거나 📝 항목 양식에 적어 두세요.</p>}
+          {items.length === 0 && edit && <p className="ck-empty">매번 볼 것은 📝 항목 양식에 적어 두면 자동으로 채워져요.</p>}
           <ul className="ck-items">
             {items.map((it, i) => (
               <li key={i} className={`ck-item s-${it.state || "none"}`}>
@@ -315,13 +315,15 @@ function Card({ c, rest = [], meId, open, onToggle, busy, patch, confirm, onEdit
               <button type="submit" className="btn btn-line btn-sm" disabled={!add.trim()}>더하기</button>
             </form>
           )}
-          {c.note !== null && (
-            <div className="ck-note">
-              <label>🔒 비공개 메모 <span>{mineHost ? "나만" : "점검한 사람만"} 봐요</span></label>
-              {edit ? <textarea rows={3} value={note} maxLength={3000} onChange={(e) => setNote(e.target.value)} placeholder="상대에게 안 보이는 메모" /> : <p>{c.note || "—"}</p>}
-            </div>
+          </details>
           )}
-          {c.isGuest && <p className="muted-note">피드백·TODO·항목은 {c.host.name} 님이 적어요. TODO는 내 TODO 메뉴에서 완료하고, ⚠ 항목은 다음 점검 전까지 챙겨 주세요.</p>}
+          {c.note !== null && (
+            <section className="ck-block ck-note">
+              <h3 className="ck-block-h"><span>🔒 비공개 메모</span><small>{mineHost ? "나만 봐요" : "점검한 사람만 봐요"}</small></h3>
+              {edit ? <textarea rows={3} value={note} maxLength={3000} onChange={(e) => setNote(e.target.value)} placeholder="상대에게 안 보이는 메모" /> : <p>{c.note || "—"}</p>}
+            </section>
+          )}
+          {c.isGuest && <p className="ck-foot">{c.host.name} 님이 적은 내용이에요. ⚠ 항목은 다음 점검 전까지 챙겨 주세요.</p>}
 
           {edit && (
             <div className="ck-actions">
@@ -543,7 +545,7 @@ function DeptView({ data, openGuest, setOpenGuest, renderCard, restOf, onPlan }:
             {open && (
               <div className="ck-dept-body">
                 {!nextC && <button type="button" className="btn btn-primary btn-sm" onClick={() => onPlan(g.id)}>+ {g.name} 님 점검 잡기</button>}
-                {shownUp.length + pa.length === 0 ? <p className="muted-note">최근 120일 점검이 없어요.</p> : (
+                {shownUp.length + pa.length === 0 ? <p className="ck-empty">최근 120일 점검이 없어요.</p> : (
                   <div className="ck-list">
                     {shownUp.map((c) => renderCard(c, restOf.get(c.id) ?? []))}
                     {pa.map((c) => renderCard(c, []))}
@@ -568,8 +570,8 @@ function BriefPanel({ id, isGuest }: { id: string; isGuest: boolean }) {
     fetch(`/api/checkups/${id}/brief`).then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => { if (alive) setB(d); }).catch(() => { if (alive) setFailed(true); });
     return () => { alive = false; };
   }, [id]);
-  if (failed) return <p className="muted-note">점검 자료를 불러오지 못했어요.</p>;
-  if (!b) return <p className="muted-note">점검 자료 불러오는 중…</p>;
+  if (failed) return <p className="ck-empty">점검 자료를 불러오지 못했어요.</p>;
+  if (!b) return <p className="ck-empty">점검 자료 불러오는 중…</p>;
   const tasks = (list: BriefTask[], past: boolean) => (
     <ul className="ck-brief-list">
       {list.map((t, i) => (
@@ -589,7 +591,7 @@ function BriefPanel({ id, isGuest }: { id: string; isGuest: boolean }) {
             ))}
           </details>
         ) : (
-          <p className="muted-note" style={{ margin: 0 }}>
+          <p className="ck-empty">
             아직 이번 주·지난주 주간 보고가 없어요.
             {isGuest && <> <a href="/reports">업무 보고에서 쓰기 →</a></>}
           </p>
