@@ -51,6 +51,8 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
     color: src.color ?? "", ongoing: !!src.ongoing,
     // 문서(마스터플랜·대본 일정표)는 틀로 복사, 자료 파일은 복사하지 않는다
     docs: (src.docs ?? []).map((d: any) => ({ title: d.title, blocks: d.blocks ?? [], updatedBy: user.id, updatedAt: new Date() })),
+    // 지난 행사의 회고 — 새 행사 맨 위에 보여 준다
+    ...(src.retro?.good || src.retro?.bad || src.retro?.next ? { prevRetro: { title: src.title, date: src.eventDate ?? null, good: src.retro.good ?? "", bad: src.retro.bad ?? "", next: src.retro.next ?? "" } } : {}),
     managerId: user.id,
     createdBy: user.id, // 복제한 사람이 소유자
   });

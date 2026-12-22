@@ -50,6 +50,21 @@ export default function TeamBoard({
   const [curStart, setCurStart] = useState<Date | null>(null);
   const [remindOpen, setRemindOpen] = useState(false); // 개인 일정 등록 요청 (과장)
   const [remindMsg, setRemindMsg] = useState("");
+  const [lastRemind, setLastRemind] = useState<{ at: string; period: string; people: { id: string; name: string; added: number }[] } | null>(null);
+  const [remindBusy, setRemindBusy] = useState(false);
+  const loadRemind = useCallback(() => {
+    fetch("/api/personal-events/remind").then((r) => (r.ok ? r.json() : null)).then((d) => setLastRemind(d?.last ?? null)).catch(() => {});
+  }, []);
+  const isHead = me?.role === "leader" || me?.role === "vice_leader";
+  useEffect(() => { if (isHead) loadRemind(); }, [isHead, loadRemind]);
+  async function remindAgain(ids: string[], period: string) {
+    setRemindBusy(true);
+    const r = await fetch("/api/personal-events/remind", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userIds: ids, period }) }).catch(() => null);
+    const d = await r?.json().catch(() => ({} as any));
+    setRemindBusy(false);
+    setRemindMsg(r?.ok ? `${d.sent}명에게 다시 보냈어요.` : d?.error ?? "보내지 못했어요.");
+    if (r?.ok) loadRemind();
+  }
   const [viewEv, setViewEv] = useState<{ ownerName: string; ev: OverlayEvent } | null>(null); // 개인일정 읽기전용 상세
   // 모바일(≤640px)은 칸이 좁아 시간·이름이 잘리므로 '이름 막대 달력 + 선택한 날 목록'으로 보여준다 (내 캘린더와 같은 방식)
   const [isMobile, setIsMobile] = useState(false);
@@ -174,9 +189,30 @@ export default function TeamBoard({
           counts={events.reduce((acc, e) => acc.set(e.userId, (acc.get(e.userId) ?? 0) + 1), new Map<string, number>())}
           monthLabel={monthLabel}
           onClose={() => setRemindOpen(false)}
-          onSent={(n) => { setRemindOpen(false); setRemindMsg(`${n}명에게 개인 일정 등록 요청을 보냈어요.`); }}
+          onSent={(n) => { setRemindOpen(false); setRemindMsg(`${n}명에게 개인 일정 등록 요청을 보냈어요.`); loadRemind(); }}
         />
       )}
+
+      {lastRemind && (() => {
+        const yet = lastRemind.people.filter((p) => p.added === 0);
+        const d = new Date(lastRemind.at);
+        return (
+          <div className="card tb-remind-card">
+            <div className="tb-remind-card-h">
+              <b>📣 {d.getMonth() + 1}/{d.getDate()} 일정 등록 요청{lastRemind.period ? ` · ${lastRemind.period}` : ""}</b>
+              <span>올림 {lastRemind.people.length - yet.length} · 아직 {yet.length}</span>
+            </div>
+            <div className="tb-remind-people">
+              {lastRemind.people.map((p) => (
+                <span key={p.id} className={`tb-remind-p${p.added ? " ok" : ""}`}>{p.added ? "✓" : "…"} {p.name}{p.added ? ` ${p.added}건` : ""}</span>
+              ))}
+            </div>
+            {me?.role === "leader" && yet.length > 0 && (
+              <button type="button" className="btn btn-line btn-sm" disabled={remindBusy} onClick={() => remindAgain(yet.map((p) => p.id), lastRemind.period)}>아직인 {yet.length}명에게 다시 보내기</button>
+            )}
+          </div>
+        );
+      })()}
 
       {/* 개인일정 겹쳐보기 */}
       <div className="tb-cal-head">

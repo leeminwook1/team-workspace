@@ -56,6 +56,7 @@ const EventMilestoneSchema = new Schema(
     // 담당 과·담당자 — 담당자를 정하면 그 사람의 TODO로 들어간다 (lib/milestoneTodo.ts)
     teamId: { type: Schema.Types.ObjectId, ref: "Team", default: null },
     assigneeId: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    assigneeIds: [{ type: Schema.Types.ObjectId, ref: "User" }], // 담당자 여러 명 — 모두 끝내면 마일스톤 ✓ (assigneeId = 첫 사람, 예전 데이터용)
     directiveId: { type: Schema.Types.ObjectId, ref: "Directive", default: null },
   },
   { _id: true }
@@ -122,6 +123,9 @@ const EventSchema = new Schema(
     docs: { type: [EventDocSchema], default: [] }, // 문서 (글·표)
     files: { type: [EventFileSchema], default: [] }, // 자료 (파일·링크)
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    // 회고 — 끝난 뒤 적는 잘된 점·아쉬운 점·다음에 챙길 것. 복제하면 새 행사의 prevRetro로 넘어간다
+    retro: { good: { type: String, default: "", maxlength: 1500 }, bad: { type: String, default: "", maxlength: 1500 }, next: { type: String, default: "", maxlength: 1500 }, by: { type: String, default: "" }, at: { type: Date, default: null } },
+    prevRetro: { title: { type: String, default: "" }, date: { type: Date, default: null }, good: { type: String, default: "" }, bad: { type: String, default: "" }, next: { type: String, default: "" } },
     closedAt: { type: Date, default: null }, // 행사 종료(보관) 시각 — null이면 진행 중
     editedBy: { type: Schema.Types.ObjectId, ref: "User", default: null }, // 마지막으로 할 일·식순·포지션·마일스톤을 고친 사람 (동시 편집 막기)
     deletedAt: { type: Date, default: null }, // 소프트 삭제 — 30일 내 복구 가능, 이후 크론이 완전 삭제

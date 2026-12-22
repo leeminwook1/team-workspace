@@ -1,5 +1,7 @@
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
+import { PeRemind } from "@/models/PeRemind";
+import { PersonalEvent } from "@/models/PersonalEvent";
 import { json, limitWrites, requireActiveUser } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { logActivity } from "@/lib/activity";
@@ -32,6 +34,24 @@ export async function POST(req: Request) {
     ].filter(Boolean).join("\n"),
     link: "/personal",
   });
+  await PeRemind.create({ teamId: user.teamId, byId: user.id, period, userIds: targets.map((t) => t._id) });
   await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetType: "user", targetTitle: `개인 일정 등록 요청 ${targets.length}명` });
   return json({ sent: targets.length });
+}
+
+// GET /api/personal-events/remind — 가장 최근 요청(2주 안)과 그 뒤 누가 개인 일정을 올렸는지 (과장·부과장)
+export async function GET() {
+  const { user, error } = await requireActiveUser();
+  if (error) return error;
+  if (!["leader", "vice_leader"].includes(user.role) || !user.teamId) return json({ last: null });
+  await connectDB();
+  const last: any = await PeRemind.findOne({ teamId: user.teamId, createdAt: { $gte: new Date(Date.now() - 14 * 86_400_000) } }).sort({ createdAt: -1 }).lean();
+  if (!last) return json({ last: null });
+  const people: any[] = await User.find({ _id: { $in: last.userIds }, status: "active", teamId: user.teamId }).select("name").sort({ name: 1 }).lean();
+  const added: any[] = await PersonalEvent.aggregate([
+    { $match: { userId: { $in: people.map((p) => p._id) }, createdAt: { $gte: last.createdAt } } },
+    { $group: { _id: "$userId", n: { $sum: 1 } } },
+  ]);
+  const nOf = new Map(added.map((a) => [String(a._id), a.n]));
+  return json({ last: { at: last.createdAt, period: last.period ?? "", people: people.map((p) => ({ id: String(p._id), name: p.name, added: nOf.get(String(p._id)) ?? 0 })) } });
 }

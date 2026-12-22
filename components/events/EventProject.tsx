@@ -10,7 +10,9 @@ import { EVENT_STAGES, EVENT_TEMPLATES, EVENT_TYPES, type EventStage, type Event
 
 type Team = { id: string; name: string; color: string };
 type Item = { id: string; title: string; status: "todo" | "doing" | "hold" | "review" | "done"; teamId?: string | null; assignee: { id: string; name: string } | null; dueDate: string | null; note: string; ownerId?: string | null; visibility?: "all" | "leads" | "me" };
-export type Milestone = { id: string; title: string; offset: number | null; date: string | null; done: boolean; time?: string; round?: string; mtype?: "" | "check" | "rehearsal" | "meeting" | "deadline"; visibility?: "all" | "leads" | "me"; teamId?: string | null; assignee?: { id: string; name: string } | null };
+export type Milestone = { id: string; title: string; offset: number | null; date: string | null; done: boolean; time?: string; round?: string; mtype?: "" | "check" | "rehearsal" | "meeting" | "deadline"; visibility?: "all" | "leads" | "me"; teamId?: string | null; assignee?: { id: string; name: string } | null; assignees?: { id: string; name: string }[] };
+/** 마일스톤 담당자들 (예전 데이터는 한 명) */
+export const msPeople = (m: Milestone) => (m.assignees?.length ? m.assignees : m.assignee ? [m.assignee] : []);
 export const MTYPE: Record<string, { label: string; color: string }> = {
   check: { label: "점검", color: "#f0466e" }, rehearsal: { label: "리허설", color: "#7c5cff" },
   meeting: { label: "회의", color: "#12b3a6" }, deadline: { label: "마감", color: "#e8951b" },
@@ -123,9 +125,9 @@ export function MilestonesCard({ milestones, eventDate, type, canEdit, onSave, o
                   {m.round && <b className="evp-ms-round">{m.round}</b>}{m.title}
                   {m.visibility && m.visibility !== "all" && <em className="evp-vis">{m.visibility === "me" ? "🔒" : "👔"}</em>}
                   {m.mtype && MTYPE[m.mtype] && <em className="evp-ms-type" style={{ color: MTYPE[m.mtype].color, background: `color-mix(in srgb, ${MTYPE[m.mtype].color} 12%, transparent)` }}>{MTYPE[m.mtype].label}</em>}
-                  {(m.assignee || m.teamId) && (
-                    <em className="evp-ms-who" title={m.assignee ? "담당자의 TODO에도 들어 있어요" : undefined}>
-                      {m.assignee ? `👤 ${m.assignee.name}` : ""}{m.assignee && m.teamId ? " · " : ""}{m.teamId ? teams.find((t) => t.id === m.teamId)?.name ?? "" : ""}
+                  {(msPeople(m).length > 0 || m.teamId) && (
+                    <em className="evp-ms-who" title={msPeople(m).length ? "담당자의 TODO에도 들어 있어요" : undefined}>
+                      {msPeople(m).length ? `👤 ${msPeople(m).map((u) => u.name).join(", ")}` : ""}{msPeople(m).length && m.teamId ? " · " : ""}{m.teamId ? teams.find((t) => t.id === m.teamId)?.name ?? "" : ""}
                     </em>
                   )}
                 </span>
@@ -221,22 +223,23 @@ function MilestonesModal({ initial, eventDate, onClose, onSave, teams, canAssign
                 <select value={r.teamId ?? ""} aria-label="담당 과" onChange={(e) => {
                   const t = e.target.value || null;
                   if (t) loadPeople(t);
-                  set(i, { teamId: t, assignee: null }); // 과를 바꾸면 담당자는 다시 고른다
+                  set(i, { teamId: t }); // 과는 사람 고르는 범위 — 이미 고른 담당자는 그대로
                 }}>
                   <option value="">담당 과 없음</option>
                   {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
               )}
-              <select value={r.assignee?.id ?? ""} aria-label="담당자" onChange={(e) => {
+              <select value="" aria-label="담당자 더하기" onChange={(e) => {
                 const u = (people[r.teamId ?? ""] ?? []).find((x) => x.id === e.target.value);
+                if (!u || msPeople(r).some((x) => x.id === u.id)) return;
                 // 과를 안 고르고 사람을 고르면 담당 과는 그 사람의 과로 (부장단은 비워 둠)
-                const fill = !r.teamId && u && u.group !== "board" ? { teamId: u.group } : {};
+                const fill = !r.teamId && msPeople(r).length === 0 && u.group !== "board" ? { teamId: u.group } : {};
                 if (fill.teamId) setPeople((p) => (p[fill.teamId!] ? p : { ...p, [fill.teamId!]: (p[""] ?? []).filter((x) => x.group === fill.teamId) }));
-                set(i, { assignee: u ? { id: u.id, name: u.name } : null, ...fill });
+                set(i, { assignees: [...msPeople(r), { id: u.id, name: u.name }].slice(0, 10), assignee: null, ...fill });
               }}>
-                <option value="">{r.teamId ? "👤 담당자 없음" : "👤 담당자 없음 (과를 먼저 고르면 그 과 사람만)"}</option>
+                <option value="">{msPeople(r).length ? "👤 담당자 더하기" : r.teamId ? "👤 담당자 고르기" : "👤 담당자 고르기 (과를 먼저 고르면 그 과 사람만)"}</option>
                 {(() => {
-                  const list = (people[r.teamId ?? ""] ?? []).filter((u) => canAssign || u.id === myId || u.id === r.assignee?.id);
+                  const list = (people[r.teamId ?? ""] ?? []).filter((u) => (canAssign || u.id === myId) && !msPeople(r).some((x) => x.id === u.id));
                   if (r.teamId) return list.map((u) => <option key={u.id} value={u.id}>{u.name}</option>);
                   // 과를 안 골랐으면 과별로 묶어서 — 사람이 많아도 찾기 쉽게
                   const groupName = (g: string) => (g === "board" ? "부장단" : teams.find((t) => t.id === g)?.name ?? "");
@@ -246,13 +249,21 @@ function MilestonesModal({ initial, eventDate, onClose, onSave, teams, canAssign
                     return us.length ? <optgroup key={g} label={groupName(g)}>{us.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</optgroup> : null;
                   });
                 })()}
-                {r.assignee && !(people[r.teamId ?? ""] ?? []).some((u) => u.id === r.assignee!.id) && <option value={r.assignee.id}>{r.assignee.name}</option>}
               </select>
+              {msPeople(r).length > 0 && (
+                <div className="evp-ms-people">
+                  {msPeople(r).map((u) => (
+                    <span key={u.id} className="evp-ms-person">👤 {u.name}
+                      {(canAssign || u.id === myId) && <button type="button" aria-label={`${u.name} 빼기`} onClick={() => set(i, { assignees: msPeople(r).filter((x) => x.id !== u.id), assignee: null })}>✕</button>}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         ))}
         {rows.length < 40 && <button type="button" className="pe-more" onClick={() => setRows((rs) => [...rs, { id: "", title: "", offset: eventDate ? -7 : null, date: eventDate ? null : new Date().toISOString(), done: false }])}>+ 마일스톤 추가</button>}
-        <p className="evp-hint" style={{ marginTop: 8 }}>👤 담당자를 정하면 그 사람의 <b>TODO</b>에 들어가고 알림이 가요 (마감 = 마일스톤 날짜). TODO를 끝내면 마일스톤도 ✓, 마일스톤을 ✓ 하면 TODO도 끝나요.</p>
+        <p className="evp-hint" style={{ marginTop: 8 }}>👤 담당자를 정하면 그 사람의 <b>TODO</b>에 들어가고 알림이 가요 (마감 = 마일스톤 날짜). 여러 명을 넣을 수 있고, <b>모두 끝내면</b> 마일스톤도 ✓ 돼요. 마일스톤을 ✓ 하면 TODO도 끝나요.</p>
         {err && <p className="err-msg">{err}</p>}
         <div className="modal-actions">
           <button type="button" className="btn btn-line" onClick={onClose}>취소</button>
@@ -348,4 +359,56 @@ export function useTemplateConfirm() {
     message: `마일스톤 ${EVENT_TEMPLATES[t].milestones.length}개와 기본 할 일 ${EVENT_TEMPLATES[t].items.length}개를 더할까요? 이미 있는 이름은 건너뛰어요. 할 일은 우리 과로 들어가요.`,
     confirmText: "더하기",
   });
+}
+
+/* ── 회고 — 끝난 뒤 적어 두면 내년에 복제한 행사 맨 위에 보인다 ── */
+export type Retro = { good: string; bad: string; next: string; by?: string; at?: string | null };
+const RETRO_ROWS: [keyof Pick<Retro, "good" | "bad" | "next">, string, string][] = [
+  ["good", "👍 잘된 점", "다음에도 그대로 하면 좋은 것"],
+  ["bad", "🤔 아쉬운 점", "막혔던 것, 늦어진 것"],
+  ["next", "📌 다음에 챙길 것", "내년에 미리 해 둘 것"],
+];
+export function RetroCard({ retro, canEdit, onSave }: { retro: Retro; canEdit: boolean; onSave: (r: { good: string; bad: string; next: string }) => void }) {
+  const empty = !retro.good && !retro.bad && !retro.next;
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState({ good: retro.good, bad: retro.bad, next: retro.next });
+  useEffect(() => { if (!edit) setV({ good: retro.good, bad: retro.bad, next: retro.next }); }, [retro.good, retro.bad, retro.next, edit]);
+  return (
+    <div className="card evd-card evp-retro">
+      <div className="evd-card-head">
+        <h2>📝 회고 {retro.at && <small>{retro.by} · {new Date(retro.at).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })}</small>}</h2>
+        {canEdit && !edit && <button className="evd-link" onClick={() => setEdit(true)}>{empty ? "+ 적기" : "편집"}</button>}
+      </div>
+      {edit ? (
+        <>
+          {RETRO_ROWS.map(([k, label, hint]) => (
+            <div className="field" key={k}>
+              <label>{label}</label>
+              <textarea rows={3} maxLength={1500} value={v[k]} placeholder={hint} onChange={(e) => setV({ ...v, [k]: e.target.value })} />
+            </div>
+          ))}
+          <div className="evp-retro-actions">
+            <button type="button" className="btn btn-line btn-sm" onClick={() => setEdit(false)}>취소</button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => { onSave(v); setEdit(false); }}>저장</button>
+          </div>
+        </>
+      ) : empty ? (
+        <p className="evp-retro-empty">행사가 끝났으면 잘된 점·아쉬운 점·다음에 챙길 것을 적어 두세요. 이 행사를 복제하면 새 행사 맨 위에 보여요.</p>
+      ) : (
+        <dl className="evp-retro-list">
+          {RETRO_ROWS.filter(([k]) => retro[k]).map(([k, label]) => (<div key={k}><dt>{label}</dt><dd>{retro[k]}</dd></div>))}
+        </dl>
+      )}
+    </div>
+  );
+}
+export function PrevRetroCard({ r }: { r: Retro & { title: string; date: string | null } }) {
+  return (
+    <details className="card evd-card evp-retro prev" open>
+      <summary className="evp-retro-prev-h">💡 지난번 회고 <small>{r.title}{r.date ? ` · ${new Date(r.date).toLocaleDateString("ko-KR", { year: "numeric", month: "numeric", day: "numeric" })}` : ""}</small></summary>
+      <dl className="evp-retro-list">
+        {RETRO_ROWS.filter(([k]) => r[k]).map(([k, label]) => (<div key={k}><dt>{label}</dt><dd>{r[k]}</dd></div>))}
+      </dl>
+    </details>
+  );
 }

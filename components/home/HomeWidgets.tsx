@@ -4,7 +4,8 @@ import { useMounted } from "@/components/useMounted";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Icon, type IconName } from "@/components/icons";
-import { WIDGET_META, type WidgetId, type WidgetSlot } from "@/lib/widgets";
+import { WIDGET_META, BARE_WIDGETS, type WidgetId, type WidgetSlot } from "@/lib/widgets";
+import RsvpPending from "@/components/rsvp/RsvpPending";
 import type { WProject, WReview, WMemo, WMilestone, WLate } from "@/lib/boardHome";
 
 /* ── 위젯에 내려오는 직렬화 데이터 ── */
@@ -34,6 +35,10 @@ export type WidgetData = {
   events: WEvent[];
   notices: WNotice[];
   projects: WProject[]; review: WReview[]; memos: WMemo[]; weekms: WMilestone[]; overdue: WLate[];
+  stats: { today: number; due: number; dueOver: boolean; todo: number | null; resv: number };
+  checkups: { id: string; startAt: string; other: string; host: boolean; place: string }[];
+  meetings: { id: string; startAt: string | null; other: string; host: boolean; pending: boolean; place: string }[];
+  weekreport: { period: string; total: number; sent: number; missing: string[] } | null;
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -542,19 +547,97 @@ function OverdueWidget({ items }: { items: WLate[] }) {
   );
 }
 
+/* ── 숫자 요약 · 점검 · 면담 · 주간 보고 ── */
+function StatsWidget({ s }: { s: WidgetData["stats"] }) {
+  return (
+    <div className="dash-stats">
+      <Link href="/calendar" className="dash-stat">
+        <span className="dash-stat-ico" style={{ background: "color-mix(in srgb, var(--primary) 12%, transparent)", color: "var(--primary)" }}><Icon name="calendar" size={19} /></span>
+        <span className="dash-stat-body"><b>{s.today}</b><span>오늘 일정</span></span>
+      </Link>
+      <Link href="/events" className="dash-stat">
+        <span className="dash-stat-ico" style={{ background: "color-mix(in srgb, var(--danger) 11%, transparent)", color: "var(--danger)" }}><Icon name="clock" size={19} /></span>
+        <span className="dash-stat-body"><b className={s.dueOver ? "danger" : ""}>{s.due}</b><span>마감 임박</span></span>
+      </Link>
+      {s.todo !== null && (
+        <Link href="/directives" className="dash-stat">
+          <span className="dash-stat-ico" style={{ background: "color-mix(in srgb, var(--st-prog) 13%, transparent)", color: "var(--st-prog)" }}><Icon name="inbox" size={19} /></span>
+          <span className="dash-stat-body"><b className={s.todo ? "warn" : ""}>{s.todo}</b><span>대기 TODO</span></span>
+        </Link>
+      )}
+      <Link href="/resources" className="dash-stat">
+        <span className="dash-stat-ico" style={{ background: "color-mix(in srgb, var(--st-done) 12%, transparent)", color: "var(--st-done)" }}><Icon name="resources" size={19} /></span>
+        <span className="dash-stat-body"><b>{s.resv}</b><span>오늘 예약</span></span>
+      </Link>
+    </div>
+  );
+}
+const fmtWhen = (iso: string) => `${fmtMD(iso)} (${WEEKDAYS[new Date(iso).getDay()]}) ${fmtTime(iso)}`;
+function CheckupsWidget({ items }: { items: WidgetData["checkups"] }) {
+  return (
+    <>
+      <WidgetHead icon="check" tint="#0f766e" title="다가오는 점검" href="/checkups" hrefLabel="점검" />
+      {items.length === 0 ? <EmptyMsg icon="check" text="잡힌 점검이 없어요." /> : (
+        <ul className="dash-list">
+          {items.map((c) => (
+            <li key={c.id}><Link href="/checkups" className="dash-row dash-row-col">
+              <span className="dash-row-title">📋 {c.other} {c.host ? "" : "(받음)"}</span>
+              <span className="dash-row-sub">{fmtWhen(c.startAt)}{c.place ? ` · ${c.place}` : ""}</span>
+            </Link></li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+function MeetingsWidget({ items }: { items: WidgetData["meetings"] }) {
+  return (
+    <>
+      <WidgetHead icon="chat" tint="#8b5cf6" title="내 면담" href="/meetings" hrefLabel="면담" />
+      {items.length === 0 ? <EmptyMsg icon="chat" text="잡힌 면담이 없어요." /> : (
+        <ul className="dash-list">
+          {items.map((m) => (
+            <li key={m.id}><Link href="/meetings" className="dash-row dash-row-col">
+              <span className="dash-row-title">🗣 {m.other}</span>
+              <span className="dash-row-sub" style={m.pending ? { color: "var(--st-prog)" } : undefined}>
+                {m.pending ? (m.host ? "상대가 시간을 고르는 중" : "시간을 골라 주세요") : m.startAt ? fmtWhen(m.startAt) : ""}{m.place ? ` · ${m.place}` : ""}
+              </span>
+            </Link></li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+function WeekReportWidget({ r }: { r: WidgetData["weekreport"] }) {
+  return (
+    <>
+      <WidgetHead icon="chart" tint="#3182f6" title="주간 보고 제출" href="/reports" hrefLabel="업무 보고" />
+      {!r || r.total === 0 ? <EmptyMsg icon="chart" text="볼 사람이 없어요." /> : (
+        <div className="wr-box">
+          <div className="wr-top"><b>{r.sent}</b><span>/ {r.total}명 제출</span></div>
+          <span className="pj-bar"><span style={{ width: `${Math.round((r.sent / r.total) * 100)}%` }} /></span>
+          {r.missing.length === 0 ? <p className="wr-ok">이번 주 모두 냈어요. 🎉</p> : <p className="wr-miss"><b>아직</b> {r.missing.join(" · ")}{r.total - r.sent > r.missing.length ? " 외" : ""}</p>}
+        </div>
+      )}
+    </>
+  );
+}
+
 /* ══════════ 위젯 그리드 + 편집 모드 ══════════ */
 // 홈 위젯은 날짜(오늘·D-day·요일)를 브라우저 시간(KST)으로 계산한다. 서버(Vercel)는 UTC라 미리 그리면
 // hydration 불일치(React #418/#422)가 나므로, 위젯 영역은 브라우저에 올라온 뒤에 그린다 (데이터는 서버에서 이미 받아옴).
+type Can = { todo: boolean; checkups: boolean; meetings: boolean; weekreport: boolean };
 export default function HomeWidgets(props: {
-  initialLayout: WidgetSlot[]; canDirectives: boolean; data: WidgetData;
+  initialLayout: WidgetSlot[]; can: Can; data: WidgetData;
 }) {
   const mounted = useMounted();
   if (!mounted) return <div className="hw-skeleton" aria-busy="true" aria-label="불러오는 중" />;
   return <HomeWidgetsInner {...props} />;
 }
 
-function HomeWidgetsInner({ initialLayout, canDirectives, data }: {
-  initialLayout: WidgetSlot[]; canDirectives: boolean; data: WidgetData;
+function HomeWidgetsInner({ initialLayout, can, data }: {
+  initialLayout: WidgetSlot[]; can: Can; data: WidgetData;
 }) {
   const [layout, setLayout] = useState<WidgetSlot[]>(initialLayout);
   const [snapshot, setSnapshot] = useState<WidgetSlot[]>(initialLayout);
@@ -565,7 +648,7 @@ function HomeWidgetsInner({ initialLayout, canDirectives, data }: {
   const [overIdx, setOverIdx] = useState<number | null>(null);
 
   const available = (Object.keys(WIDGET_META) as WidgetId[])
-    .filter((id) => (id === "todo" ? canDirectives : true))
+    .filter((id) => (can as Record<string, boolean>)[id] ?? true)
     .filter((id) => !layout.some((w) => w.id === id));
 
   function move(i: number, delta: number) {
@@ -590,7 +673,7 @@ function HomeWidgetsInner({ initialLayout, canDirectives, data }: {
     setLayout(layout.filter((_, k) => k !== i));
   }
   function add(id: WidgetId) {
-    setLayout([...layout, { id, size: 1 }]);
+    setLayout([...layout, { id, size: BARE_WIDGETS.includes(id) ? 2 : 1 }]);
   }
 
   async function save() {
@@ -623,6 +706,11 @@ function HomeWidgetsInner({ initialLayout, canDirectives, data }: {
       case "memos": return <MemosWidget items={data.memos} />;
       case "weekms": return <WeekMsWidget items={data.weekms} />;
       case "overdue": return <OverdueWidget items={data.overdue} />;
+      case "stats": return <StatsWidget s={data.stats} />;
+      case "rsvp": return editing ? <p className="wg-bare-note">🙋 응답을 기다리는 일정 — 참석 확인·촬영 가능 여부를 물으면 여기 보여요.</p> : <RsvpPending />;
+      case "checkups": return <CheckupsWidget items={data.checkups} />;
+      case "meetings": return <MeetingsWidget items={data.meetings} />;
+      case "weekreport": return <WeekReportWidget r={data.weekreport} />;
     }
   }
 
@@ -647,7 +735,7 @@ function HomeWidgetsInner({ initialLayout, canDirectives, data }: {
         {layout.map((w, i) => (
           <section
             key={w.id}
-            className={`card dash-card wg${w.size === 2 ? " wg-2" : ""}${editing ? " wg-editing" : ""}${dragIdx === i ? " wg-dragging" : ""}${overIdx === i && dragIdx !== null && dragIdx !== i ? " wg-over" : ""}`}
+            className={`${BARE_WIDGETS.includes(w.id) && !editing ? "wg-bare" : "card dash-card"} wg${w.size === 2 ? " wg-2" : ""}${editing ? " wg-editing" : ""}${dragIdx === i ? " wg-dragging" : ""}${overIdx === i && dragIdx !== null && dragIdx !== i ? " wg-over" : ""}`}
             draggable={editing}
             onDragStart={(e) => { setDragIdx(i); e.dataTransfer.effectAllowed = "move"; }}
             onDragOver={(e) => { if (dragIdx === null) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (overIdx !== i) setOverIdx(i); }}

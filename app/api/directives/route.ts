@@ -92,9 +92,9 @@ export async function GET() {
 export async function POST(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
-  if (!canCreateDirective(user)) return json({ error: "TODO는 과장·부과장·부장단만 내릴 수 있어요." }, 403);
-
   const body = await req.json().catch(() => null);
+  // 직접 할 일(나만 보는 TODO)은 과원도 적는다. 남에게 내리는 것은 과장·부과장·부장단만
+  if (body?.kind !== "self" && !canCreateDirective(user)) return json({ error: "TODO는 과장·부과장·부장단만 내릴 수 있어요." }, 403);
   const parsed = directiveCreateSchema.safeParse(body);
   if (!parsed.success) return json({ error: parsed.error.issues[0].message }, 400);
 

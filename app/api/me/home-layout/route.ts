@@ -10,7 +10,7 @@ export async function PUT(req: Request) {
 
   const body = await req.json().catch(() => null);
   const list = Array.isArray(body?.layout) ? body.layout : null;
-  if (!list || list.length > 12) return json({ error: "잘못된 요청입니다." }, 400);
+  if (!list || list.length > 20) return json({ error: "잘못된 요청입니다." }, 400);
 
   const seen = new Set<string>();
   const layout: { id: string; size: number }[] = [];
@@ -23,6 +23,6 @@ export async function PUT(req: Request) {
   }
 
   await connectDB();
-  await User.updateOne({ _id: user.id }, { $set: { homeLayout: layout } });
+  await User.updateOne({ _id: user.id }, { $set: { homeLayout: layout, homeLayoutV: 2 } });
   return json({ layout });
 }

@@ -30,6 +30,7 @@ const UserSchema = new Schema(
       type: [{ _id: false, id: { type: String, required: true }, size: { type: Number, default: 1 } }],
       default: undefined,
     },
+    homeLayoutV: { type: Number, default: 0 }, // 2 = 숫자 요약·응답 카드도 위젯으로 저장한 배치 (그 전 배치엔 맨 위에 붙여 준다)
     // 처음 쓰는 사람 안내 — 화면별 첫 방문 안내(본 것)·홈 시작하기 카드 닫음·안내 모두 끄기 (lib/guides.ts)
     guide: {
       seen: { type: [String], default: undefined },

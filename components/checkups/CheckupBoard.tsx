@@ -146,6 +146,7 @@ export default function CheckupBoard() {
           <Card key={c.id} c={c} rest={rest} meId={data.meId} open={openId === c.id} onToggle={() => setOpenId(openId === c.id ? "" : c.id)} busy={busy} patch={patch} confirm={confirm} onEdit={() => setPlan({ edit: c })} list={data.checkups} />
         )} restOf={restOf} onPlan={(guestId) => setPlan({ guestId })} />
       </>) : (<>
+      {!data.canHost && <History list={data.checkups.filter((c) => c.guest.id === data.meId)} mine />}
       <h2 className="ck-sec">다가오는 점검 <span>{upcoming.length}명</span></h2>
       {upcoming.length === 0 ? <p className="muted-note">잡힌 점검이 없어요.</p> : (
         <div className="ck-list">{upcoming.map((c) => <Card key={c.id} c={c} rest={restOf.get(c.id) ?? []} meId={data.meId} open={openId === c.id} onToggle={() => setOpenId(openId === c.id ? "" : c.id)} busy={busy} patch={patch} confirm={confirm} onEdit={() => setPlan({ edit: c })} list={data.checkups} />)}</div>
@@ -545,6 +546,7 @@ function DeptView({ data, openGuest, setOpenGuest, renderCard, restOf, onPlan }:
             {open && (
               <div className="ck-dept-body">
                 {!nextC && <button type="button" className="btn btn-primary btn-sm" onClick={() => onPlan(g.id)}>+ {g.name} 님 점검 잡기</button>}
+                <History list={mine} />
                 {shownUp.length + pa.length === 0 ? <p className="ck-empty">최근 120일 점검이 없어요.</p> : (
                   <div className="ck-list">
                     {shownUp.map((c) => renderCard(c, restOf.get(c.id) ?? []))}
@@ -613,5 +615,66 @@ function BriefPanel({ id, isGuest }: { id: string; isGuest: boolean }) {
       {more === "past" && tasks(b.past.list, true)}
       {more === "next" && tasks(b.next.list, false)}
     </div>
+  );
+}
+
+/** 점검 이력 — 한 사람과의 지난 점검에서 남긴 피드백과 내린 TODO를 한곳에 (최근 120일) */
+function History({ list, mine = false }: { list: Ck[]; mine?: boolean }) {
+  const [all, setAll] = useState(false);
+  const done = list.filter((c) => c.status === "done").sort((a, b) => +new Date(b.startAt) - +new Date(a.startAt));
+  const todos = list.flatMap((c) => c.todos.map((t) => ({ ...t, from: c.startAt }))).sort((a, b) => +new Date(b.from) - +new Date(a.from));
+  const open = todos.filter((t) => t.status !== "done");
+  const fb = done.filter((c) => c.feedback.trim() || c.items.some((i) => i.state === "issue"));
+  if (todos.length === 0 && fb.length === 0) return null;
+  const shown = all ? fb : fb.slice(0, 3);
+  const day = (iso: string) => { const q = md(iso); return `${q.mon}/${q.day}`; };
+  return (
+    <details className="card ck-hist" open={open.length > 0}>
+      <summary className="ck-hist-h">
+        <span>📚 지난 피드백 · TODO</span>
+        <small>점검 {done.length}회 · TODO {todos.length - open.length}/{todos.length} 완료{open.length > 0 ? ` · 남은 것 ${open.length}` : ""}</small>
+      </summary>
+      {open.length > 0 && (
+        <div className="ck-hist-sec">
+          <b>📌 아직 안 끝난 TODO</b>
+          <ul className="ck-todo-list">
+            {open.map((t) => (
+              <li key={t.id} className={`ck-todo s-${t.status}`}>
+                <span className="ck-todo-t">{t.title}</span>
+                <span className="ck-todo-due">{day(t.from)} 점검{t.dueDate ? ` · ~${ymd(t.dueDate).slice(5).replace("-", "/")}` : ""}</span>
+                <span className={`ck-todo-st s-${t.status}`}>{TODO_LABEL[t.status] ?? t.status}</span>
+              </li>
+            ))}
+          </ul>
+          {mine && <a className="ck-go" href="/directives">TODO 메뉴에서 완료하기 →</a>}
+        </div>
+      )}
+      {fb.length > 0 && (
+        <div className="ck-hist-sec">
+          <b>💬 지난 피드백</b>
+          <ul className="ck-hist-list">
+            {shown.map((c) => {
+              const iss = c.items.filter((i) => i.state === "issue");
+              const td = c.todos.length, tdDone = c.todos.filter((t) => t.status === "done").length;
+              return (
+                <li key={c.id}>
+                  <span className="ck-hist-date">{day(c.startAt)}</span>
+                  <div className="ck-hist-body">
+                    {c.feedback.trim() ? <p>{c.feedback}</p> : <p className="ck-empty">피드백 없음</p>}
+                    {(iss.length > 0 || td > 0) && (
+                      <span className="ck-hist-tags">
+                        {iss.map((i, k) => <span key={k} className="ck-tag warn">⚠ {i.text}</span>)}
+                        {td > 0 && <span className={`ck-tag${tdDone === td ? " ok" : ""}`}>TODO {tdDone}/{td}</span>}
+                      </span>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {fb.length > 3 && <button type="button" className="ck-link" onClick={() => setAll(!all)}>{all ? "접기" : `이전 ${fb.length - 3}회 더 보기`}</button>}
+        </div>
+      )}
+    </details>
   );
 }

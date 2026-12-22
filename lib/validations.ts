@@ -131,6 +131,7 @@ const eventMilestoneSchema = z.object({
   visibility: z.enum(["all", "leads", "me"]).optional().default("all"),
   teamId: objectId.nullable().optional(), // 담당 과
   assigneeId: objectId.nullable().optional(), // 담당자 — 그 사람의 TODO로 들어간다
+  assigneeIds: z.array(objectId).max(10, "담당자는 10명까지예요").optional(), // 담당자 여러 명 (보내면 assigneeId보다 먼저)
 });
 const eventItemSchema = z.object({
   id: z.string().optional(), // 기존 항목이면 _id 유지
@@ -159,6 +160,7 @@ export const eventUpdateSchema = z.object({
   items: z.array(eventItemSchema).max(200, "할 일은 200개까지예요").optional(),
   program: z.array(programRowSchema).max(100, "식순은 100줄까지예요").optional(),
   closed: z.boolean().optional(), // 행사 종료(보관)/재개
+  retro: z.object({ good: z.string().max(1500).optional().default(""), bad: z.string().max(1500).optional().default(""), next: z.string().max(1500).optional().default("") }).optional(), // 회고
   type: z.enum(["", "seminar", "gathering", "exhibition", "concert", "class"]).optional(),
   stage: z.enum(["plan", "prep", "rehearsal", "day", "wrap"]).optional(),
   milestones: z.array(eventMilestoneSchema).max(40, "마일스톤은 40개까지예요").optional(),

@@ -214,3 +214,22 @@ summary.ck-block-h:focus-visible { outline: 2px solid var(--primary); outline-of
 }
 .ck-todo-due-f small { white-space: nowrap; }
 .ck-block .ck-progress-t { display: none; } /* 숫자는 머리줄에 있다 */
+
+/* 점검 이력 — 지난 피드백 · TODO 모아 보기 */
+.ck-hist { padding: 0; width: 100%; box-shadow: none; border: 1px solid var(--line); }
+.ck-page > .ck-hist { margin-bottom: 14px; box-shadow: var(--shadow); border: 0; }
+.ck-hist-h { cursor: pointer; list-style: none; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 12px 14px; font-size: 14.5px; font-weight: 800; }
+.ck-hist-h::-webkit-details-marker { display: none; }
+.ck-hist-h small { font-size: 12px; font-weight: 600; color: var(--ink-faint); }
+.ck-hist-h small::after { content: " ⌄"; font-size: 14px; display: inline-block; margin-left: 4px; transition: transform 0.15s; }
+.ck-hist[open] > .ck-hist-h small::after { transform: rotate(180deg); }
+.ck-hist-sec { display: grid; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.ck-hist-sec > b { font-size: 13px; }
+.ck-hist-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ck-hist-list li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: start; }
+.ck-hist-date { font-size: 12.5px; font-weight: 800; color: var(--primary); background: var(--accent-soft); border-radius: 8px; padding: 3px 0; text-align: center; font-variant-numeric: tabular-nums; }
+.ck-hist-body { display: grid; gap: 6px; min-width: 0; }
+.ck-hist-body p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.55; color: var(--ink); }
+.ck-hist-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.ck-hist .ck-todo-due { white-space: nowrap; }
+@media (max-width: 640px) { .ck-hist .ck-todo { flex-wrap: wrap; } .ck-hist .ck-todo-t { flex-basis: 100%; } }

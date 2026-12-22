@@ -26,6 +26,8 @@ function serializeFull(e: any, u?: SessionUser) {
     id: String(e._id),
     title: e.title,
     description: e.description ?? "", // 스크립트로 넣은 행사 등 칸이 없는 경우
+    retro: { good: e.retro?.good ?? "", bad: e.retro?.bad ?? "", next: e.retro?.next ?? "", by: e.retro?.by ?? "", at: e.retro?.at ?? null },
+    prevRetro: e.prevRetro?.good || e.prevRetro?.bad || e.prevRetro?.next ? { title: e.prevRetro.title ?? "", date: e.prevRetro.date ?? null, good: e.prevRetro.good ?? "", bad: e.prevRetro.bad ?? "", next: e.prevRetro.next ?? "" } : null,
     teams: (e.teamIds ?? []).filter(Boolean).map((tm: any) => ({ id: String(tm._id ?? tm), name: tm.name ?? "", color: tm.color ?? "#8b95a1" })),
     eventDate: e.eventDate,
     endDate: e.endDate ?? null,
@@ -81,6 +83,7 @@ function serializeFull(e: any, u?: SessionUser) {
       time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "", visibility: m.visibility ?? "all",
       teamId: m.teamId ? String(m.teamId) : null,
       assignee: m.assigneeId ? { id: String(m.assigneeId._id ?? m.assigneeId), name: m.assigneeId.name ?? "" } : null,
+      assignees: ((m.assigneeIds ?? []).length ? m.assigneeIds : m.assigneeId ? [m.assigneeId] : []).filter(Boolean).map((u: any) => ({ id: String(u._id ?? u), name: u.name ?? "" })),
       date: milestoneDate(m, e.eventDate)?.toISOString() ?? null,
     })).sort((a: any, b: any) => (a.date ?? "9").localeCompare(b.date ?? "9")),
   };
@@ -97,6 +100,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     .populate("teamIds", "name color")
     .populate("items.assigneeId", "name")
     .populate("milestones.assigneeId", "name")
+    .populate("milestones.assigneeIds", "name")
     .populate("positions.userIds", "name")
     .populate("managerId", "name")
     .populate("files.uploadedBy", "name")
@@ -129,6 +133,12 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       onCalendar: Array.from(new Set(linked.flatMap((t) => (t.teamIds ?? []).map(String)))),
     },
   });
+}
+
+/** 마일스톤 담당자 id들 — assigneeIds가 있으면 그것, 없으면 예전 assigneeId 하나 (중복 없이, 최대 10명) */
+function msIds(m: any): string[] {
+  const raw = Array.isArray(m?.assigneeIds) && m.assigneeIds.length ? m.assigneeIds : m?.assigneeId ? [m.assigneeId] : [];
+  return Array.from(new Set<string>(raw.map((x: any) => String(x?._id ?? x)))).slice(0, 10);
 }
 
 // PATCH /api/events/:id — 행사 수정 + 투두(items) 갱신 (편집자 역할)
@@ -184,6 +194,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       targetTitle: ev.title, meta: { detail: d.closed ? "행사 종료" : "행사 재개" },
     });
   }
+  if (d.retro !== undefined) ev.retro = { good: d.retro.good.trim(), bad: d.retro.bad.trim(), next: d.retro.next.trim(), by: user.name ?? "", at: new Date() };
   if (d.title !== undefined) ev.title = d.title;
   if (d.description !== undefined) ev.description = d.description;
   // 참여 과는 바꾸지 않는다. 행사 담당자·우선순위는 쓰지 않음 (할 일에만 담당자)
@@ -218,14 +229,14 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (d.managerId) ids.add(d.managerId);
     for (const p of d.positions ?? []) for (const u of p.userIds ?? []) ids.add(u);
     for (const it of d.items ?? []) if (it.assigneeId) ids.add(it.assigneeId);
-    for (const m of d.milestones ?? []) if (m.assigneeId) ids.add(m.assigneeId);
+    for (const m of d.milestones ?? []) for (const a of msIds(m)) ids.add(a);
     const evTeamIds = (ev.teamIds ?? []).map(String);
     if (ids.size && evTeamIds.length) { // 과 없는 행사는 예전처럼
       const okIds = new Set(await filterValidAssignees(Array.from(ids).filter((x) => mongoose.isValidObjectId(x)), evTeamIds, { board: true }));
       // 이미 들어 있던 사람은 그대로 허용 (예전 데이터·과를 옮긴 사람 때문에 저장이 막히지 않게)
       for (const p of ev.positions ?? []) for (const u of p.userIds ?? []) okIds.add(String(u));
       for (const it of ev.items ?? []) if (it.assigneeId) okIds.add(String(it.assigneeId));
-      for (const m of ev.milestones ?? []) if (m.assigneeId) okIds.add(String(m.assigneeId));
+      for (const m of ev.milestones ?? []) for (const a of msIds(m)) okIds.add(a);
       if (prevManagerId) okIds.add(prevManagerId);
       const bad = Array.from(ids).filter((x) => !okIds.has(x));
       if (bad.length) return json({ error: "이 행사에 합류한 과 사람만 지정할 수 있어요." }, 400);
@@ -235,8 +246,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   let removedTodos: string[] = [];
   if (d.milestones !== undefined) {
     // 담당자 = 그 사람의 TODO가 된다 — 남에게 맡기는 것은 TODO를 보낼 수 있는 사람(과장·부과장·부장단)만, 그 외는 자기 자신만
-    const prevAssignee = new Map((ev.milestones ?? []).map((m: any) => [String(m._id), m.assigneeId ? String(m.assigneeId) : ""]));
-    if (!canCreateDirective(user) && d.milestones.some((m) => m.assigneeId && m.assigneeId !== user.id && m.assigneeId !== (m.id ? prevAssignee.get(m.id) : ""))) {
+    const prevAssignee = new Map<string, string[]>((ev.milestones ?? []).map((m: any) => [String(m._id), msIds(m)]));
+    if (!canCreateDirective(user) && d.milestones.some((m) => msIds(m).some((a) => a !== user.id && !(m.id ? prevAssignee.get(m.id) ?? [] : []).includes(a)))) {
       return json({ error: "마일스톤 담당자는 과장·부과장·부장단이 정할 수 있어요. (자기 자신은 누구나)" }, 403);
     }
     const prevDir = new Map((ev.milestones ?? []).map((m: any) => [String(m._id), m.directiveId ?? null]));
@@ -257,7 +268,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       doneAt: m.done ? (m.id ? prevDone.get(m.id) ?? new Date() : new Date()) : null,
       visibility: cleanVis(m.visibility), createdBy: (m.id ? prevBy.get(m.id) : null) ?? user.id,
       teamId: m.teamId && (evTeamSet.size === 0 || evTeamSet.has(m.teamId)) ? m.teamId : null,
-      assigneeId: m.assigneeId || null,
+      assigneeId: msIds(m)[0] ?? null, assigneeIds: msIds(m),
       directiveId: (m.id ? prevDir.get(m.id) : null) ?? null, // 연결된 TODO는 서버가 관리 (보낸 값은 안 믿는다)
     }))];
   }
@@ -369,7 +380,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   await ev.save();
   // 마일스톤 담당자 → 그 사람의 TODO (이름·날짜·완료도 같이 맞춘다. 행사일을 옮겨 D-n 날짜가 바뀐 경우 포함)
-  if (removedTodos.length || (ev.milestones ?? []).some((m: any) => m.assigneeId || m.directiveId)) {
+  if (removedTodos.length || (ev.milestones ?? []).some((m: any) => m.assigneeId || (m.assigneeIds ?? []).length || m.directiveId)) {
     try { await syncMilestoneTodos(ev, user, removedTodos); } catch (e) { console.error("[milestone todo]", (e as Error)?.message); }
   }
 

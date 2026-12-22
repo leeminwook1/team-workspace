@@ -15,7 +15,7 @@ import { LoadError } from "@/components/LoadError";
 import { useAutoRefresh } from "@/components/useAutoRefresh";
 import { EventFormModal } from "@/components/events/EventList";
 import { ProgramModal, uid, type ProgramRow } from "@/components/ProgramModal";
-import { StageBar, TeamProgress, MilestonesCard, ManagerPicker, TeamItemsView, useTemplateConfirm, type Milestone } from "@/components/events/EventProject";
+import { StageBar, TeamProgress, MilestonesCard, ManagerPicker, TeamItemsView, RetroCard, PrevRetroCard, msPeople, useTemplateConfirm, type Milestone, type Retro } from "@/components/events/EventProject";
 import { EVENT_TEMPLATES, type EventStage, type EventType } from "@/lib/eventTemplates";
 import EventDocs, { type EvDoc, type EvFile } from "@/components/events/EventDocs";
 
@@ -31,6 +31,7 @@ type EventFull = {
   meetTime: string; meetPlace: string; brief: Brief; positions: Position[];
   program: ProgramRow[];
   closedAt: string | null;
+  retro?: Retro; prevRetro?: (Retro & { title: string; date: string | null }) | null;
   updatedAt?: string;
   parent?: { id: string; title: string; eventDate: string | null } | null;
   children?: { id: string; title: string; eventDate: string | null; location: string; meetTime: string; teams: Team[]; itemsTotal: number; itemsDone: number }[];
@@ -237,7 +238,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   }
   function saveMilestones(rows: Milestone[]) {
     setEv((prev) => (prev ? { ...prev, milestones: rows } : prev));
-    patchEvent({ milestones: rows.map((m) => ({ id: m.id || undefined, title: m.title, offset: m.offset, date: m.offset === null ? m.date : null, done: m.done, time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "", visibility: m.visibility ?? "all", teamId: m.teamId ?? null, assigneeId: m.assignee?.id ?? null })) });
+    patchEvent({ milestones: rows.map((m) => ({ id: m.id || undefined, title: m.title, offset: m.offset, date: m.offset === null ? m.date : null, done: m.done, time: m.time ?? "", round: m.round ?? "", mtype: m.mtype ?? "", visibility: m.visibility ?? "all", teamId: m.teamId ?? null, assigneeIds: msPeople(m).map((u) => u.id) })) });
   }
 
   function setStatus(item: Item, status: Item["status"]) {
@@ -415,6 +416,10 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
       </div>
 
       {tab === "overview" && <>
+      {ev.prevRetro && <PrevRetroCard r={ev.prevRetro} />}
+      {(ev.closedAt || ev.stage === "wrap" || ev.retro?.good || ev.retro?.bad || ev.retro?.next) && (
+        <RetroCard retro={ev.retro ?? { good: "", bad: "", next: "" }} canEdit={canManage} onSave={(r) => patchEvent({ retro: r })} />
+      )}
       <EventShareBar ev={ev} allTeams={allTeams} canJoin={canJoin} pickTeam={pickTeam} onChanged={load} />
 
       <MilestonesCard milestones={ev.milestones ?? []} eventDate={ev.eventDate} type={ev.type ?? ""} canEdit={canManage}

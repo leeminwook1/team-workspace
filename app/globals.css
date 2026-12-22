@@ -4438,3 +4438,38 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .tb-remind-name small { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--ink-faint); }
 .tb-remind-n { flex: none; font-size: 12px; font-weight: 700; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .tb-remind-n.zero { color: var(--danger); }
+.tb-remind-card { padding: 12px 14px; margin-bottom: 12px; display: grid; gap: 8px; justify-items: start; }
+.tb-remind-card-h { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; width: 100%; font-size: 14px; }
+.tb-remind-card-h span { font-size: 12.5px; font-weight: 700; color: var(--ink-soft); }
+.tb-remind-people { display: flex; gap: 6px; flex-wrap: wrap; }
+.tb-remind-p { font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--ink-faint); }
+.tb-remind-p.ok { color: #15803d; background: color-mix(in srgb, #16a34a 13%, transparent); }
+
+/* 행사 회고 */
+.evp-retro .evd-card-head h2 small, .evp-retro-prev-h small { font-size: 12px; font-weight: 600; color: var(--ink-faint); margin-left: 6px; }
+.evp-retro-empty { margin: 0; font-size: 13px; color: var(--ink-faint); line-height: 1.55; }
+.evp-retro-list { margin: 0; display: grid; gap: 12px; }
+.evp-retro-list dt { font-size: 13px; font-weight: 800; margin-bottom: 3px; }
+.evp-retro-list dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; color: var(--ink-soft); }
+.evp-retro textarea { width: 100%; }
+.evp-retro-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.evp-retro.prev { background: var(--accent-soft); box-shadow: none; }
+.evp-retro-prev-h { cursor: pointer; font-size: 15px; font-weight: 800; margin-bottom: 10px; }
+.evp-retro.prev:not([open]) .evp-retro-prev-h { margin-bottom: 0; }
+.evp-ms-people { display: flex; gap: 6px; flex-wrap: wrap; flex-basis: 100%; width: 100%; }
+.evp-ms-person { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 700; padding: 4px 6px 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--primary); }
+.evp-ms-person button { all: unset; cursor: pointer; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; font-size: 10px; color: var(--ink-soft); }
+.evp-ms-person button:hover { background: var(--surface); color: var(--danger); }
+
+/* 홈 — 카드 틀 없는 위젯(숫자 요약·응답 카드) · 새 위젯 */
+.wg-bare { min-width: 0; }
+.wg-bare:has(> .wg-body:empty) { display: none; }
+.wg-bare .dash-stats { margin: 0; }
+.wg-bare > .wg-body > * { margin-top: 0; margin-bottom: 0; }
+.wg-bare-note { margin: 0; font-size: 13px; color: var(--ink-faint); padding: 4px 0; }
+.wr-box { display: grid; gap: 8px; padding: 4px 2px 2px; }
+.wr-top { display: flex; align-items: baseline; gap: 6px; }
+.wr-top b { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.wr-top span { font-size: 13px; color: var(--ink-soft); font-weight: 600; }
+.wr-ok, .wr-miss { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-soft); }
+.wr-miss b { color: var(--danger); margin-right: 4px; }

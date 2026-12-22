@@ -21,11 +21,15 @@ import {
 } from "@/lib/permissions";
 import { Icon } from "@/components/icons";
 import HomeWidgets, { type WTask } from "@/components/home/HomeWidgets";
-import RsvpPending from "@/components/rsvp/RsvpPending";
 import AutoRefresh from "@/components/AutoRefresh";
 import { DEFAULT_LAYOUT, BOARD_LAYOUT, type WidgetSlot } from "@/lib/widgets";
 import { boardHomeData } from "@/lib/boardHome";
-import { isBoardRole } from "@/lib/permissions";
+import { isBoardRole, isDeptLead } from "@/lib/permissions";
+import { usesCheckups } from "@/lib/checkups";
+import { Checkup } from "@/models/Checkup";
+import { Meeting } from "@/models/Meeting";
+import { WorkReport } from "@/models/WorkReport";
+import { periodOf } from "@/lib/docs";
 import { scrubEvent } from "@/lib/itemVisibility";
 import { certaintyScope } from "@/lib/certainty";
 
@@ -86,7 +90,7 @@ export default async function HomePage() {
     noScope ? [] : Task.find(scoped({ startDate: { $gt: new Date() }, status: { $ne: "done" } }))
       .populate("teamIds", "name color").populate("categoryId", "name color").sort({ startDate: 1 }).limit(5).lean(),
     // 8) 내 위젯 배치
-    User.findById(user.id).select("homeLayout telegramChatId icalToken weeklyBusy guide").lean(),
+    User.findById(user.id).select("homeLayout homeLayoutV telegramChatId icalToken weeklyBusy guide").lean(),
     // 9) 내 담당 업무 — 미완료, 마감 임박순 (모든 역할)
     Task.find({ assignees: user.id, status: { $in: ["todo", "in_progress"] } })
       .populate("teamIds", "name color").populate("categoryId", "name color").sort({ endDate: 1 }).limit(6).lean(),
@@ -137,7 +141,17 @@ export default async function HomePage() {
   // 내 위젯 배치 (없으면 기본 배치, 지시 권한 없으면 TODO 위젯 제외)
   const savedLayout: WidgetSlot[] | null = meDoc?.homeLayout?.length ? meDoc.homeLayout.map((w: any) => ({ id: w.id, size: w.size === 2 ? 2 : 1 })) : null;
   // 부장단은 기본이 부장 홈 (프로젝트 D-day 카드·점검 대기·확인 필요·이번 주 마일스톤·밀린 일)
-  const layout = (savedLayout ?? (isBoardRole(user.role) ? BOARD_LAYOUT : DEFAULT_LAYOUT)).filter((w) => (w.id === "todo" ? canUseDirectives(user) : true));
+  // 예전에 저장한 배치 — 숫자 요약·응답 카드가 위젯이 되기 전이라, 원래 자리(맨 위)에 붙여 준다
+  if (savedLayout && (meDoc?.homeLayoutV ?? 0) < 2) {
+    for (const id of ["rsvp", "stats"] as const) if (!savedLayout.some((w) => w.id === id)) savedLayout.unshift({ id, size: 2 });
+  }
+  const can = {
+    todo: canUseDirectives(user),
+    checkups: usesCheckups(user) || user.role === "admin",
+    meetings: ["leader", "vice_leader", "member", "manager", "deputy", "secretary"].includes(user.role),
+    weekreport: isDeptLead(user.role) || isBoardRole(user.role),
+  };
+  const layout = (savedLayout ?? (isBoardRole(user.role) ? BOARD_LAYOUT : DEFAULT_LAYOUT)).filter((w) => (can as Record<string, boolean>)[w.id] ?? true);
   // 부장 홈 위젯(프로젝트·점검·확인 필요·마일스톤·밀린 일)을 놓은 사람만 계산 — 70명이 동시에 열 때 쿼리 줄이기
   const BOARD_W = ["projects", "review", "memos", "weekms", "overdue"];
   const needBoard = layout.some((w) => BOARD_W.includes(w.id));
@@ -153,7 +167,28 @@ export default async function HomePage() {
     }));
   const mytasksAll = [...myTasks.map(mapTask), ...myEventItems].sort((a, b) => a.endDate.localeCompare(b.endDate)).slice(0, 8);
 
+  // 새 위젯(점검·면담·주간 보고) — 놓은 사람만 계산
+  const has = (id: string) => layout.some((w) => w.id === id);
+  const nowD = new Date();
+  const [wCheckups, wMeetings, wReport] = await Promise.all([
+    has("checkups") ? Checkup.find({ status: "scheduled", endAt: { $gte: nowD }, $or: [{ hostId: user.id }, { guestId: user.id }] }).populate("hostId", "name").populate("guestId", "name").sort({ startAt: 1 }).limit(5).lean() : [],
+    has("meetings") ? Meeting.find({ status: { $in: ["proposed", "confirmed"] }, $or: [{ hostId: user.id }, { guestId: user.id }] }).populate("hostId", "name").populate("guestId", "name").sort({ startAt: 1, createdAt: -1 }).limit(8).lean() : [],
+    has("weekreport") ? (async () => {
+      const period = periodOf("weekly");
+      const people: any[] = isBoardRole(user.role)
+        ? await User.find({ role: "leader", status: "active" }).select("name teamId").populate("teamId", "name").lean()
+        : await User.find({ teamId: user.teamId, status: "active", role: { $in: ["leader", "vice_leader", "member"] } }).select("name").lean();
+      const sent = new Set((await WorkReport.find({ kind: "weekly", period, userId: { $in: people.map((p) => p._id) } }).select("userId").lean()).map((r: any) => String(r.userId)));
+      const label = (p: any) => (isBoardRole(user.role) ? `${p.teamId?.name ?? ""} ${p.name}`.trim() : p.name);
+      return { period, total: people.length, sent: people.filter((p) => sent.has(String(p._id))).length, missing: people.filter((p) => !sent.has(String(p._id))).map(label).slice(0, 12) };
+    })() : null,
+  ]) as [any[], any[], { period: string; total: number; sent: number; missing: string[] } | null];
+
   const widgetData = {
+    stats: { today: todayTasks.length, due: dueSoon.length, dueOver: dueSoon.some((d) => d.overdue), todo: canUseDirectives(user) ? pendingDirs.length : null, resv: todayResv.length },
+    checkups: wCheckups.map((c: any) => { const host = String(c.hostId?._id) === user.id; return { id: String(c._id), startAt: new Date(c.startAt).toISOString(), other: (host ? c.guestId?.name : c.hostId?.name) ?? "", host, place: c.place ?? "" }; }),
+    meetings: wMeetings.filter((m: any) => m.status === "proposed" || (m.startAt && +new Date(m.endAt ?? m.startAt) >= +nowD)).slice(0, 5).map((m: any) => { const host = String(m.hostId?._id) === user.id; return { id: String(m._id), startAt: m.startAt ? new Date(m.startAt).toISOString() : null, other: (host ? m.guestId?.name : m.hostId?.name) ?? "", host, pending: m.status === "proposed", place: m.place ?? "" }; }),
+    weekreport: wReport,
     monthTasks: monthTasks.map(mapTask),
     mytasks: mytasksAll,
     upcoming: upcomingTasks.map(mapTask),
@@ -206,33 +241,8 @@ export default async function HomePage() {
 
       {startList && <StartCard title={startList.title} items={startList.items} />}
 
-      {/* 요약 숫자 */}
-      <div className="dash-stats">
-        <Link href="/calendar" className="dash-stat">
-          <span className="dash-stat-ico" style={{ background: "color-mix(in srgb, var(--primary) 12%, transparent)", color: "var(--primary)" }}><Icon name="calendar" size={19} /></span>
-          <span className="dash-stat-body"><b>{todayTasks.length}</b><span>오늘 일정</span></span>
-        </Link>
-        <Link href="/events" className="dash-stat">
-          <span className="dash-stat-ico" style={{ background: "color-mix(in srgb, var(--danger) 11%, transparent)", color: "var(--danger)" }}><Icon name="clock" size={19} /></span>
-          <span className="dash-stat-body"><b className={dueSoon.some((d) => d.overdue) ? "danger" : ""}>{dueSoon.length}</b><span>마감 임박</span></span>
-        </Link>
-        {canUseDirectives(user) && (
-          <Link href="/directives" className="dash-stat">
-            <span className="dash-stat-ico" style={{ background: "color-mix(in srgb, var(--st-prog) 13%, transparent)", color: "var(--st-prog)" }}><Icon name="inbox" size={19} /></span>
-            <span className="dash-stat-body"><b className={pendingDirs.length ? "warn" : ""}>{pendingDirs.length}</b><span>대기 TODO</span></span>
-          </Link>
-        )}
-        <Link href="/resources" className="dash-stat">
-          <span className="dash-stat-ico" style={{ background: "color-mix(in srgb, var(--st-done) 12%, transparent)", color: "var(--st-done)" }}><Icon name="resources" size={19} /></span>
-          <span className="dash-stat-body"><b>{todayResv.length}</b><span>오늘 예약</span></span>
-        </Link>
-      </div>
-
-      {/* 응답이 필요한 모임 — 있을 때만 표시 */}
-      <RsvpPending />
-
       {/* 위젯 대시보드 — 추가·제거·순서·크기 커스터마이즈 (계정에 저장) */}
-      <HomeWidgets initialLayout={layout} canDirectives={canUseDirectives(user)} data={widgetData} />
+      <HomeWidgets initialLayout={layout} can={can} data={widgetData} />
     </div>
   );
 }

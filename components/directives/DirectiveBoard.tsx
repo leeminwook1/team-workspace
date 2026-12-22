@@ -255,7 +255,7 @@ export default function DirectiveBoard({ teams, canCreate, board = false }: { te
         <div>
           <h1 className="page-title">TODO</h1>
           <p className="page-sub">
-            {canCreate ? "내가 할 일과 맡긴 일을 한곳에서 챙겨요." : "받은 TODO예요. 다 하면 동그라미를 눌러 완료해 주세요."}
+            {canCreate ? "내가 할 일과 맡긴 일을 한곳에서 챙겨요." : "받은 TODO와 내가 적은 할 일이에요. 다 하면 동그라미를 눌러 완료해 주세요."}
           </p>
         </div>
         {canCreate && (
@@ -273,12 +273,12 @@ export default function DirectiveBoard({ teams, canCreate, board = false }: { te
         <div className="dir-empty card">
           <div className="dir-empty-ico" aria-hidden>{canCreate ? "📝" : "📭"}</div>
           <b>{canCreate ? "아직 TODO가 없어요" : "받은 TODO가 없어요"}</b>
-          <p>{canCreate ? "내가 할 일을 적어 두거나, 과원에게 할 일을 보내 보세요." : "과장이 TODO를 보내면 여기에 모여요. 알림으로도 알려 드려요."}</p>
-          {canCreate && !!user?.teamId && <QuickAdd onAdded={load} />}
+          <p>{canCreate ? "내가 할 일을 적어 두거나, 과원에게 할 일을 보내 보세요." : "과장이 TODO를 보내면 여기에 모여요. 내가 할 일은 아래 칸에 바로 적을 수 있어요."}</p>
+          {!!user?.teamId && <QuickAdd onAdded={load} />}
         </div>
       ) : (
         <>
-          {canCreate && !!user?.teamId && <QuickAdd onAdded={load} />}
+          {!!user?.teamId && <QuickAdd onAdded={load} />}
 
           {/* 보낸 사람 — 막힌 곳 요약 */}
           {canCreate && (stuck.late > 0 || stuck.review > 0 || stuck.unread > 0) && (
