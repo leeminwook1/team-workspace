@@ -22,6 +22,7 @@ export type NavDef = {
   group: NavGroup;
   desc: string; // 설정 화면 설명
   fixed?: boolean; // 숨길 수 없는 메뉴
+  external?: string; // 바깥 사이트 — 새 창으로 연다 (href는 메뉴 이름표로만 쓰고, 직접 들어오면 그 주소로 보낸다)
 };
 
 export const NAV_DEFS: NavDef[] = [
@@ -35,6 +36,7 @@ export const NAV_DEFS: NavDef[] = [
   { href: "/pipeline", label: "촬영 진행", icon: "check", group: "shoot", desc: "촬영 → … → 보고 (과마다 단계 설정, 공동 촬영은 과별로)" },
   { href: "/shoots", label: "촬영 목록", icon: "camera", group: "shoot", desc: "지금까지 한 촬영 찾아보기" },
   { href: "/assignments", label: "과제", icon: "camera", group: "shoot", desc: "레퍼런스 촬영 과제·베스트 컷" },
+  { href: "/editor", label: "사진 편집", icon: "grid", group: "shoot", desc: "PixelForge — 브라우저에서 사진 셀렉·보정 (새 창)", external: "https://pixelforge-eta.vercel.app/" },
   { href: "/directives", label: "TODO", icon: "inbox", group: "work", desc: "과장이 과원에게 보낸 할 일 — 완료 체크" },
   { href: "/memos", label: "확인 필요", icon: "chat", group: "work", desc: "누구에게 확인·논의·결정할 것 — 사람별로 모아 보기" },
   { href: "/minutes", label: "회의록", icon: "book", group: "work", desc: "양식에 맞춰 회의 내용 남기기" },

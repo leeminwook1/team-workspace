@@ -173,6 +173,7 @@ export default async function HelpPage() {
 
       <Sec id="pipeline" icon="check" tint="#7c5cff" title="촬영 진행" tag="켠 과만">
         <div className="help-rows">
+          <Row k="사진 편집">촬영 메뉴의 <b>사진 편집</b>을 누르면 웹 사진 편집기 PixelForge가 새 창으로 열려요. 셀렉·보정을 브라우저에서 바로 할 수 있고, 사진은 서버로 올라가지 않아요. (촬영 진행·과제를 쓰는 과에 보여요)</Row>
           <Row k="단계">기본은 촬영 → 백업 → 셀렉 → 보정 → 보고 순서로 체크해요(영상과는 촬영 → 백업 → 편집 → 보고). 뒤 단계를 체크하면 앞 단계도 함께 체크돼요.</Row>
           <Row k="과별 단계">과장이 <Link href="/admin/dept">관리자 → 우리 과</Link> → <b>촬영 진행 단계</b>에서 우리 과가 거치는 단계를 골라요. 「촬영」과 「보고」는 항상 있어요.</Row>
           <Row k="공동 촬영">다른 과와 같이 하는 촬영은 <b>과마다 따로</b> 체크해요. 각자 자기 과 단계로 진행하고, 알림도 자기 과 진행 버튼으로 와요.</Row>

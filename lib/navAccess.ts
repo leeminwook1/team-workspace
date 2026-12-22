@@ -11,6 +11,7 @@ export async function availableNav(user: SessionUser): Promise<NavDef[]> {
     "/pipeline": features.pipeline,
     "/shoots": features.pipeline, // 촬영 진행을 쓰는 과(사진과)만
     "/assignments": features.assignments,
+    "/editor": features.pipeline || features.assignments, // 사진 편집(PixelForge) — 촬영·과제를 쓰는 과
     "/stats": lead, // 모든 과 (촬영 항목은 촬영 쓰는 과만 화면 안에서)
     "/team": lead,
     "/directives": canUseDirectives(user),
@@ -41,6 +42,7 @@ export async function deptNavChoices(teamId: string): Promise<NavDef[]> {
     "/pipeline": !!f?.pipeline,
     "/shoots": !!f?.pipeline,
     "/assignments": !!f?.assignments,
+    "/editor": !!f?.pipeline || !!f?.assignments,
     "/contests": !!f?.contests,
   };
   return NAV_DEFS.filter((n) => ok[n.href] ?? true);

@@ -79,7 +79,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   const badges: Record<string, number> = { "/directives": todoBadge, "/notices": noticeBadge, "/collab": collabBadge };
   const navItems: NavItem[] = navDefs
     .filter((d) => d.fixed || !hiddenNav.includes(d.href))
-    .map((d) => ({ href: d.href, label: d.label, icon: d.icon, group: NAV_GROUP_LABEL[d.group], badge: badges[d.href], desc: d.desc }));
+    .map((d) => ({ href: d.href, label: d.label, icon: d.icon, group: NAV_GROUP_LABEL[d.group], badge: badges[d.href], desc: d.desc, external: d.external }));
 
   const roleLabel = ROLE_LABEL[user.role] ?? "과원";
 

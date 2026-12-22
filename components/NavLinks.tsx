@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import { Icon, type IconName } from "./icons";
 
-export type NavItem = { href: string; label: string; icon: IconName; badge?: number; group?: string; desc?: string }; // desc: 마우스를 올리면 보이는 메뉴 설명 · group: 메뉴 묶음 이름 (lib/nav.ts, 빈 값 = 머리말 없음)
+export type NavItem = { href: string; label: string; icon: IconName; badge?: number; group?: string; desc?: string; external?: string }; // desc: 마우스를 올리면 보이는 메뉴 설명 · group: 메뉴 묶음 이름 (lib/nav.ts, 빈 값 = 머리말 없음)
 
 function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + "/");
@@ -25,7 +25,7 @@ export default function NavLinks({ items }: { items: NavItem[] }) {
         <Fragment key={item.href}>
           {/* 묶음이 바뀌는 곳에 머리말 (첫 묶음·이름 없는 묶음은 구분선만) */}
           {i > 0 && item.group !== items[i - 1].group && (item.group ? <div className="nav-group">{item.group}</div> : <div className="nav-sep" />)}
-          <Link href={item.href} className={isActive(pathname, item.href) ? "on" : undefined} title={item.desc ? `${item.label} — ${item.desc}` : undefined}>
+          <Link href={item.external ?? item.href} {...(item.external ? { target: "_blank", rel: "noopener noreferrer" } : {})} className={isActive(pathname, item.href) ? "on" : undefined} title={item.desc ? `${item.label} — ${item.desc}` : undefined}>
             <Icon name={item.icon} size={20} />
             <span>{item.label}</span>
             {!!item.badge && <span className="nav-badge">{item.badge > 99 ? "99+" : item.badge}</span>}
@@ -44,7 +44,7 @@ export function BottomNav({ items, mine = [] }: { items: NavItem[]; mine?: strin
   const [editing, setEditing] = useState<string[] | null>(null); // 고르는 중인 메뉴 (순서대로)
   const [saving, setSaving] = useState(false);
   const [full, setFull] = useState(false); // 5개가 찼는데 또 누름 — 안내
-  const goSheet = (href: string) => { setSheetOpen(false); router.push(href); };
+  const goSheet = (href: string, external?: string) => { setSheetOpen(false); if (external) window.open(external, "_blank", "noopener,noreferrer"); else router.push(href); };
 
   const own = mine.filter((h) => items.some((i) => i.href === h)).slice(0, 5); // 지금 쓸 수 없는 메뉴는 빼고
   const primaryHrefs = own.length ? own : [...PRIMARY_HREFS, ...FALLBACK_HREFS].filter((h) => items.some((i) => i.href === h)).slice(0, PRIMARY_HREFS.length);
@@ -71,7 +71,7 @@ export function BottomNav({ items, mine = [] }: { items: NavItem[]; mine?: strin
     <>
       <nav className="bottom-nav">
         {primary.map((item) => (
-          <Link key={item.href} href={item.href} className={isActive(pathname, item.href) ? "on" : undefined}>
+          <Link key={item.href} href={item.external ?? item.href} {...(item.external ? { target: "_blank", rel: "noopener noreferrer" } : {})} className={isActive(pathname, item.href) ? "on" : undefined}>
             <span className="bn-icon">
               <Icon name={item.icon} size={23} strokeWidth={2} />
               {!!item.badge && <span className="nav-badge bn-badge">{item.badge > 9 ? "9+" : item.badge}</span>}
@@ -135,7 +135,7 @@ export function BottomNav({ items, mine = [] }: { items: NavItem[]; mine?: strin
               {more.map((item, i) => (
                 <Fragment key={item.href}>
                   {item.group && item.group !== more[i - 1]?.group && <div className="bn-sheet-group">{item.group}</div>}
-                  <button type="button" className={`bn-sheet-item${isActive(pathname, item.href) ? " on" : ""}`} onClick={() => goSheet(item.href)}>
+                  <button type="button" className={`bn-sheet-item${isActive(pathname, item.href) ? " on" : ""}`} onClick={() => goSheet(item.href, item.external)}>
                     <span className="bn-sheet-ico">
                       <Icon name={item.icon} size={22} />
                       {!!item.badge && <span className="nav-badge bn-badge">{item.badge > 9 ? "9+" : item.badge}</span>}
