@@ -26,7 +26,7 @@ export type NavDef = {
 
 export const NAV_DEFS: NavDef[] = [
   { href: "/home", label: "홈", icon: "home", group: "main", desc: "오늘 일정·알림 요약", fixed: true },
-  { href: "/calendar", label: "달력", icon: "calendar", group: "schedule", desc: "과 일정 달력 · 🏖 부재 등록" },
+  { href: "/calendar", label: "달력", icon: "calendar", group: "schedule", desc: "과 일정 달력" },
   { href: "/personal", label: "내 캘린더", icon: "userLine", group: "schedule", desc: "나만 보는 개인 일정 · 내 담당 업무도 함께 (과 달력은 달력)" },
   { href: "/polls", label: "모임 날짜", icon: "users", group: "schedule", desc: "후보 날짜 중 다 되는 날 정하기" },
   { href: "/team", label: "과원 일정", icon: "users", group: "schedule", desc: "과원 일정 겹쳐보기 (과장 이상)" },

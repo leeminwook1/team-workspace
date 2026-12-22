@@ -25,7 +25,6 @@ export const GUIDES: Guide[] = [
     steps: [
       { tip: "cal-add", title: "일정 추가", text: "눌러서 우리 과 일정을 올려요. 달력의 날짜 칸을 눌러도 돼요." },
       { tip: "cal-views", title: "보기 바꾸기", text: "월·주·일·목록으로 바꿔 볼 수 있어요.", optional: true },
-      { tip: "cal-absence", title: "🏖 부재", text: "연차·출장처럼 자리에 없는 날을 적어 두면, 그날 담당자로 고를 때 경고가 떠요." },
       { tip: "cal-bulk", title: "여러 개 등록", text: "정리해 둔 일정 목록을 붙여 넣어 한 번에 올려요. (과장·부과장)", optional: true },
     ],
   },

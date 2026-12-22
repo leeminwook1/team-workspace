@@ -490,7 +490,7 @@ function TemplateModal({ tpl, depts, onClose, onSaved }: { tpl: Tpl; depts: Dept
           {" "}지난번 ⚠ 항목은 맨 위에 붙어요. 이미 잡힌 점검은 그대로예요.
         </p>
         <textarea rows={10} value={texts[tab] ?? ""} onChange={(e) => setTexts({ ...texts, [tab]: e.target.value })}
-          placeholder={dept ? "예: 장비 반납·파손\n촬영 결과물 정리" : "주간 보고 확인\n지난주 일정 진행\n과원 출석·부재\n다음 주 준비\n건의·어려운 점"} style={{ width: "100%" }} />
+          placeholder={dept ? "예: 장비 반납·파손\n촬영 결과물 정리" : "주간 보고 확인\n지난주 일정 진행\n과원 출석\n다음 주 준비\n건의·어려운 점"} style={{ width: "100%" }} />
         {err && <p className="form-error" role="alert">{err}</p>}
         <div className="modal-actions">
           <button type="button" className="btn btn-line" onClick={onClose}>닫기</button>
@@ -609,13 +609,9 @@ function BriefPanel({ id, isGuest }: { id: string; isGuest: boolean }) {
           <small>진행 중 TODO</small><b>{b.todo.open}건</b>
           {(b.todo.late > 0 || b.todo.review > 0) && <small className={b.todo.late ? "warn" : ""}>{[b.todo.late ? `마감 지남 ${b.todo.late}` : "", b.todo.review ? `확인 대기 ${b.todo.review}` : ""].filter(Boolean).join(" · ")}</small>}
         </div>
-        <div className="ck-stat">
-          <small>부재 (다음 7일)</small><b>{b.absences.length}명</b>
-        </div>
       </div>
       {more === "past" && tasks(b.past.list, true)}
       {more === "next" && tasks(b.next.list, false)}
-      {b.absences.length > 0 && <p className="ck-abs">🏖 {b.absences.map((a) => `${a.name} ${a.type} ${a.when}`).join(" · ")}</p>}
     </div>
   );
 }

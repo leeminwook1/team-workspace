@@ -21,7 +21,6 @@ import { useAutoRefresh } from "@/components/useAutoRefresh";
 import { ProgramModal, type ProgramRow } from "@/components/ProgramModal";
 import { RepeatEvery, RepeatDates, encodeRepeat, type RepeatMode } from "@/components/RepeatExtra";
 import { repeatLabel } from "@/lib/repeatRule";
-import AbsencePanel, { AbsenceStrip, useAbsences } from "@/components/calendar/AbsencePanel";
 
 type TeamInfo = { id: string; name: string; slug: string; color: string; pipeline?: boolean; steps?: StepKey[] }; // pipeline: 촬영 진행 기능을 쓰는 과, steps: 그 과 단계
 type TeamRef = { id: string; name: string; color: string };
@@ -108,7 +107,6 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false); // 휴지통 (삭제 업무 복구)
-  const [absOpen, setAbsOpen] = useState(false); // 부재·휴가 창
   const [createDate, setCreateDate] = useState("");
   const [detail, setDetail] = useState<TaskItem | null>(null);
   const [editing, setEditing] = useState<TaskItem | null>(null);
@@ -193,7 +191,6 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
     if (range) fetchTasks(range.from, range.to);
   }, [range, fetchTasks]);
   useAutoRefresh(refetch, ["task"]); // 다른 사람이 등록·수정해도 새로고침 없이 반영
-  const absences = useAbsences(range); // 이 기간 부재·휴가 — 달력 위 한 줄 + 부재 창
 
   // 필터 적용된 일정 — FullCalendar 이벤트와 모바일 월간 그리드가 공유
   const filteredRaw = useMemo(
@@ -382,9 +379,6 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
           <Icon name="filter" size={13} /> 필터
           {filtersActive && <span className="cal-filter-dot" aria-label="필터 적용됨" />}
         </button>
-        <button className="cal1c-today cal-abs-btn" data-tip="cal-absence" onClick={() => setAbsOpen(true)} title="연차·반차·출장 등 부재 등록·보기">
-          🏖 부재
-        </button>
         <button className="cal1c-today" onClick={() => setTrashOpen(true)} title="삭제한 업무 복구 (30일)">
           휴지통
         </button>
@@ -420,7 +414,6 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
         </p>
       )}
 
-      <AbsenceStrip list={absences.list} loaded={absences.loaded} monthDate={curStart} onOpen={() => setAbsOpen(true)} />
 
       {/* 필터 — 기본 접힘, '필터' 버튼으로 펼침 (분류·상태) */}
       {filtersOpen && (
@@ -629,7 +622,6 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
       )}
 
       {trashOpen && <TrashModal onClose={() => setTrashOpen(false)} onRestored={refetch} />}
-      {absOpen && <AbsencePanel list={absences.list} loaded={absences.loaded} onClose={() => setAbsOpen(false)} onChanged={absences.reload} />}
     </div>
   );
 }
