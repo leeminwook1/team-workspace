@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function AssignmentsPage() {
   const session = await getServerSession(authOptions);
   const user = session!.user as SessionUser; // (main) 레이아웃에서 인증 보장
-  if (!(await featuresFor(user)).assignments) redirect("/home");
+  if (!(await featuresFor(user)).assignments) redirect("/home?denied=1");
 
   // 출제 가능한 과 — admin: 과제를 쓰는 전체 과 / 과장·부과장: 소속 과
   const depts = (await visibleDepts(user)).filter((d) => d.features.assignments);

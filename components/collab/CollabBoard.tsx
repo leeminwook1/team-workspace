@@ -83,7 +83,7 @@ export default function CollabBoard({ depts, myTeamId, isOrg }: { depts: Dept[];
       {err && <p className="err-msg">{err}</p>}
 
       {list === null ? <p className="muted-note">불러오는 중…</p> : shown.length === 0 ? (
-        <p className="muted-note">{tab === "in" ? "아직 받은 요청이 없어요." : tab === "out" ? "보낸 요청이 없어요. 다른 과의 도움이 필요하면 [+ 요청 보내기]를 눌러주세요." : "협업 요청이 없어요."}</p>
+        <p className="muted-note">{tab === "in" ? "아직 받은 요청이 없어요. 다른 과가 우리 과에 부탁하면 여기에 보여요. 우리가 부탁할 일은 ‘＋ 요청 보내기’로 보내요." : tab === "out" ? "보낸 요청이 없어요. 다른 과의 도움이 필요하면 [+ 요청 보내기]를 눌러주세요." : "협업 요청이 없어요."}</p>
       ) : (
         <div className="cb-list">
           {shown.map((r) => (

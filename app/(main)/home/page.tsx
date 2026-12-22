@@ -45,7 +45,7 @@ function kstToday() {
   return { start, end, kst };
 }
 
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: { searchParams?: { denied?: string } }) {
   const session = await getServerSession(authOptions);
   if (!session) redirect("/login");
   const user = session.user as SessionUser & { name: string };
@@ -226,6 +226,7 @@ export default async function HomePage() {
   return (
     <div className="dash">
       <AutoRefresh />
+      {searchParams?.denied && <p className="dash-denied" role="status">그 화면은 볼 수 있는 권한이 없어서 홈으로 왔어요.</p>}
       {/* 히어로 — 인사 (Toss 블루 그라디언트) */}
       <div className="dash-hero">
         <div>

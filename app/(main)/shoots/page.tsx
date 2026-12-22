@@ -45,7 +45,7 @@ export default async function ShootsPage({ searchParams }: { searchParams: { q?:
   const depts = pipeDepts.map((d) => ({ id: d.id, name: d.name, color: d.color }));
   const stepsBy = new Map(pipeDepts.map((d) => [d.id, d.pipelineSteps]));
   const deptIds = depts.map((d) => d.id);
-  if (!isOrg && !deptIds.includes(String(user.teamId))) redirect("/home");
+  if (!isOrg && !deptIds.includes(String(user.teamId))) redirect("/home?denied=1");
   const team = isOrg && deptIds.includes(searchParams.team ?? "") ? searchParams.team! : null;
   const base = teamFilter(user, "teamIds", team);
   // 과원은 자기 과(= 사진과), 부장단·관리자는 고른 과 또는 촬영 과 전체
@@ -161,7 +161,7 @@ export default async function ShootsPage({ searchParams }: { searchParams: { q?:
                   <em>{w.time}</em>
                 </span>
                 <span className="sh-title" role="cell">
-                  <Link href={`/calendar?task=${String(t._id)}`}>{t.title}</Link>
+                  <Link href={`/calendar?task=${String(t._id)}`} className="sh-title-link">{t.title}</Link>
                   <span className="sh-tags">
                     {future && <span className="sh-tag up">예정</span>}
                     {!future && step && <span className="sh-tag">{STEP_LABEL[step]} 대기</span>}

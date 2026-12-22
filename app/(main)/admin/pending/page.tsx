@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminPendingPage() {
   const session = await getServerSession(authOptions);
-  if (!session || !canApproveUsers(session.user as SessionUser)) redirect("/calendar");
+  if (!session || !canApproveUsers(session.user as SessionUser)) redirect("/home?denied=1");
 
   const user = session.user as SessionUser;
   const depts = (await getDepts()).map((d) => ({ id: d.id, name: d.name, color: d.color }));

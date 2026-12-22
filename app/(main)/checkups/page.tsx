@@ -12,6 +12,6 @@ export default async function CheckupsPage() {
   const session = await getServerSession(authOptions);
   if (!session) redirect("/login");
   const user = session.user as SessionUser;
-  if (!usesCheckups(user) && user.role !== "admin") redirect("/home");
+  if (!usesCheckups(user) && user.role !== "admin") redirect("/home?denied=1");
   return <CheckupBoard />;
 }

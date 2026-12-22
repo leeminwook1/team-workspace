@@ -22,7 +22,7 @@ export default async function ContestsPage() {
   if (!session) redirect("/login");
   const user = session.user as SessionUser;
   const fields = await contestFieldsFor(user);
-  if (fields.length === 0) redirect("/home"); // 기능을 쓰지 않는 과
+  if (fields.length === 0) redirect("/home?denied=1"); // 기능을 쓰지 않는 과
 
   await connectDB();
   const now = Date.now();

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminActivityPage() {
   const session = await getServerSession(authOptions);
-  if (!session || !canManageTeams(session.user as SessionUser)) redirect("/calendar");
+  if (!session || !canManageTeams(session.user as SessionUser)) redirect("/home?denied=1");
 
   return <ActivityLogView />;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import FoldSections from "@/components/FoldSections";
 import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { ModalClose } from "./ModalClose";
@@ -161,6 +162,8 @@ export default function AccountSettings({
         <p className="page-sub">내 정보·비밀번호·알림·캘린더 연동을 바꿔요. 나에게만 적용돼요.</p>
       </div>
 
+      {/* 휴대폰 — 자주 안 쓰는 구역은 접어 둔다 */}
+      <FoldSections item=".card" />
       {menuSection}
 
       {/* 앱으로 설치 (홈 화면) */}
@@ -192,7 +195,7 @@ export default function AccountSettings({
       </div>
 
       {/* 비밀번호 */}
-      <div className="card" style={{ padding: 22, marginTop: 16 }}>
+      <div className="card" style={{ padding: 22, marginTop: 16 }} data-fold-init="closed">
         <h2 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 14px" }}>비밀번호 변경</h2>
         <form onSubmit={savePw}>
           <div className="field">
@@ -286,7 +289,7 @@ export default function AccountSettings({
       </div>
 
       {/* 캘린더 구독 (iCal) */}
-      <div className="card" style={{ padding: 22, marginTop: 16 }}>
+      <div className="card" style={{ padding: 22, marginTop: 16 }} data-fold-init="closed">
         <h2 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 6px" }}>캘린더 구독 (iCal)</h2>
         <p className="page-sub" style={{ margin: "0 0 14px" }}>
           내 담당 업무·개인 일정을 구글/애플 캘린더 등 쓰던 캘린더 앱에서 그대로 볼 수 있어요.

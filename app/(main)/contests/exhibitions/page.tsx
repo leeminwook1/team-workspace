@@ -22,7 +22,7 @@ export default async function ExhibitionsPage() {
   if (!session) redirect("/login");
   const user = session.user as SessionUser;
   const fields = await contestFieldsFor(user);
-  if (fields.length === 0) redirect("/home");
+  if (fields.length === 0) redirect("/home?denied=1");
 
   await connectDB();
   const now = new Date();

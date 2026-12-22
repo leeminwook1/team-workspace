@@ -99,7 +99,7 @@ export default function AssignmentBoard({ manageTeams }: { manageTeams: TeamOpt[
           </div>
         )
       ) : items.length === 0 ? (
-        <p className="muted-note">{tab === "open" ? "진행 중인 과제가 없어요." : "마감된 과제가 없어요."}</p>
+        <p className="muted-note">{tab === "open" ? "진행 중인 과제가 없어요. 과제가 올라오면 여기에 보이고 알림이 가요. 지난 과제는 ‘마감’에서 볼 수 있어요." : "마감된 과제가 없어요."}</p>
       ) : (
         <div className="asg-grid">
           {items.map((a) => {

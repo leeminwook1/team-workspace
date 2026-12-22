@@ -1,3 +1,4 @@
+import FoldSections from "@/components/FoldSections";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -12,7 +13,7 @@ function Sec({ id, icon, tint, title, tag, children }: {
   id: string; icon: IconName; tint: string; title: string; tag?: string; children: React.ReactNode;
 }) {
   return (
-    <section id={id} className="help-sec card">
+    <section id={id} className="help-sec card" data-fold-init="closed">
       <div className="help-sec-head">
         <span className="help-sec-ico" style={{ background: `color-mix(in srgb, ${tint} 11%, transparent)`, color: tint }}>
           <Icon name={icon} size={16} />
@@ -110,6 +111,7 @@ export default async function HelpPage() {
         </div>
       </section>
 
+      <FoldSections item=".help-sec" rows=".help-row" search placeholder="기능 찾기 (예: 참석 확인, 장비 반납)" />
       <nav className="help-toc" aria-label="목차">
         {toc.map(([id, label]) => (
           <a key={id} href={`#${id}`} className="help-toc-chip">{label}</a>
@@ -130,6 +132,8 @@ export default async function HelpPage() {
           <Row k="부장단 주간 요약">월요일 아침에 부장단에게 한 번에 와요 — 이번 주 마일스톤, 2주 안 행사, 마감 지난 TODO가 많은 과, 지난주 과장 주간 보고 제출 현황, 이번 주 내 점검.</Row>
           <Row k="주간 보고 알림">금요일 아침, 이번 주 주간 보고를 아직 안 낸 사람에게 알림이 가요. 과장에게는 우리 과에서 누가 아직인지 한 줄로 와요. (최근에 주간 보고를 쓴 과만)</Row>
           <Row k="휴대폰 화면">오른쪽 위 <b>내 이름 동그라미</b>를 누르면 내 계정·어두운 화면·사용 안내·로그아웃이 나와요. 더보기에는 자주 들어간 메뉴가 맨 위에 모여요.</Row>
+          <Row k="창 닫기">창이 열려 있을 때 휴대폰 <b>뒤로 가기</b>를 누르면 화면을 떠나지 않고 창만 닫혀요. 무언가 적은 뒤에는 창 바깥을 눌러도 닫히지 않으니 ✕ 나 닫기 버튼으로 닫아요.</Row>
+          <Row k="긴 화면">휴대폰에서 사용 안내·내 계정·통계는 구역 제목을 누르면 펴지고 접혀요. 화면 설명이 두 줄을 넘으면 눌러서 다 볼 수 있어요.</Row>
         </div>
         <p className="help-note">
           <b>설정은 어디에?</b> 왼쪽 아래(모바일은 오른쪽 위)에 있는 <b>내 이름 동그라미(⚙)</b>를 누르면 내 계정 설정이 열려요.

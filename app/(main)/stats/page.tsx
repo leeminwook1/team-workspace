@@ -1,3 +1,4 @@
+import FoldSections from "@/components/FoldSections";
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
@@ -16,11 +17,11 @@ export default async function StatsPage({ searchParams }: { searchParams: { rang
   if (!session) redirect("/login");
   const user = session.user as SessionUser;
   const allowed = user.role === "admin" || user.role === "leader" || user.role === "vice_leader" || BOARD_ROLES.includes(user.role);
-  if (!allowed) redirect("/home");
+  if (!allowed) redirect("/home?denied=1");
 
   const range: StatsRange = (["3m", "6m", "12m"] as const).includes(searchParams.range as any) ? (searchParams.range as StatsRange) : "6m";
   const { depts, current } = await pickDept(user, searchParams.team);
-  if (!current) redirect("/home"); // 소속 과가 없는 사람
+  if (!current) redirect("/home?denied=1"); // 소속 과가 없는 사람
   const s = await computeStats(range, current.id);
   const q = (r: string, t: string | null) => `/stats?range=${r}${t ? `&team=${t}` : ""}`;
   const g = s.general, gt = g.totals, sh = s.shoot;
@@ -61,13 +62,14 @@ export default async function StatsPage({ searchParams }: { searchParams: { rang
         {tile("참석 확인 응답", gt.rsvpPct === null ? "—" : `${gt.rsvpPct}%`, gt.rsvpMeetings ? `지난 모임 ${gt.rsvpMeetings}건 기준` : "참석 확인한 모임 없음")}
       </div>
 
+      <FoldSections item=".st-card" />
       <div className="st-grid">
         <section className="card st-card">
           <h2 className="st-title">월별 일정 <span className="st-title-sub">{s.rangeLabel} · 시작일 기준</span></h2>
           <MonthlyBars data={g.monthly} unit="건" />
         </section>
 
-        <section className="card st-card">
+        <section className="card st-card" data-fold-init="closed">
           <h2 className="st-title">분류별 일정 <span className="st-title-sub">{s.rangeLabel}</span></h2>
           <HBars rows={g.byCategory} unit="건" empty="일정이 없어요." />
           {g.byCategory.some((c) => c.label === "분류 없음") && (
@@ -75,7 +77,7 @@ export default async function StatsPage({ searchParams }: { searchParams: { rang
           )}
         </section>
 
-        <section className="card st-card st-wide">
+        <section className="card st-card st-wide" data-fold-init="closed">
           <h2 className="st-title">사람별 담당 <span className="st-title-sub">{s.rangeLabel} · 담당자로 지정된 일정 · 1인 평균 {g.avgCount}회</span></h2>
           <LoadTable rows={g.personLoad} avg={g.avgCount} noun="일정" />
           <p className="st-foot">
@@ -85,7 +87,7 @@ export default async function StatsPage({ searchParams }: { searchParams: { rang
           </p>
         </section>
 
-        <section className="card st-card st-wide">
+        <section className="card st-card st-wide" data-fold-init="closed">
           <h2 className="st-title">사람별 TODO · 참석 확인 <span className="st-title-sub">{s.rangeLabel} · TODO는 보낸 날, 참석 확인은 이미 지난 모임 기준</span></h2>
           <WorkTable rows={g.people} />
           <p className="st-foot">
@@ -105,18 +107,18 @@ export default async function StatsPage({ searchParams }: { searchParams: { rang
             {tile("보고 지연", `${sh.totals.late}건`, sh.totals.late ? "마감이 지났는데 보고 전" : "지연 없음", sh.totals.late ? "warn" : undefined)}
           </div>
           <div className="st-grid">
-            <section className="card st-card">
+            <section className="card st-card" data-fold-init="closed">
               <h2 className="st-title">월별 촬영 건수 <span className="st-title-sub">{s.rangeLabel} · 촬영 시작일 기준</span></h2>
               <MonthlyBars data={sh.monthly} unit="건" />
             </section>
 
-            <section className="card st-card">
+            <section className="card st-card" data-fold-init="closed">
               <h2 className="st-title">단계별 밀린 촬영 <span className="st-title-sub">지금 기준</span></h2>
               <HBars rows={sh.stageWait} unit="건" empty="진행 중인 촬영이 없어요." />
               <p className="st-foot"><Link href="/pipeline">촬영 진행 보드에서 처리하기 →</Link></p>
             </section>
 
-            <section className="card st-card st-wide">
+            <section className="card st-card st-wide" data-fold-init="closed">
               <h2 className="st-title">사람별 촬영 부담 <span className="st-title-sub">{s.rangeLabel} · 담당자 기준 · 1인 평균 {sh.avgCount}회</span></h2>
               <LoadTable rows={sh.personLoad} avg={sh.avgCount} noun="촬영" />
               {sh.unassigned > 0 && <p className="st-foot">담당자 없이 등록된 촬영 {sh.unassigned}건은 빠져 있어요.</p>}

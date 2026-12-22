@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminCategoriesPage() {
   const session = await getServerSession(authOptions);
   const user = session?.user as SessionUser | undefined;
-  if (!user || !canManageCategories(user)) redirect("/calendar");
+  if (!user || !canManageCategories(user)) redirect("/home?denied=1");
 
   const orgWide = canViewAllTeams(user);
   await connectDB();

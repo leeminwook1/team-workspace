@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 // 과 관리 — 과 추가·이름·색상·활성, 과별 기능(촬영 진행·과제·행사 포지션·촬영 통계), 단체방 브리핑
 export default async function AdminDeptPage() {
   const session = await getServerSession(authOptions);
-  if (!session || !canManageTeams(session.user as SessionUser)) redirect("/calendar");
+  if (!session || !canManageTeams(session.user as SessionUser)) redirect("/home?denied=1");
 
   await connectDB();
   const [teams, counts] = await Promise.all([

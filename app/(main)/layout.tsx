@@ -13,6 +13,7 @@ import NavLinks, { BottomNav, type NavItem } from "@/components/NavLinks";
 import ThemeToggle from "@/components/ThemeToggle";
 import GlobalSearch from "@/components/GlobalSearch";
 import UserMenu from "@/components/UserMenu";
+import PageSubToggle from "@/components/PageSubToggle";
 import SessionTimer from "@/components/SessionTimer";
 import TgOpenWeb from "@/components/TgOpenWeb";
 import NotificationBell from "@/components/NotificationBell";
@@ -141,6 +142,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
         {children}
       </main>
       <ErrorReporter />
+      <PageSubToggle />
       {/* 화면별 첫 방문 안내 (lib/guides.ts) */}
       <PageGuide
         who={user.role === "leader" || user.role === "vice_leader" ? "head" : user.role === "member" ? "member" : "board"}

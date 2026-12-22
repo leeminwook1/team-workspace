@@ -13,5 +13,5 @@ export default async function AdminIndexPage() {
 
   if (canApproveUsers(user)) redirect("/admin/pending");
   if (canManageTeams(user)) redirect("/admin/teams");
-  redirect("/calendar");
+  redirect("/home?denied=1");
 }

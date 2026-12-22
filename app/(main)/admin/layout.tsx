@@ -26,7 +26,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     user.role === "admin" && { href: "/admin/usage", label: "사용량" }, // DB·사진 저장 용량 (시스템 관리자)
   ].filter(Boolean) as { href: string; label: string }[];
 
-  if (tabs.length === 0) redirect("/calendar");
+  if (tabs.length === 0) redirect("/home?denied=1");
 
   return (
     <div>

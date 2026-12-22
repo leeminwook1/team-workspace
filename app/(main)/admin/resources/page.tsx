@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminResourcesPage() {
   const session = await getServerSession(authOptions);
-  if (!session || !canOpenResourceAdmin(session.user as SessionUser)) redirect("/calendar");
+  if (!session || !canOpenResourceAdmin(session.user as SessionUser)) redirect("/home?denied=1");
   const user = session.user as SessionUser;
   const isAdmin = user.role === "admin";
 

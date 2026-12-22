@@ -16,10 +16,10 @@ export default async function TeamPage({ searchParams }: { searchParams: { team?
 
   const isOrg = canViewAllTeams(user);
   const isLead = user.role === "leader" || user.role === "vice_leader";
-  if (!isOrg && !isLead) redirect("/home");
+  if (!isOrg && !isLead) redirect("/home?denied=1");
 
   const { depts, current: dept } = await pickDept(user, searchParams.team);
-  if (!dept) redirect("/home");
+  if (!dept) redirect("/home?denied=1");
   const teamId = dept.id;
 
   return (

@@ -17,7 +17,7 @@ export default async function BulkTasksPage() {
   const session = await getServerSession(authOptions);
   const user = session?.user as SessionUser | undefined;
   const org = !!user && canViewAllTeams(user);
-  if (!user || (!org && !(isDeptLead(user.role) && user.teamId))) redirect("/calendar");
+  if (!user || (!org && !(isDeptLead(user.role) && user.teamId))) redirect("/home?denied=1");
 
   await connectDB();
   const [all, cats] = await Promise.all([

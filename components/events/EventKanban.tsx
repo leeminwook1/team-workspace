@@ -98,6 +98,9 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   const [modalTeam, setModalTeam] = useState<string | null>(null); // 부장단·관리자가 할 일 창에서 고른 과
   const [view, setView] = useState<"team" | "board" | "calendar">("team"); // 할 일 보기 — 과별(기본)·보드·달력
   const [tab, setTab] = useState<"overview" | "tasks" | "day" | "docs">("overview"); // 개요 · 할 일 · 당일 · 자료
+  const tabsRef = useRef<HTMLDivElement>(null);
+  // 탭을 누르면 탭 줄을 화면 위로 올려 내용이 바로 보이게 (위쪽 단계·진행률 카드가 길어서)
+  const goTab = (k: typeof tab) => { setTab(k); requestAnimationFrame(() => { const el = tabsRef.current; if (!el) return; const top = el.getBoundingClientRect().top; const off = window.innerWidth <= 760 ? 70 : 12; if (top > off + 8) window.scrollTo({ top: window.scrollY + top - off, behavior: "smooth" }); }); };
   const [managerOpen, setManagerOpen] = useState(false);
   const askTemplate = useTemplateConfirm();
   const [members, setMembers] = useState<{ id: string; name: string; board?: boolean }[]>([]);
@@ -406,12 +409,12 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
       <div className="card evp-summary">
         <StageBar stage={ev.stage ?? "plan"} closed={!!ev.closedAt} canEdit={canOwn && !ev.closedAt}
           onChange={(st) => { setEv({ ...ev, stage: st }); patchEvent({ stage: st }); }} />
-        <TeamProgress teams={ev.teams} items={ev.items} onPick={(t) => { setTeamF(t); setView("team"); setTab("tasks"); }} />
+        <TeamProgress teams={ev.teams} items={ev.items} onPick={(t) => { setTeamF(t); setView("team"); goTab("tasks"); }} />
       </div>
 
-      <div className="seg evp-tabs" role="tablist" aria-label="행사 보기">
+      <div className="seg evp-tabs" role="tablist" aria-label="행사 보기" ref={tabsRef}>
         {([["overview", "개요"], ["tasks", `할 일${ev.items.length ? ` ${ev.items.filter((i) => i.status !== "done").length}` : ""}`], ["day", "당일"], ["docs", `자료${(ev.docs?.length ?? 0) + (ev.files?.length ?? 0) ? ` ${(ev.docs?.length ?? 0) + (ev.files?.length ?? 0)}` : ""}`]] as const).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => goTab(k)}>{l}</button>
         ))}
       </div>
 

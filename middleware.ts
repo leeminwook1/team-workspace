@@ -22,7 +22,7 @@ async function adminIndex(req: NextRequest) {
   const t: any = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
   if (!t) return NextResponse.redirect(new URL("/login", req.url));
   const active = t.status === "active";
-  const to = active && APPROVER_ROLES.includes(t.role) ? "/admin/pending" : active && t.role === "admin" ? "/admin/teams" : "/calendar";
+  const to = active && APPROVER_ROLES.includes(t.role) ? "/admin/pending" : active && t.role === "admin" ? "/admin/teams" : "/home?denied=1";
   return NextResponse.redirect(new URL(to, req.url));
 }
 

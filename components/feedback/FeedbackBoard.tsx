@@ -94,7 +94,7 @@ export default function FeedbackBoard({ canManage }: { canManage: boolean }) {
       ) : loadErr ? (
         <LoadError onRetry={() => { setLoading(true); load(); }} />
       ) : items.length === 0 ? (
-        <p className="muted-note">첫 피드백을 남겨보세요. 🙌</p>
+        <p className="muted-note">아직 올라온 의견이 없어요. 불편한 점이나 바라는 기능을 ‘＋ 피드백 남기기’로 적어 주세요. 접수 → 진행중 → 반영 완료 순서로 알려 드려요.</p>
       ) : (
         <>
           <div className="dir-filters">

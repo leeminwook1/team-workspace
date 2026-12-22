@@ -22,7 +22,7 @@ export default async function OverviewPage() {
   const session = await getServerSession(authOptions);
   if (!session) redirect("/login");
   const user = session.user as SessionUser;
-  if (!canViewAllTeams(user)) redirect("/home");
+  if (!canViewAllTeams(user)) redirect("/home?denied=1");
 
   await connectDB();
   const now = new Date();

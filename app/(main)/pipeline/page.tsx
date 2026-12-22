@@ -12,7 +12,7 @@ export default async function PipelinePage() {
   const session = await getServerSession(authOptions);
   const user = session!.user as SessionUser;
   const { depts, isOrg } = await pickDept(user, null, "pipeline");
-  if (depts.length === 0) redirect("/home");
+  if (depts.length === 0) redirect("/home?denied=1");
   // 부장단·관리자는 여러 과를 볼 수 있어 과 선택을 넘긴다
   return <PipelineBoard depts={isOrg ? depts.map((d) => ({ id: d.id, name: d.name, color: d.color })) : []} />;
 }
