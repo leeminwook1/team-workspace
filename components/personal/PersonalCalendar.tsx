@@ -379,10 +379,10 @@ export default function PersonalCalendar({ meId, meName, viewables }: { meId: st
               </>
             )}
             {viewing.meetingId && (
-              <div className="modal-actions"><a className="btn btn-line" href="/meetings" style={{ textDecoration: "none" }}>🗣 면담에서 관리 →</a></div>
+              <div className="modal-actions"><a className="btn btn-line" href="/meetings" style={{ textDecoration: "none" }}>면담에서 관리 →</a></div>
             )}
             {viewing.checkupId && (
-              <div className="modal-actions"><a className="btn btn-line" href="/checkups" style={{ textDecoration: "none" }}>📋 점검에서 보기 →</a></div>
+              <div className="modal-actions"><a className="btn btn-line" href="/checkups" style={{ textDecoration: "none" }}>점검에서 보기 →</a></div>
             )}
           </div>
         </div>
@@ -846,8 +846,8 @@ function PersonalEventModal({ event, defaultDate, defaultEndDate, prefill, onClo
               </div>
               {/* 직접 지정 — N일·N주마다 / 날짜를 골라서 */}
               <div className="pe-chips rp-more">
-                <button type="button" className={`chip chip-btn${repeat === "every" ? " sel" : ""}`} onClick={() => setRepeat(repeat === "every" ? "none" : "every")}>🔁 N일·N주마다</button>
-                <button type="button" className={`chip chip-btn${repeat === "dates" ? " sel" : ""}`} onClick={() => setRepeat(repeat === "dates" ? "none" : "dates")}>📅 날짜 직접 선택</button>
+                <button type="button" className={`chip chip-btn${repeat === "every" ? " sel" : ""}`} onClick={() => setRepeat(repeat === "every" ? "none" : "every")}>N일·N주마다</button>
+                <button type="button" className={`chip chip-btn${repeat === "dates" ? " sel" : ""}`} onClick={() => setRepeat(repeat === "dates" ? "none" : "dates")}>날짜 직접 선택</button>
               </div>
               {repeat === "every" && <RepeatEvery n={everyN} unit={everyUnit} onN={setEveryN} onUnit={setEveryUnit} />}
               {repeat === "dates" && <RepeatDates base={startDate} dates={repeatDates} onChange={setRepeatDates} />}

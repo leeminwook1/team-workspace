@@ -4,7 +4,7 @@
 export function LoadError({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="card" style={{ padding: 26, textAlign: "center" }}>
-      <p style={{ margin: "0 0 12px", color: "var(--ink-soft)", fontSize: 14 }}>
+      <p style={{ margin: "0 0 12px", color: "var(--ink-soft)", fontSize: 15 }}>
         불러오지 못했어요. 네트워크 상태를 확인해주세요.
       </p>
       <button className="btn btn-line btn-sm" onClick={onRetry}>다시 시도</button>

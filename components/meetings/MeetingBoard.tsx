@@ -179,7 +179,7 @@ export default function MeetingBoard() {
                   onClick={() => act(m, { action: "pick", index: i }, `${when(s, m.durationMin)}로 정했어요. 내 캘린더에 넣었어요.`)}>{clash ? "⛔" : "✅"} {when(s)}{clash ? " · 겹침" : ""}</button>
               );
             })}
-            {otherFor !== m.id && <button className="chip chip-btn" disabled={!!busyId} onClick={() => { setOtherFor(m.id); setOtherNote(""); }}>🙋 다 안 돼요</button>}
+            {otherFor !== m.id && <button className="chip chip-btn" disabled={!!busyId} onClick={() => { setOtherFor(m.id); setOtherNote(""); }}>다 안 돼요</button>}
           </div>
           {otherFor === m.id && (
             <div className="mtx-other">
@@ -218,7 +218,7 @@ export default function MeetingBoard() {
               <span className="mt-place"><PlaceLink m={m} /></span>
               {/* 면담받는 사람 — 정해 준 시간을 확인 */}
               {m.isGuest && m.confirmedBy === "host" && !m.ackAt && (
-                <button className="btn btn-primary btn-xs" disabled={!!busyId} onClick={() => act(m, { action: "ack" }, `확인했어요. ${m.host.name} 님에게 알려 드렸어요.`)}>👍 확인했어요</button>
+                <button className="btn btn-primary btn-xs" disabled={!!busyId} onClick={() => act(m, { action: "ack" }, `확인했어요. ${m.host.name} 님에게 알려 드렸어요.`)}>확인했어요</button>
               )}
               {m.isGuest && <span className="mtx-hint">시간을 바꾸려면 {m.host.name} 님께 말씀해 주세요</span>}
               {!m.isGuest && <AckBadge m={m} />}

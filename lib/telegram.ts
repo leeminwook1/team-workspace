@@ -190,7 +190,6 @@ export const BOT_COMMANDS = [
   { command: "review", description: "🔎 내가 맡긴 일 점검 (/점검)" },
   { command: "requests", description: "💬 나에게 온 확인 요청 (/요청)" },
   { command: "ask", description: "🔍 확인 요청 보내기 — 내용 @이름 (/확인)" },
-  { command: "absence", description: "🏖 부재 등록 — 연차 12/24 (/부재)" },
   { command: "events", description: "🎪 진행 중 행사 (/행사)" },
   { command: "meetings", description: "🗣 내 면담 (/면담)" },
   { command: "notices", description: "📢 최근 공지 (/공지)" },

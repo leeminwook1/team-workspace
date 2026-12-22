@@ -376,10 +376,10 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
           aria-expanded={filtersOpen}
           onClick={() => setFiltersOpen((v) => !v)}
         >
-          <Icon name="filter" size={13} /> 필터
+          <Icon name="filter" size={13} /> 필터<span className="cal-m-only-i">·더보기</span>
           {filtersActive && <span className="cal-filter-dot" aria-label="필터 적용됨" />}
         </button>
-        <button className="cal1c-today" onClick={() => setTrashOpen(true)} title="삭제한 업무 복구 (30일)">
+        <button className="cal1c-today cal-pc-only" onClick={() => setTrashOpen(true)} title="삭제한 업무 복구 (30일)">
           휴지통
         </button>
         <div className="cal-spacer" />
@@ -391,7 +391,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
         </div>
         {editableTeams.length > 0 && (isOrgEditor || canEditOwnTeam) && (
           // 여러 일정 한 번에 — AI·문서로 정리한 목록을 붙여 넣고 미리 보기에서 점검 후 등록
-          <a className="cal1c-today" data-tip="cal-bulk" href="/calendar/bulk" title="정리한 일정 목록을 붙여 넣어 한 번에 등록">여러 개 등록</a>
+          <a className="cal1c-today cal-pc-only" data-tip="cal-bulk" href="/calendar/bulk" title="정리한 일정 목록을 붙여 넣어 한 번에 등록">여러 개 등록</a>
         )}
         {editableTeams.length > 0 && (
           <button
@@ -418,6 +418,12 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
       {/* 필터 — 기본 접힘, '필터' 버튼으로 펼침 (분류·상태) */}
       {filtersOpen && (
         <div className="filter-panel">
+          {/* 모바일 — 자주 안 쓰는 것은 여기로 (위 버튼 줄을 가볍게) */}
+          <div className="filter-row cal-m-only">
+            <span className="filter-label">기타</span>
+            <button className="chip chip-btn" onClick={() => setTrashOpen(true)}>휴지통 (지운 일정 되살리기)</button>
+            {editableTeams.length > 0 && (isOrgEditor || canEditOwnTeam) && <a className="chip chip-btn" href="/calendar/bulk">여러 개 한 번에 등록</a>}
+          </div>
           {teams.length > 1 && (
             <div className="filter-row">
               <span className="filter-label">과</span>
@@ -1506,7 +1512,7 @@ function TaskFormModal({
 
           <div className="tf-when">
             <div className="switch-row">
-              <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>하루 종일</span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: "var(--ink-soft)" }}>하루 종일</span>
               <button
                 type="button"
                 role="switch"
@@ -1590,8 +1596,8 @@ function TaskFormModal({
             <div className="field">
               {pipelineAllowed && !wide && (
               <div className="switch-row switch-click" onClick={() => { setPipelineTouched(true); setPipelineOn(!pipelineOn); }}>
-                <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
-                  촬영 진행 관리 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>{stepsText(curTeam?.steps)}</em>
+                <span style={{ fontSize: 15, fontWeight: 700, color: "var(--ink-soft)" }}>
+                  촬영 진행 관리 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 13.5 }}>{stepsText(curTeam?.steps)}</em>
                 </span>
                 <button
                   type="button" role="switch" aria-checked={pipelineOn} aria-label="촬영 진행 관리"
@@ -1602,8 +1608,8 @@ function TaskFormModal({
               </div>
               )}
               <div className="switch-row switch-click" style={pipelineAllowed && !wide ? { marginTop: 10 } : undefined} onClick={() => { setRsvpTouched(true); setRsvpOn(!rsvpOn); }}>
-                <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
-                  참석 확인 받기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>{canMulti && rsvpAudience !== "all" ? `부장단과 ${rsvpAudience === "heads" ? "과장" : "과장·부과장"}에게만 참석·불참 묻기 (끄면 안내 알림만)` : allDepts ? "모든 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : multi ? "고른 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : "과원 전체에게 참석·불참 묻기"}</em>
+                <span style={{ fontSize: 15, fontWeight: 700, color: "var(--ink-soft)" }}>
+                  참석 확인 받기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 13.5 }}>{canMulti && rsvpAudience !== "all" ? `부장단과 ${rsvpAudience === "heads" ? "과장" : "과장·부과장"}에게만 참석·불참 묻기 (끄면 안내 알림만)` : allDepts ? "모든 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : multi ? "고른 과 과원에게 참석·불참 묻기 (과별로 모아 봐요)" : "과원 전체에게 참석·불참 묻기"}</em>
                 </span>
                 <button
                   type="button" role="switch" aria-checked={rsvpOn} aria-label="참석 확인 받기"
@@ -1635,8 +1641,8 @@ function TaskFormModal({
           {!isEdit && repeat === "none" && (pipelineOn || shootCat) && assignees.size === 0 && (
             <div className="field avail-ask">
               <div className="switch-row switch-click" onClick={() => setAvailOn(!availOn)}>
-                <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
-                  📸 촬영 가능 여부 묻기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>담당자 없이 올리면 과원에게 가능·불가를 물어요 (공동 촬영은 우리 과에만 먼저)</em>
+                <span style={{ fontSize: 15, fontWeight: 700, color: "var(--ink-soft)" }}>
+                  📸 촬영 가능 여부 묻기 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 13.5 }}>담당자 없이 올리면 과원에게 가능·불가를 물어요 (공동 촬영은 우리 과에만 먼저)</em>
                 </span>
                 <button
                   type="button" role="switch" aria-checked={availOn} aria-label="촬영 가능 여부 묻기"

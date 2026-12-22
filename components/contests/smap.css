@@ -1,15 +1,15 @@
 /* 서울 지도 (SeoulMap) — 전시·클래스 위치 */
 .smap { height: min(62vh, 560px); border: 1px solid var(--line); border-radius: var(--r-md, 12px); overflow: hidden; margin: 0 0 10px; z-index: 0; position: relative; }
-.smap-note { font-size: 12.5px; color: var(--ink-soft); margin: 0 0 14px; }
+.smap-note { font-size: var(--fs-md); color: var(--ink-soft); margin: 0 0 14px; }
 .smap-pin-wrap { background: none; border: 0; }
 .smap-pin {
   display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
-  background: var(--primary, #3182f6); color: #fff; font-size: 12px; font-weight: 700; border: 2px solid #fff;
+  background: var(--primary, #3182f6); color: #fff; font-size: var(--fs-sm); font-weight: 700; border: 2px solid #fff;
   box-shadow: 0 1px 4px rgba(0, 0, 0, .35);
 }
-.smap-pop b { display: block; font-size: 13px; margin-bottom: 6px; }
-.smap-pop ul { margin: 0; padding: 0 0 0 16px; max-height: 180px; overflow: auto; font-size: 12.5px; }
+.smap-pop b { display: block; font-size: var(--fs-md); margin-bottom: 6px; }
+.smap-pop ul { margin: 0; padding: 0 0 0 16px; max-height: 180px; overflow: auto; font-size: var(--fs-md); }
 .smap-pop li { margin: 0 0 4px; }
-.smap-pop li span { display: block; color: #6b7684; font-size: 11.5px; }
+.smap-pop li span { display: block; color: #6b7684; font-size: var(--fs-sm); }
 .smap-pop li.more { list-style: none; margin-left: -16px; color: #6b7684; }
-.smap-links { display: flex; gap: 10px; margin-top: 8px; font-size: 12.5px; font-weight: 700; }
+.smap-links { display: flex; gap: 10px; margin-top: 8px; font-size: var(--fs-md); font-weight: 700; }

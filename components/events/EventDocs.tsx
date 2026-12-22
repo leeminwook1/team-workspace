@@ -95,7 +95,7 @@ export default function EventDocs({ eventId, docs, files, canEdit, meId, onChang
               {FILE_CATS.map((c) => <option key={c.key} value={c.key}>{c.emoji} {c.label}</option>)}
             </select>
             <button className="btn btn-primary btn-sm" disabled={busy > 0} onClick={() => inputRef.current?.click()}>{busy ? `올리는 중… (${busy})` : "+ 파일 올리기"}</button>
-            <button className="btn btn-line btn-sm" onClick={() => setLinkOpen(true)}>🔗 링크</button>
+            <button className="btn btn-line btn-sm" onClick={() => setLinkOpen(true)}>링크</button>
             <input ref={inputRef} type="file" multiple hidden accept="image/*,.pdf,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.key,.pages,.numbers"
               onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
             <span className="evdoc-hint">파일당 4MB · 사진은 자동으로 줄여요 · 큰 원본(영상·사진 전체)은 드라이브 링크로</span>

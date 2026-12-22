@@ -58,6 +58,19 @@ export function BottomNav({ items, mine = [] }: { items: NavItem[]; mine?: strin
   const moreBadge = more.reduce((sum, i) => sum + (i.badge ?? 0), 0);
   const moreActive = more.some((i) => isActive(pathname, i.href));
 
+  // 자주 쓰는 메뉴 — 이 기기에서 들어간 횟수를 세어 더보기 맨 위에 4개 (메뉴가 많을 때만)
+  const [often, setOften] = useState<NavItem[]>([]);
+  useEffect(() => {
+    try {
+      const use: Record<string, number> = JSON.parse(localStorage.getItem("navUse") || "{}");
+      const hit = items.find((i) => !i.external && isActive(pathname, i.href));
+      if (hit) { use[hit.href] = (use[hit.href] ?? 0) + 1; localStorage.setItem("navUse", JSON.stringify(use)); }
+      const top = more.filter((i) => (use[i.href] ?? 0) >= 3).sort((a, b) => use[b.href] - use[a.href]).slice(0, 4);
+      setOften(more.length > 8 && top.length >= 2 ? top : []);
+    } catch { /* 저장소를 못 쓰면 그냥 없이 */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, items.length, primaryHrefs.join(",")]);
+
   // 라우트 이동 시 시트 닫기 + 열렸을 때 배경 스크롤 잠금
   useEffect(() => { setSheetOpen(false); setEditing(null); }, [pathname]);
   useEffect(() => {
@@ -132,6 +145,20 @@ export function BottomNav({ items, mine = [] }: { items: NavItem[]; mine?: strin
               </div>
             ) : (
             <div className="bn-sheet-grid">
+              {often.length > 0 && (
+                <>
+                  <div className="bn-sheet-group">자주 쓰는 메뉴</div>
+                  {often.map((item) => (
+                    <button key={`o${item.href}`} type="button" className={`bn-sheet-item bn-often${isActive(pathname, item.href) ? " on" : ""}`} onClick={() => goSheet(item.href, item.external)}>
+                      <span className="bn-sheet-ico">
+                        <Icon name={item.icon} size={22} />
+                        {!!item.badge && <span className="nav-badge bn-badge">{item.badge > 9 ? "9+" : item.badge}</span>}
+                      </span>
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
+                </>
+              )}
               {more.map((item, i) => (
                 <Fragment key={item.href}>
                   {item.group && item.group !== more[i - 1]?.group && <div className="bn-sheet-group">{item.group}</div>}
@@ -155,7 +182,7 @@ export function BottomNav({ items, mine = [] }: { items: NavItem[]; mine?: strin
               </button>
               <button type="button" className="bn-sheet-item" onClick={() => setEditing(primaryHrefs)}>
                 <span className="bn-sheet-ico"><Icon name="menu" size={22} /></span>
-                <span>하단 메뉴 바꾸기</span>
+                <span>메뉴 바꾸기</span>
               </button>
             </div>
             )}

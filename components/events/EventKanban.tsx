@@ -1045,7 +1045,7 @@ function EventShareBar({ ev, allTeams, canJoin, pickTeam, onChanged }: {
           </button>
         )}
         {ev.eventDate && (
-          <button className="btn btn-line btn-xs" disabled={!!busy} onClick={() => call("personal", `/api/events/${ev.id}/calendar`, { target: "personal" })}>🗓 내 개인일정에 넣기</button>
+          <button className="btn btn-line btn-xs" disabled={!!busy} onClick={() => call("personal", `/api/events/${ev.id}/calendar`, { target: "personal" })}>내 개인일정에 넣기</button>
         )}
       </div>
       {msg && <p className="evd-share-msg">{msg}</p>}

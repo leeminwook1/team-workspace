@@ -3,9 +3,9 @@
 
 /* 처음 쓰는 사람 — 3단계 흐름 */
 .mtx-steps { list-style: none; counter-reset: mtx; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 16px; margin: 0 0 12px; }
-.mtx-steps li { counter-increment: mtx; display: grid; gap: 4px; align-content: start; font-size: 13px; color: var(--ink-soft); line-height: 1.5; }
-.mtx-steps li b { font-size: 14px; color: var(--ink); }
-.mtx-steps li b::before { content: counter(mtx); display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; background: var(--accent-soft); color: var(--primary); font-size: 12px; }
+.mtx-steps li { counter-increment: mtx; display: grid; gap: 4px; align-content: start; font-size: var(--fs-md); color: var(--ink-soft); line-height: 1.5; }
+.mtx-steps li b { font-size: var(--fs-base); color: var(--ink); }
+.mtx-steps li b::before { content: counter(mtx); display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; background: var(--accent-soft); color: var(--primary); font-size: var(--fs-sm); }
 @media (max-width: 640px) { .mtx-steps { grid-template-columns: 1fr; gap: 10px; } }
 
 /* 받은 요청 — 다 안 돼요 */
@@ -13,10 +13,10 @@
 .mtx-other input { width: 100%; }
 .mtx-other-btns { display: flex; justify-content: flex-end; gap: 6px; }
 .mtx-asked { background: var(--surface-2); border-color: transparent; }
-.mtx-hint { font-size: 12px; color: var(--ink-faint); }
+.mtx-hint { font-size: var(--fs-sm); color: var(--ink-faint); }
 
 /* 글자 버튼 */
-.mtx-link { background: none; border: 0; padding: 0; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--primary); cursor: pointer; }
+.mtx-link { background: none; border: 0; padding: 0; font: inherit; font-size: var(--fs-md); font-weight: 600; color: var(--primary); cursor: pointer; }
 .mtx-link:hover { text-decoration: underline; }
 
 /* 기록 */
@@ -26,23 +26,23 @@
 .mtx-del:hover { color: var(--danger); }
 
 /* 면담 잡기 창 */
-.mtx-now { margin: -6px 0 12px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 13px; color: var(--ink-soft); }
+.mtx-now { margin: -6px 0 12px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-md); color: var(--ink-soft); }
 .mtx-now.req { background: var(--danger-soft); color: var(--danger); }
-.mtx-mine { font-style: normal; font-size: 11px; font-weight: 600; color: var(--ink-faint); margin-left: 6px; }
+.mtx-mine { font-style: normal; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-faint); margin-left: 6px; }
 .mtx-add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 140px) auto; gap: 6px; align-items: center; }
 @media (max-width: 480px) { .mtx-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .mtx-add .btn { grid-column: 1 / -1; } }
-.mtx-help { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-soft); line-height: 1.5; }
-.mtx-who { margin: 0 0 10px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 12.5px; color: var(--ink-soft); }
+.mtx-help { margin: 4px 0 0; font-size: var(--fs-md); color: var(--ink-soft); line-height: 1.5; }
+.mtx-who { margin: 0 0 10px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-md); color: var(--ink-soft); }
 
 /* 여러 명 고르기 */
 .mtx-pick { display: grid; max-height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-sm); }
-.mtx-pick label.mtx-pick-row { display: flex; margin: 0; font-weight: 400; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); font-size: 14px; cursor: pointer; }
+.mtx-pick label.mtx-pick-row { display: flex; margin: 0; font-weight: 400; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); font-size: var(--fs-base); cursor: pointer; }
 /* 전역 입력칸 모양(가로 꽉 참) 대신 기본 체크박스 */
 .mtx-pick-row input[type="checkbox"] { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; appearance: auto; accent-color: var(--primary); }
 .mtx-pick-teams { margin: 0 0 8px; }
 .mtx-pick-row:first-child { border-top: 0; }
-.mtx-pick-row span { font-size: 12px; color: var(--ink-faint); }
-.mtx-pick-row em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--ink-faint); }
+.mtx-pick-row span { font-size: var(--fs-sm); color: var(--ink-faint); }
+.mtx-pick-row em { margin-left: auto; font-style: normal; font-size: var(--fs-sm); color: var(--ink-faint); }
 .mtx-pick-row.off { cursor: default; opacity: .6; }
 .mtx-pick-all { display: flex; gap: 12px; margin-top: 6px; }
 /* 모바일 — 과 칩은 한 줄로 밀어 보기, 사람 목록은 낮게 (보내기 버튼이 화면 안에 들어오게) */

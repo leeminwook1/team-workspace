@@ -2,22 +2,22 @@
 .memo-ask { margin: 0; position: relative; }
 .memo-more {
   justify-self: start; border: 0; background: none; padding: 2px 0; cursor: pointer; font: inherit;
-  font-size: 13px; font-weight: 700; color: var(--ink-soft);
+  font-size: var(--fs-md); font-weight: 700; color: var(--ink-soft);
 }
 .memo-more span { margin-left: 6px; font-weight: 500; color: var(--ink-faint); }
-.memo-ok { margin: 0; font-size: 13px; font-weight: 700; color: var(--st-done); }
+.memo-ok { margin: 0; font-size: var(--fs-md); font-weight: 700; color: var(--st-done); }
 .memo-add .memo-ok { display: block; margin-top: 6px; font-style: normal; }
 .memo-cnt-hot { color: var(--danger); }
 .memo-answer { grid-column: 2; display: grid; gap: 6px; }
-.memo-answer textarea { width: 100%; font-size: 13.5px; }
+.memo-answer textarea { width: 100%; font-size: var(--fs-base); }
 .memo-answer-acts { display: flex; gap: 6px; justify-content: flex-end; }
-.memo-intro { padding: 16px 18px; font-size: 13.5px; color: var(--ink-soft); }
-.memo-intro > b { display: block; font-size: 14.5px; color: var(--ink); margin-bottom: 8px; }
+.memo-intro { padding: 16px 18px; font-size: var(--fs-base); color: var(--ink-soft); }
+.memo-intro > b { display: block; font-size: var(--fs-lg); color: var(--ink); margin-bottom: 8px; }
 .memo-intro ul { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
 .memo-intro li span { display: inline-block; min-width: 58px; font-weight: 700; color: var(--ink); }
-.memo-intro p { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--ink-faint); }
-.memo-intro code { font-size: 12px; padding: 1px 5px; border-radius: 6px; background: var(--paper); }
+.memo-intro p { margin: 0; font-size: var(--fs-md); line-height: 1.6; color: var(--ink-faint); }
+.memo-intro code { font-size: var(--fs-sm); padding: 1px 5px; border-radius: 6px; background: var(--paper); }
 @media (max-width: 640px) {
   .memo-answer { grid-column: 1 / -1; }
 }
-.memo-hint { margin: 4px 2px 0; font-size: 12.5px; color: var(--ink-faint); }
+.memo-hint { margin: 4px 2px 0; font-size: var(--fs-md); color: var(--ink-faint); }

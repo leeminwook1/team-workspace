@@ -228,7 +228,7 @@ function NoticeModal({ notice, targets = null, initialTarget = "", onClose, onSa
             <div className="field">
               <label>대상</label>
               <div className="tf-chips" role="radiogroup" aria-label="공지 대상">
-                <button type="button" role="radio" aria-checked={target === ""} className={`chip chip-btn${target === "" ? " sel" : ""}`} onClick={() => setTarget("")}>📢 전체 과</button>
+                <button type="button" role="radio" aria-checked={target === ""} className={`chip chip-btn${target === "" ? " sel" : ""}`} onClick={() => setTarget("")}>전체 과</button>
                 {targets.map((d) => (
                   <button type="button" role="radio" key={d.id} aria-checked={target === d.id} className={`chip chip-btn${target === d.id ? " sel" : ""}`} onClick={() => setTarget(d.id)}>
                     <span className="dot" style={{ background: d.color }} />{d.name}

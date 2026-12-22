@@ -251,14 +251,14 @@ function EditModal({ team, onClose, onSaved }: { team: TeamRow | null; onClose: 
           <div className="field">
             <label>텔레그램 단체방 챗 ID (선택)</label>
             <input value={tgChatId} onChange={(e) => setTgChatId(e.target.value)} placeholder="예: -1001234567890 (비우면 브리핑 끔)" maxLength={32} />
-            <p style={{ fontSize: 12, color: "var(--ink-faint)", margin: "6px 0 0", lineHeight: 1.5 }}>
+            <p style={{ fontSize: 13, color: "var(--ink-faint)", margin: "6px 0 0", lineHeight: 1.5 }}>
               봇을 과 단체방에 초대하고 그 방에서 <b>/챗아이디</b>를 보내면 ID를 알려줘요.
               등록하면 <b>매일 아침 9시</b> 그 방으로 오늘 일정·장비 대여 브리핑이 가요.
             </p>
           </div>
           <div className="field">
             <div className="switch-row">
-              <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>사용 중</span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: "var(--ink-soft)" }}>사용 중</span>
               <button type="button" role="switch" aria-checked={active} className={`toggle${active ? " on" : ""}`} onClick={() => setActive(!active)}>
                 <span className="toggle-knob" />
               </button>

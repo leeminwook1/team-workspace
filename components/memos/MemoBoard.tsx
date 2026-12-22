@@ -166,7 +166,7 @@ function MemoRow({ m, onChanged }: { m: Memo; onChanged: () => void }) {
       <div className="memo-acts">
         {m.status === "open" && sent && <span className="memo-ok">✅ {answering ? "답을 보냈어요" : "닫았어요"}</span>}
         {m.status === "open" && m.canResolve && ans === null && !sent && (
-          <button className="btn btn-primary btn-xs" disabled={busy} onClick={() => setAns("")}>✅ {answering ? "답하기" : "확인됨"}</button>
+          <button className="btn btn-primary btn-xs" disabled={busy} onClick={() => setAns("")}>{answering ? "답하기" : "확인됨"}</button>
         )}
         {m.status === "open" && m.canEdit && !m.convertedTo && ans === null && !sent && (
           <>

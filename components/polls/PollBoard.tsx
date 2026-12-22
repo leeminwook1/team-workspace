@@ -359,7 +359,7 @@ function PollCard({ p, meId, saving, focused, act, pick, confirm, onEdit, onRemo
           <span className="dp-waiting-label">아직 안 알려 줌 {waiting.length}명</span>
           {waiting.map((x) => <span key={x.id} className="dp-name w">{x.name}</span>)}
           {p.canManage && waiting.some((x) => x.id !== meId) && (
-            <button type="button" className="btn btn-line btn-xs dp-remind" onClick={() => act(p, { action: "remind" }, "아직 안 알려 준 사람에게 다시 물어봤어요.")}>🔔 다시 묻기</button>
+            <button type="button" className="btn btn-line btn-xs dp-remind" onClick={() => act(p, { action: "remind" }, "아직 안 알려 준 사람에게 다시 물어봤어요.")}>다시 묻기</button>
           )}
         </div>
       )}

@@ -173,7 +173,7 @@ export default function TeamBoard({
           <p className="page-sub">과원들의 개인 일정을 한눈에 겹쳐서 확인하세요.</p>
         </div>
         {me?.role === "leader" && (
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => { setRemindMsg(""); setRemindOpen(true); }}>📣 일정 등록 요청</button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => { setRemindMsg(""); setRemindOpen(true); }}>일정 등록 요청</button>
         )}
         {teams.length > 1 && (
           <select className="pc-viewer" value={teamId} onChange={(e) => router.push(`/team?team=${e.target.value}`)} aria-label="팀 선택">

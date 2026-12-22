@@ -282,7 +282,7 @@ function EntryBox({ c, entryDepts, myTeamId, onEntries }: { c: ContestItem; entr
           </select>
         </div>
       ))}
-      {canStart && <button type="button" className="btn btn-line btn-xs" onClick={() => setOpen(true)}>📮 출품 준비</button>}
+      {canStart && <button type="button" className="btn btn-line btn-xs" onClick={() => setOpen(true)}>출품 준비</button>}
       {err && <p className="err-msg">{err}</p>}
       {open && (
         <EntryModal c={c} depts={org ? entryDepts.filter((d) => !c.entries.some((e) => e.teamId === d.id)) : []} myTeamId={myTeamId}

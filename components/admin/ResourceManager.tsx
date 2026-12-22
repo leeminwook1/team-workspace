@@ -355,7 +355,7 @@ function EditModal({
           </div>
           <div className="field">
             <div className="switch-row">
-              <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>활성 (예약 가능)</span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: "var(--ink-soft)" }}>활성 (예약 가능)</span>
               <button type="button" role="switch" aria-checked={active} className={`toggle${active ? " on" : ""}`} onClick={() => setActive(!active)}>
                 <span className="toggle-knob" />
               </button>

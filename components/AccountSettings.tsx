@@ -264,8 +264,8 @@ export default function AccountSettings({
               {PREF_ITEMS.filter((it) => (!it.leaderOnly || isLeader) && (!it.contestOnly || hasContests) && (!it.pipelineOnly || hasPipeline)).map((it) => (
                 <div className="switch-row" key={it.key}>
                   <div>
-                    <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--ink-soft)" }}>{it.label}</div>
-                    <div style={{ fontSize: 12, color: "var(--ink-faint)" }}>{it.desc}</div>
+                    <div style={{ fontSize: 14.5, fontWeight: 700, color: "var(--ink-soft)" }}>{it.label}</div>
+                    <div style={{ fontSize: 13, color: "var(--ink-faint)" }}>{it.desc}</div>
                   </div>
                   <button
                     type="button" role="switch" aria-checked={prefs[it.key]}
@@ -289,7 +289,7 @@ export default function AccountSettings({
       <div className="card" style={{ padding: 22, marginTop: 16 }}>
         <h2 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 6px" }}>캘린더 구독 (iCal)</h2>
         <p className="page-sub" style={{ margin: "0 0 14px" }}>
-          내 담당 업무·개인 일정·부재를 구글/애플 캘린더 등 쓰던 캘린더 앱에서 그대로 볼 수 있어요.
+          내 담당 업무·개인 일정을 구글/애플 캘린더 등 쓰던 캘린더 앱에서 그대로 볼 수 있어요.
         </p>
         {icalToken ? (
           <>

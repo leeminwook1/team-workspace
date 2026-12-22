@@ -12,9 +12,9 @@ export function MapLinks({ place, lat, lng }: { place: string; lat: number | nul
   if (!place && lat == null) return null;
   return (
     <>
-      <a className="btn btn-line btn-xs" href={kakaoMapUrl(place, lat, lng)} target="_blank" rel="noopener noreferrer">📍 지도</a>
+      <a className="btn btn-line btn-xs" href={kakaoMapUrl(place, lat, lng)} target="_blank" rel="noopener noreferrer">지도</a>
       {lat != null && lng != null && (
-        <a className="btn btn-line btn-xs" href={roadviewUrl(lat, lng)} target="_blank" rel="noopener noreferrer">👀 로드뷰</a>
+        <a className="btn btn-line btn-xs" href={roadviewUrl(lat, lng)} target="_blank" rel="noopener noreferrer">로드뷰</a>
       )}
     </>
   );

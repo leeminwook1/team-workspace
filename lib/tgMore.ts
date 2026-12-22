@@ -359,7 +359,7 @@ export async function handleMoreCommand(cmd: string, user: SessionUser, args: st
     case "/점검": case "/review": return reviewList(user, chatId);
     case "/요청": case "/requests": return memoInbox(user, chatId);
     case "/확인": case "/ask": return memoAsk(user, args);
-    case "/부재": case "/absence": return absenceAdd(user, args);
+    case "/부재": case "/absence": return "부재 등록은 없어졌어요. 쉬는 날·출장은 개인 일정에 적어 주세요. (/내일정 또는 웹 → 내 캘린더)";
     case "/행사": case "/events": return eventList(user);
     case "/면담": case "/meetings": return meetingList(user);
     case "/공지": case "/notices": return noticeList(user);

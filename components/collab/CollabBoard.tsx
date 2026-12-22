@@ -172,7 +172,7 @@ function CreateModal({ depts, myTeamId, isOrg, onClose, onSaved }: { depts: Dept
           <div className="field"><label>무엇을 부탁하나요</label><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="예: 연말행사 포스터 / 무선 마이크 2개 지원" required /></div>
           <div className="tf-when">
             <div className="switch-row">
-              <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>하루 종일</span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: "var(--ink-soft)" }}>하루 종일</span>
               <button type="button" role="switch" aria-checked={allDay} className={`toggle${allDay ? " on" : ""}`} onClick={() => setAllDay(!allDay)}><span className="toggle-knob" /></button>
             </div>
             {allDay ? (

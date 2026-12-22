@@ -109,7 +109,7 @@ export default function TelegramEntry() {
                 {state.accounts.map((a) => (
                   <button key={a.id} className="btn btn-line" style={{ justifyContent: "space-between", display: "flex" }}
                     onClick={() => { setState({ kind: "loading" }); start(a.id); }}>
-                    <b>{a.name}</b><span style={{ color: "var(--ink-faint)", fontSize: 13 }}>{a.role}</span>
+                    <b>{a.name}</b><span style={{ color: "var(--ink-faint)", fontSize: 14 }}>{a.role}</span>
                   </button>
                 ))}
               </div>

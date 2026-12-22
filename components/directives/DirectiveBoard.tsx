@@ -99,6 +99,7 @@ export default function DirectiveBoard({ teams, canCreate, board = false }: { te
   const [teamF, setTeamF] = useState(""); // 과 필터 (여러 과를 볼 때)
   const [doneOpen, setDoneOpen] = useState(false); // 완료 묶음 펼치기
   const [showAll, setShowAll] = useState<Partial<Record<GroupKey, boolean>>>({}); // 묶음마다 12개 넘으면 접어 둔다
+  const [toolsOpen, setToolsOpen] = useState(false); // 검색·필터 줄 — 평소엔 접어 둔다
   const [selecting, setSelecting] = useState(false); // 정리하기 (여러 개 골라 완료·삭제)
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -283,14 +284,28 @@ export default function DirectiveBoard({ teams, canCreate, board = false }: { te
           {/* 보낸 사람 — 막힌 곳 요약 */}
           {canCreate && (stuck.late > 0 || stuck.review > 0 || stuck.unread > 0) && (
             <div className="dir-stuck" aria-label="확인할 것">
-              {stuck.review > 0 && <button type="button" className="dir-stuck-item review" onClick={() => scrollTo("review")}>🔎 점검할 것 <b>{stuck.review}</b></button>}
-              {stuck.late > 0 && <button type="button" className="dir-stuck-item late" onClick={() => scrollTo("late")}>⏰ 마감 지난 지시 <b>{stuck.late}</b></button>}
-              {stuck.unread > 0 && <span className="dir-stuck-item">👀 아직 안 읽은 사람 <b>{stuck.unread}</b></span>}
+              {stuck.review > 0 && <button type="button" className="dir-stuck-item review" onClick={() => scrollTo("review")}>점검할 것 <b>{stuck.review}</b></button>}
+              {stuck.late > 0 && <button type="button" className="dir-stuck-item late" onClick={() => scrollTo("late")}>마감 지남 <b>{stuck.late}</b></button>}
+              {stuck.unread > 0 && <span className="dir-stuck-item">안 읽은 사람 <b>{stuck.unread}</b></span>}
             </div>
           )}
 
-          {/* 검색·사람·과 */}
-          <div className="dir-tools">
+          {/* 종류 탭 + 검색·필터 여닫기 (평소엔 접어서 목록이 바로 보이게) */}
+          {(showKinds || items.length > 5 || !!q || !!person || !!teamF) && <div className="dir-bar">
+          {showKinds ? (
+            <div className="seg dir-kind-seg" role="radiogroup" aria-label="직접·지시">
+              {([["all", "전체"], ["self", "직접 할 일"], ["delegate", "맡긴 일"]] as const).map(([k, l]) => (
+                <button key={k} type="button" role="radio" aria-checked={kindF === k} className={kindF === k ? "on" : ""} onClick={() => setKindF(k)}>
+                  {l}{k !== "all" && <b className="dir-seg-n">{kindCount(k)}</b>}
+                </button>
+              ))}
+            </div>
+          ) : <span />}
+            <button type="button" className={`dir-bar-btn${toolsOpen || q || person || teamF ? " on" : ""}`} aria-expanded={toolsOpen} onClick={() => setToolsOpen((v) => !v)}>
+              <Icon name="search" size={16} /> 검색·필터{(q || person || teamF) ? <i aria-hidden /> : null}
+            </button>
+          </div>}
+          {(toolsOpen || !!q || !!person || !!teamF) && (<div className="dir-tools">
             <input className="ct-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="제목·내용·사람 검색" aria-label="TODO 검색" />
             {canCreate && people.length > 1 && (
               <select className="ct-sort" value={person} onChange={(e) => setPerson(e.target.value)} aria-label="받는 사람">
@@ -307,16 +322,7 @@ export default function DirectiveBoard({ teams, canCreate, board = false }: { te
             {canCreate && anySelectable && !selecting && (
               <button type="button" className="btn btn-line btn-sm dir-tidy-btn" onClick={() => startSelect()}>정리하기</button>
             )}
-          </div>
-          {showKinds && (
-            <div className="seg dir-kind-seg" role="radiogroup" aria-label="직접·지시">
-              {([["all", "전체"], ["self", "🙋 직접 할 일"], ["delegate", "📤 맡긴 일"]] as const).map(([k, l]) => (
-                <button key={k} type="button" role="radio" aria-checked={kindF === k} className={kindF === k ? "on" : ""} onClick={() => setKindF(k)}>
-                  {l}{k !== "all" && <b className="dir-seg-n">{kindCount(k)}</b>}
-                </button>
-              ))}
-            </div>
-          )}
+          </div>)}
 
           {selecting && (
             <p className="dir-tidy-hint">정리할 TODO를 골라 주세요. 묶음 제목 옆 ‘모두 고르기’로 한 번에 고를 수 있어요.</p>

@@ -1,6 +1,6 @@
 /* 회의록 추가 스타일 (components/docs/MinutesBoard.tsx) — 기본은 globals.css의 .mn-* */
-.mn-intro { padding: 18px 20px; font-size: 13.5px; color: var(--ink-soft); max-width: 640px; }
-.mn-intro > b { display: block; font-size: 15px; color: var(--ink); margin-bottom: 6px; }
+.mn-intro { padding: 18px 20px; font-size: var(--fs-base); color: var(--ink-soft); max-width: 640px; }
+.mn-intro > b { display: block; font-size: var(--fs-lg); color: var(--ink); margin-bottom: 6px; }
 .mn-intro p { margin: 0 0 10px; line-height: 1.6; }
 .mn-intro ul { margin: 0 0 14px; padding: 0; list-style: none; display: grid; gap: 6px; line-height: 1.55; }
-.mn-intro code { font-size: 12px; padding: 1px 5px; border-radius: 6px; background: var(--paper); }
+.mn-intro code { font-size: var(--fs-sm); padding: 1px 5px; border-radius: 6px; background: var(--paper); }

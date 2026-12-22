@@ -263,7 +263,7 @@ function EditModal({
         )}
 
         {BOARD.includes(role) && (
-          <p style={{ fontSize: 12.5, color: "var(--ink-faint)", margin: "0 0 8px" }}>
+          <p style={{ fontSize: 13.5, color: "var(--ink-faint)", margin: "0 0 8px" }}>
             소속은 <b>부장단</b>으로 들어가요. 부장단은 모든 과의 일정을 조회·등록하고 전체 공지를 올릴 수 있어요.
           </p>
         )}
@@ -271,7 +271,7 @@ function EditModal({
         {!isSelf && (
           <div className="field">
             <div className="switch-row">
-              <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>계정 활성</span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: "var(--ink-soft)" }}>계정 활성</span>
               <button type="button" role="switch" aria-checked={active} className={`toggle${active ? " on" : ""}`} onClick={() => setActive(!active)}>
                 <span className="toggle-knob" />
               </button>
@@ -293,7 +293,7 @@ function EditModal({
           ) : (
             <div className="pw-reset-row between">
               <div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>비밀번호를 잊었나요?</div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: "var(--ink-soft)" }}>비밀번호를 잊었나요?</div>
                 <div className="pw-reset-hint">임시 비밀번호를 만들어 본인에게 전달할 수 있어요.</div>
               </div>
               <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={resetPassword}>임시 비밀번호 발급</button>

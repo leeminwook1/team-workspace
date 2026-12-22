@@ -206,7 +206,7 @@ function MyReports({ kind, myTeam, lead }: { kind: Kind; myTeam: string; lead: b
           <b>{isForm ? `금주 ${formWeek(period, -1, 5)}` : periodLabel(kind, period)}</b>
           <button className="btn btn-ghost btn-xs" disabled={period >= cur} onClick={() => setPeriod(shift(kind, period, 1))}>다음 ›</button>
           {existing ? <span className="rp-state done">제출함</span> : <span className="rp-state">아직 안 씀</span>}
-          <button type="button" className="btn btn-line btn-xs rp-fill" onClick={refill}>📅 달력에서 다시 불러오기</button>
+          <button type="button" className="btn btn-line btn-xs rp-fill" onClick={refill}>달력에서 다시 불러오기</button>
         </div>
         {tpls.length > 1 && (
           <div className="rp-tpl">
@@ -228,7 +228,7 @@ function MyReports({ kind, myTeam, lead }: { kind: Kind; myTeam: string; lead: b
         <div className="modal-actions rp-actions">
           {msg && <span className={`rp-save-msg ${msg.endsWith("못했어요.") || !msg.includes("했어요") ? "err" : "ok"}`} role="status">{msg.endsWith("못했어요.") || !msg.includes("했어요") ? "⚠️" : "✅"} {msg}</span>}
           {existing && <button className="btn btn-ghost" onClick={del}>삭제</button>}
-          {isForm && <button className="btn btn-line" onClick={async () => setMsg((await copyText(formText(myTeam, period, lead ? sections : sections.filter((x) => !isFbTitle(x.title))))) ? "양식지 모양으로 복사했어요. 텔레그램·카톡에 붙여 넣으세요." : "복사하지 못했어요.")}>📋 양식지로 복사</button>}
+          {isForm && <button className="btn btn-line" onClick={async () => setMsg((await copyText(formText(myTeam, period, lead ? sections : sections.filter((x) => !isFbTitle(x.title))))) ? "양식지 모양으로 복사했어요. 텔레그램·카톡에 붙여 넣으세요." : "복사하지 못했어요.")}>양식지로 복사</button>}
           <button className="btn btn-primary" disabled={busy} onClick={save}>{busy ? "저장 중…" : existing ? "고쳐서 저장" : "제출"}</button>
         </div>
       </div>
@@ -324,7 +324,7 @@ function ReviewReports({ kind, seesAll, teams }: { kind: Kind; seesAll: boolean;
                       <b>{r.user?.name}</b><span className="rp-role">{ROLE[r.role] ?? r.role}</span>
                       <span className="rp-time">{new Date(r.updatedAt).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
                       {kind === "weekly" && isFormTemplate(r.sections.map((s) => s.title)) && (
-                        <button className="btn btn-ghost btn-xs" onClick={(e) => { const b = e.currentTarget; copyText(formText(r.team?.name ?? "", r.period, r.sections)).then((ok) => { b.textContent = ok ? "복사됨 ✓" : "복사 실패"; }); }}>📋 복사</button>
+                        <button className="btn btn-ghost btn-xs" onClick={(e) => { const b = e.currentTarget; copyText(formText(r.team?.name ?? "", r.period, r.sections)).then((ok) => { b.textContent = ok ? "복사됨 ✓" : "복사 실패"; }); }}>복사</button>
                       )}
                     </div>
                     {r.sections.filter((s) => s.body.trim()).map((s) => (

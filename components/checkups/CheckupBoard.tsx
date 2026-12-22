@@ -113,7 +113,7 @@ export default function CheckupBoard() {
         <h1 className="page-title">점검</h1>
         {data.canHost && (
           <div className="ck-head-btns">
-            <button type="button" className="btn btn-line btn-sm" onClick={() => setTplOpen(true)}>📝 항목 양식</button>
+            <button type="button" className="btn btn-line btn-sm" onClick={() => setTplOpen(true)}>항목 양식</button>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => setPlan({})}>+ 점검 잡기</button>
           </div>
         )}

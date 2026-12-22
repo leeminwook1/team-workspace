@@ -12,6 +12,7 @@ import LogoutButton from "@/components/LogoutButton";
 import NavLinks, { BottomNav, type NavItem } from "@/components/NavLinks";
 import ThemeToggle from "@/components/ThemeToggle";
 import GlobalSearch from "@/components/GlobalSearch";
+import UserMenu from "@/components/UserMenu";
 import SessionTimer from "@/components/SessionTimer";
 import TgOpenWeb from "@/components/TgOpenWeb";
 import NotificationBell from "@/components/NotificationBell";
@@ -123,15 +124,10 @@ export default async function MainLayout({ children }: { children: React.ReactNo
           {brand}
         </Link>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <SessionTimer compact />
+          <SessionTimer compact warnOnly />
           <GlobalSearch compact />
           <NotificationBell />
-          <Link href="/settings" className="avatar avatar-set" aria-label="내 계정 설정" style={{ textDecoration: "none" }}>
-            {user.name.slice(0, 1)}
-            <span className="avatar-gear" aria-hidden><Icon name="gear" size={9} strokeWidth={2.4} /></span>
-          </Link>
-          <ThemeToggle />
-          <LogoutButton small />
+          <UserMenu name={user.name} role={roleLabel} />
         </div>
       </header>
 

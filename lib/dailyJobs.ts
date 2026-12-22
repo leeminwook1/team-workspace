@@ -13,6 +13,7 @@ import { sendAssignmentWeekReminders } from "@/lib/assignmentReminder";
 import { sendRsvpRequest, sendRsvpGroupCards, openFor } from "@/lib/rsvp";
 import { sendWeeklyReports } from "@/lib/weeklyReport";
 import { sendBoardWeekly } from "@/lib/boardWeekly";
+import { sendWeeklyReportReminders } from "@/lib/reportRemind";
 import { anyPipeQuery, activePipes } from "@/lib/pipelines";
 import { sendPollReminders } from "@/lib/datePolls";
 import { getDepts } from "@/lib/dept";
@@ -255,6 +256,9 @@ export async function runDailyJobs() {
   const weeklySent = new Date(Date.now() + 9 * 3600_000).getUTCDay() === 1 ? await sendWeeklyReports() : 0;
   // 6-0-1) 월요일 — 부장단 주간 요약 (이번 주 마일스톤·밀린 TODO·주간 보고 제출·내 점검)
   if (new Date(Date.now() + 9 * 3600_000).getUTCDay() === 1) { try { await sendBoardWeekly(); } catch (e) { console.error("[board weekly]", (e as Error)?.message); } }
+
+  // 6-0-2) 금요일 — 이번 주 주간 보고를 아직 안 낸 사람·과장에게 알림 (주간 보고를 쓰는 과만)
+  if (new Date(Date.now() + 9 * 3600_000).getUTCDay() === 5) { try { await sendWeeklyReportReminders(); } catch (e) { console.error("[report remind]", (e as Error)?.message); } }
 
   // 6-1) 모임 참석 확인 — 오늘이 응답 마감인데 아직 답하지 않은 사람에게 재알림 (하루 1번)
   const rsvpDue: any[] = await Task.find({ ...CONFIRMED, 

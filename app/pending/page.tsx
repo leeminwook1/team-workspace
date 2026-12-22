@@ -36,7 +36,7 @@ export default async function PendingPage() {
           <br />
           소속 과의 과장 또는 관리자가 확인해 승인하면 이용할 수 있어요.
           <br />
-          <span style={{ fontSize: 13, color: "var(--ink-faint)" }}>
+          <span style={{ fontSize: 14, color: "var(--ink-faint)" }}>
             (승인 후 이 페이지를 새로고침하면 자동으로 이동합니다)
           </span>
         </p>

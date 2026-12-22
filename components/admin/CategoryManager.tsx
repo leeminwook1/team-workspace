@@ -15,8 +15,8 @@ function ShootSwitch({ on, onChange }: { on: boolean; onChange: (v: boolean) => 
   return (
     <div className="field">
       <div className="switch-row">
-        <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>
-          📸 촬영 분류 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>켜면 촬영 진행 자동 켜기·담당자 없이 올릴 때 촬영 가능 여부 묻기·촬영 목록·통계에 들어가요 (예: 촬영·중계·스케치)</em>
+        <span style={{ fontSize: 15, fontWeight: 700, color: "var(--ink-soft)" }}>
+          📸 촬영 분류 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 13.5 }}>켜면 촬영 진행 자동 켜기·담당자 없이 올릴 때 촬영 가능 여부 묻기·촬영 목록·통계에 들어가요 (예: 촬영·중계·스케치)</em>
         </span>
         <button type="button" role="switch" aria-checked={on} aria-label="촬영 분류" className={`toggle${on ? " on" : ""}`} onClick={() => onChange(!on)}>
           <span className="toggle-knob" />
@@ -30,7 +30,7 @@ function StepsField({ value, onChange }: { value: string; onChange: (v: string) 
   const steps = cleanSteps(value);
   return (
     <div className="field">
-      <label>작업 단계 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 12.5 }}>선택 · 이 분류 일정마다 단계 체크가 생겨요 (촬영 진행과 별개)</em></label>
+      <label>작업 단계 <em style={{ fontStyle: "normal", fontWeight: 500, color: "var(--ink-faint)", fontSize: 13.5 }}>선택 · 이 분류 일정마다 단계 체크가 생겨요 (촬영 진행과 별개)</em></label>
       <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="예: 시안, 검토, 수정, 확정, 납품" maxLength={200} />
       {steps.length > 0 && <p className="wk-preview">{steps.map((s, i) => <span key={i}>{i > 0 && " → "}{s}</span>)}</p>}
     </div>
@@ -226,7 +226,7 @@ function EditModal({ cat, depts, onClose, onSaved }: { cat: CatRow; depts: Dept[
           <StepsField value={stepsText} onChange={setStepsText} />
           <div className="field">
             <div className="switch-row">
-              <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink-soft)" }}>활성 (달력·업무에서 선택 가능)</span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: "var(--ink-soft)" }}>활성 (달력·업무에서 선택 가능)</span>
               <button type="button" role="switch" aria-checked={active} className={`toggle${active ? " on" : ""}`} onClick={() => setActive(!active)}>
                 <span className="toggle-knob" />
               </button>

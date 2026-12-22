@@ -76,7 +76,7 @@ export async function sendTeamBriefs(): Promise<number> {
     }
 
     // 일정이 없는 날도 짧게 보낸다 — 안 오면 등록이 잘못된 건지 알 수 없어서
-    const empty = dayTasks.length === 0 && dayResv.length === 0 && dayAbs.length === 0 && !weekSection;
+    const empty = dayTasks.length === 0 && dayResv.length === 0 && !weekSection;
 
     const taskLines = dayTasks.map((t) => {
       const r = rsvpSummary(t.rsvp, undefined, undefined, String(team._id)); // 과별 묻기면 이 과 몫
@@ -88,11 +88,10 @@ export async function sendTeamBriefs(): Promise<number> {
     // 카드 모양 — 머리(브리핑·날짜) + 묶음별 인용 블록 (lib/tgCard.ts)
     const text = [
       `☀️ ${isMonday ? "주간" : "오늘"} 브리핑 · ${kst.getUTCMonth() + 1}/${kst.getUTCDate()} (${kstDow})\n<b>${esc(team.name)}</b>`,
-      section(`🏖 부재 ${dayAbs.length}명`, dayAbs.map((a) => `${esc(a.userId?.name ?? "?")} · ${ABSENCE_LABEL[a.type as AbsenceType] ?? a.type}`)),
       section(`📅 오늘 일정 ${dayTasks.length}건`, taskLines),
       section(`📦 장비 대여 ${dayResv.length}건`, resvLines),
       weekSection,
-      empty ? "오늘은 예정된 일정·장비 대여·부재가 없어요." : "",
+      empty ? "오늘은 예정된 일정·장비 대여가 없어요." : "",
     ].filter(Boolean).join("\n\n");
     if (await sendTelegram(team.telegramChatId, text, { html: true })) briefed += 1;
     else await Team.updateOne({ _id: team._id }, { $set: { briefedOn: "" } }); // 보내기 실패 — 다음 실행에서 다시

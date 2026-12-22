@@ -55,7 +55,7 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (c: 
             onChange(s);
           }}
           style={{
-            width: 120, padding: "7px 10px", fontSize: 13, fontFamily: "monospace",
+            width: 120, padding: "7px 10px", fontSize: 14, fontFamily: "monospace",
             border: "1px solid var(--line)", borderRadius: "var(--r-sm)", background: "var(--surface)", color: "var(--ink)",
           }}
         />

@@ -150,7 +150,7 @@ function MiniCalWidget({ initialTasks }: { initialTasks: WTask[] }) {
         <Link href="/calendar" className="mc-link">달력 →</Link>
       </div>
       {monthErr && (
-        <p className="muted-note" style={{ margin: "0 0 6px", fontSize: 12 }}>
+        <p className="muted-note" style={{ margin: "0 0 6px", fontSize: 13 }}>
           이 달 일정을 불러오지 못했어요. 달을 다시 이동하면 재시도합니다.
         </p>
       )}
