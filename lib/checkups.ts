@@ -177,9 +177,16 @@ export async function carryOver(c: any): Promise<boolean> {
   return true;
 }
 
+/** 다음 점검 시각 — 한 주 뒤 같은 요일·시간. 늦게 결과를 적어 그 날짜가 이미 지났으면 앞으로 올 같은 요일·시간 */
+export function nextWeekStart(startAt: Date | string, now = Date.now()) {
+  let t = new Date(startAt).getTime() + 7 * DAY;
+  while (t < now) t += 7 * DAY;
+  return new Date(t);
+}
+
 /** 다음 주 같은 시간으로 한 번 더 — 내 점검 항목 + 이번 ⚠ 항목 */
 export async function nextWeek(c: any, actor: SessionUser) {
-  const start = new Date(new Date(c.startAt).getTime() + 7 * DAY);
+  const start = nextWeekStart(c.startAt);
   const exists = await Checkup.findOne({ hostId: c.hostId, guestId: c.guestId, status: "scheduled", startAt: { $gte: new Date(start.getTime() - DAY), $lt: new Date(start.getTime() + DAY) } }).select("_id").lean();
   if (exists) return { error: "다음 주에 이미 잡힌 점검이 있어요.", status: 409 as const };
   const g: any = await User.findById(c.guestId).select("teamId").lean();

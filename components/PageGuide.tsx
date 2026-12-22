@@ -58,6 +58,12 @@ export default function PageGuide({ who, initialSeen, off }: { who: GuideWho | "
     return () => clearTimeout(t);
   }, [pathname, disabled, seen, allowed, show]);
 
+  // 다른 화면으로 가면 화면 안내는 닫는다 (이미 본 것으로 저장돼 있다) — 안 닫으면 그 화면 안내가 못 뜬다
+  useEffect(() => {
+    const a = activeRef.current;
+    if (a?.path && a.path !== pathname) finish(a, false);
+  }, [pathname, finish]);
+
   // 창 안내 (일정 등록 창 등) — 그 요소가 나타나면. 화면 안내가 떠 있으면 그건 본 것으로 하고 창 안내로 바꾼다
   useEffect(() => {
     if (disabled) return;

@@ -39,7 +39,8 @@ export async function routeMessage(msg: any) {
   if (text?.startsWith("/")) {
     // 그룹방에서 개인 목록(할 일·요청·면담·참석 확인·점검·부재)을 부르면 답은 개인 대화로 — 그룹 사람들에게 내용이 보이지 않게 (보안 점검 2026-12-15)
     const cmd = text.split(/[\s@]/)[0].toLowerCase();
-    if (fromId && chatId !== fromId && PRIVATE_CMDS.has(cmd)) {
+    const bareList = ["/지시", "/assign"].includes(cmd) && !text.replace(/^\S+/, "").trim(); // 내용 없이 = 내가 보낸 TODO 목록
+    if (fromId && chatId !== fromId && (PRIVATE_CMDS.has(cmd) || bareList)) {
       await connectDB();
       if (await findLinkedUser(fromId)) {
         await sendReply(fromId, await handleTelegramCommand(fromId, text, fromId));

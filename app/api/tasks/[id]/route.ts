@@ -17,7 +17,7 @@ import { taskUpdateSchema } from "@/lib/validations";
 import { logActivity } from "@/lib/activity";
 import { touchChanged } from "@/lib/changes";
 import { notify } from "@/lib/notify";
-import { notifyAssigned, notifyTeamNewTasks } from "@/lib/assignNotice";
+import { notifyAssigned, notifyTeamNewTasks, notifyAudience } from "@/lib/assignNotice";
 import { filterValidAssignees } from "@/lib/assignees";
 import { Reservation } from "@/models/Reservation";
 import { taskWindow, findConflicts, conflictMessage, syncTaskReservations, cancelTaskReservations, returnTaskReservations, findUnavailableResources, unavailableMessage } from "@/lib/taskReservations";
@@ -264,6 +264,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const people = (task.assignees ?? []).map(String).filter((a: string) => a !== user.id && !addedAssignees.includes(a));
     if (people.length) await notifyAssigned(task, people, user, { head: "일정이 확정됐어요 · 담당자예요" });
     if (!(task.assignees ?? []).length) await notifyTeamNewTasks([task], user); // 담당자 없는 일정 — 확정되면 과 전체에
+    // 부장단·과장만 보는 일정(참석 확인 없음) — 위 알림은 그 사람들을 건너뛰니 여기서
+    if (task.audience && !task.rsvp?.on) await notifyAudience(task, (task.rsvp?.targets ?? []).map(String), user);
     if (task.rsvp?.on) {
       const answered = new Set((task.rsvp.responses ?? []).map((r: any) => String(r.userId)));
       const pending = (task.rsvp.targets ?? []).map(String).filter((id: string) => !answered.has(id) && openFor(task.rsvp, id));

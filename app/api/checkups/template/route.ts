@@ -22,6 +22,10 @@ export async function PUT(req: Request) {
     .map(([id, v]) => ({ teamId: new Types.ObjectId(id), items: cleanItems(v) }))
     .filter((x) => x.items.length);
   await connectDB();
+  // 화면에는 지금 점검할 사람이 있는 과만 나온다 — 요청에 없는 과(과장 공석 등)의 항목은 지우지 않고 그대로
+  const sent = new Set(Object.keys(b?.byTeam && typeof b.byTeam === "object" ? b.byTeam : {}));
+  const old: any = await CheckupTemplate.findOne({ hostId: user.id }).select("byTeam").lean();
+  for (const x of old?.byTeam ?? []) if (x?.teamId && !sent.has(String(x.teamId)) && (x.items ?? []).length) byTeam.push({ teamId: x.teamId, items: x.items });
   await CheckupTemplate.updateOne({ hostId: user.id }, { $set: { items, byTeam } }, { upsert: true });
   return json({ items, byTeam: Object.fromEntries(byTeam.map((x) => [String(x.teamId), x.items])) });
 }

@@ -409,7 +409,7 @@ async function createBatch(args: string, one: (line: string) => Promise<TgReply>
       const undo = all.find((b) => b.data?.startsWith("undo:") || b.data?.startsWith("pundo:"));
       if (undo) {
         if (undoRows.length === 0 || undoRows[undoRows.length - 1].length >= 4) undoRows.push([]);
-        undoRows[undoRows.length - 1].push({ text: `↩ ${i + 1}번 취소`, data: undo.data });
+        undoRows[undoRows.length - 1].push({ text: `↩ ${i + 1}번 취소`, data: `${undo.data}:b` }); // :b = 묶음 — 취소해도 이 메시지·다른 버튼은 그대로
       }
       const wa = all.find((b) => b.data?.startsWith("wa:"));
       if (wa?.data) widenIds.push({ n: i + 1, id: wa.data.slice(3) });
@@ -1037,9 +1037,13 @@ export async function handleTelegramCallback(p: {
   await connectDB();
   const [action, id] = p.data.split(":");
   // 처리 결과를 원본 메시지에 덧붙이고 버튼 제거 (수정된 메시지는 플레인 텍스트)
+  // 여러 건 등록 메시지의 버튼(:b)은 원본을 고치지 않고 짧은 답장만 — 고치면 다른 건의 버튼이 모두 사라진다
+  const inBatch = p.data.endsWith(":b");
   const finish = async (toast: string, suffix?: string) => {
     await answerCallback(p.callbackId, toast);
-    if (suffix) await editTelegramMessage(p.chatId, p.messageId, `${p.messageText}\n\n${suffix}`);
+    if (!suffix) return;
+    if (inBatch) await sendTelegram(p.chatId, suffix);
+    else await editTelegramMessage(p.chatId, p.messageId, `${p.messageText}\n\n${suffix}`);
   };
 
   const userDoc: any = await User.findOne({ telegramChatId: p.fromId, status: "active" }).sort({ updatedAt: -1 }).lean();
@@ -1057,7 +1061,7 @@ export async function handleTelegramCallback(p: {
       await cancelTaskReservations([task._id]);
       await Task.deleteOne({ _id: task._id });
       await logActivity({ actorId: user.id, actorName: user.name ?? "", action: "delete", targetTitle: `${task.title} (텔레그램 등록 취소)` });
-      await finish("등록을 취소했어요.", `↩ 등록이 취소되었습니다. (${user.name ?? ""})`);
+      await finish("등록을 취소했어요.", inBatch ? `↩ "${task.title}" 등록을 취소했어요.` : `↩ 등록이 취소되었습니다. (${user.name ?? ""})`);
       return;
     }
 

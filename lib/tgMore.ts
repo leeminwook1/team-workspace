@@ -110,7 +110,7 @@ export async function todoSentList(user: SessionUser): Promise<{ text: string; h
     const people = as.map((a) => `${a.done ? "✅" : "⏳"}${esc(a.userId?.name ?? "(탈퇴)")}${!a.done && !a.readAt ? "<i>(안 읽음)</i>" : ""}`).join(" ");
     const head = `${i + 1}. ${d.status === "review" ? "🔎 " : late ? "⚠ " : ""}<b>${esc(d.title)}</b>`;
     const meta = [
-      d.dueDate ? `${md(d.dueDate)}까지${late ? ` · ${daysLate === 0 ? "오늘 마감" : `${daysLate}일 지남`}` : ""}` : "",
+      d.dueDate ? `${md(d.dueDate)}까지${late ? ` · ${Math.max(1, daysLate)}일 지남` : new Date(d.dueDate).getTime() - today < DAY ? " · 오늘 마감" : ""}` : "",
       as.length ? `${doneN}/${as.length} 완료` : "",
       d.status === "review" ? "확인 대기" : "",
     ].filter(Boolean).join(" · ");

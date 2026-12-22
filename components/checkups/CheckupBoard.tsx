@@ -42,6 +42,8 @@ const ymd = (iso: string) => { const d = k(iso); return `${d.getUTCFullYear()}-$
 const hm = (iso: string) => { const d = k(iso); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
 const todayStr = () => ymd(new Date().toISOString());
 const who = (p: Person) => `${p.name} ${p.roleName}${p.teamName ? ` · ${p.teamName}` : ""}`;
+// 다음 점검 — 한 주 뒤 같은 요일·시간 (이미 지났으면 앞으로 올 같은 요일·시간). lib/checkups.ts nextWeekStart 와 같게
+function nextStart(iso: string) { let t = new Date(iso).getTime() + 7 * 86_400_000; while (t < Date.now()) t += 7 * 86_400_000; return new Date(t).toISOString(); }
 const STATE_LABEL: Record<Item["state"], string> = { "": "미확인", ok: "✅ 괜찮음", issue: "⚠ 문제", na: "해당 없음" };
 
 export default function CheckupBoard() {
@@ -134,11 +136,21 @@ export default function CheckupBoard() {
         </div>
       )}
 
-      {data.canHost && view === "dept" ? (
+      {data.canHost && view === "dept" ? (<>
+        {/* 내가 받는 점검 (총교관 등 — 점검도 하고 받기도 하는 사람) — 과별 목록에는 내가 점검하는 사람만 나오니 따로 */}
+        {(() => {
+          const mine = [...upcoming.filter((c) => c.guest.id === data.meId), ...past.filter((c) => c.guest.id === data.meId)];
+          if (mine.length === 0) return null;
+          return (<>
+            <h2 className="ck-sec">내가 받는 점검 <span>{mine.length}건</span></h2>
+            <div className="ck-list" style={{ marginBottom: 14 }}>{mine.map((c) => <Card key={c.id} c={c} rest={restOf.get(c.id) ?? []} meId={data.meId} open={openId === c.id} onToggle={() => setOpenId(openId === c.id ? "" : c.id)} busy={busy} patch={patch} confirm={confirm} onEdit={() => setPlan({ edit: c })} list={data.checkups} />)}</div>
+            <h2 className="ck-sec">내가 하는 점검</h2>
+          </>);
+        })()}
         <DeptView data={data} openGuest={openGuest} setOpenGuest={setOpenGuest} renderCard={(c, rest) => (
           <Card key={c.id} c={c} rest={rest} meId={data.meId} open={openId === c.id} onToggle={() => setOpenId(openId === c.id ? "" : c.id)} busy={busy} patch={patch} confirm={confirm} onEdit={() => setPlan({ edit: c })} list={data.checkups} />
         )} restOf={restOf} onPlan={(guestId) => setPlan({ guestId })} />
-      ) : (<>
+      </>) : (<>
       <h2 className="ck-sec">다가오는 점검 <span>{upcoming.length}명</span></h2>
       {upcoming.length === 0 ? <p className="muted-note">잡힌 점검이 없어요.</p> : (
         <div className="ck-list">{upcoming.map((c) => <Card key={c.id} c={c} rest={restOf.get(c.id) ?? []} meId={data.meId} open={openId === c.id} onToggle={() => setOpenId(openId === c.id ? "" : c.id)} busy={busy} patch={patch} confirm={confirm} onEdit={() => setPlan({ edit: c })} list={data.checkups} />)}</div>
@@ -170,7 +182,9 @@ function Card({ c, rest = [], meId, open, onToggle, busy, patch, confirm, onEdit
   const [items, setItems] = useState<Item[]>(c.items);
   const [note, setNote] = useState(c.note ?? "");
   const [add, setAdd] = useState("");
-  useEffect(() => { setItems(c.items); setNote(c.note ?? ""); }, [c]);
+  // 서버 값이 실제로 바뀌었을 때만 맞춘다 — 다른 동작(시간 바꾸기 등)으로 목록을 다시 불러와도 적던 체크·메모가 안 지워지게
+  const serverKey = JSON.stringify([c.items, c.note]);
+  useEffect(() => { setItems(c.items); setNote(c.note ?? ""); }, [serverKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const mineHost = c.host.id === meId, mineGuest = c.guest.id === meId;
   const other = mineHost ? c.guest : c.host;
   const t = tally(c.items), live = tally(items);
@@ -278,7 +292,7 @@ function Card({ c, rest = [], meId, open, onToggle, busy, patch, confirm, onEdit
                       if (r) {
                         const iss = items.filter((x) => x.state === "issue").length;
                         // 다음 점검이 없으면 다음 주 같은 시간으로 잡을지 묻는다
-                        if (r.carried === false && await confirm({ title: "다음 점검", message: `${other.name} 님과 다음 주 같은 시간(${when(new Date(new Date(c.startAt).getTime() + 7 * 86_400_000).toISOString(), c.durationMin)})에 또 점검할까요?${iss ? ` ⚠ 항목 ${iss}개가 넘어가요.` : ""}`, confirmText: "잡기", cancelText: "나중에" })) {
+                        if (r.carried === false && await confirm({ title: "다음 점검", message: `${other.name} 님과 다음 주 같은 시간(${when(nextStart(c.startAt), c.durationMin)})에 또 점검할까요?${iss ? ` ⚠ 항목 ${iss}개가 넘어가요.` : ""}`, confirmText: "잡기", cancelText: "나중에" })) {
                           await patch(c, { nextWeek: true }, "다음 주 점검을 잡았어요.");
                         }
                       }
@@ -300,7 +314,7 @@ function Card({ c, rest = [], meId, open, onToggle, busy, patch, confirm, onEdit
                 <>
                   <div className="ck-actions-main">
                     {dirty && <button type="button" className="btn btn-line" disabled={busy} onClick={() => save(undefined, "저장했어요.")}>저장</button>}
-                    {!hasNext && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => patch(c, { nextWeek: true }, "다음 주 점검을 잡았어요.")}>다음 주 같은 시간에 또</button>}
+                    {!hasNext && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => patch(c, { nextWeek: true }, `다음 점검을 잡았어요 — ${when(nextStart(c.startAt), c.durationMin)}`)}>{new Date(c.startAt).getTime() + 7 * 86_400_000 < Date.now() ? "같은 요일·시간에 또" : "다음 주 같은 시간에 또"}</button>}
                   </div>
                   <div className="ck-actions-sub">
                     <button type="button" className="ck-link" disabled={busy} onClick={() => patch(c, { reopen: true }, "완료를 취소했어요.")}>완료 취소</button>

@@ -4,6 +4,7 @@ import { Category } from "@/models/Category";
 import { User } from "@/models/User";
 import { Directive } from "@/models/Directive";
 import { getDeptById } from "./dept";
+import { hiddenAllDeptsFor } from "./taskAdopt";
 import { STEP_LABEL, SHOOT_CAT_QUERY } from "./pipeline";
 import { pipeOf, pipeQuery, stepsOf } from "./pipelines";
 
@@ -124,9 +125,12 @@ export type PersonWork = {
 /** 모든 과 공통 — 일정·분류·담당 부담·TODO·참석 확인 */
 async function generalStats(teamId: string, w: Win, members: { _id: any; name: string }[]) {
   const { from, to, now } = w;
-  const tasks: any[] = await Task.find({ teamIds: teamId, startDate: { $lt: to }, endDate: { $gte: from }, ...CONFIRMED })
-    .select("startDate endDate allDay assignees categoryId allDepts recurrenceId rsvp.on rsvp.targets rsvp.responses.userId rsvp.responses.status")
+  const found: any[] = await Task.find({ teamIds: teamId, startDate: { $lt: to }, endDate: { $gte: from }, ...CONFIRMED })
+    .select("startDate endDate allDay assignees categoryId allDepts linkGroup recurrenceId rsvp.on rsvp.targets rsvp.responses.userId rsvp.responses.status")
     .lean();
+  // 우리 과로 가져온 전체 과 일정은 가져온 것 하나만 센다 (달력과 같게 — 부장단 원본은 빼고)
+  const dup = await hiddenAllDeptsFor(found, teamId);
+  const tasks = found.filter((t) => !dup.has(String(t._id)));
   const monthly = countByMonth(w, tasks);
 
   // 분류별 — 이 과에서 쓰는 분류 이름으로 (없으면 "분류 없음")
@@ -157,9 +161,11 @@ async function generalStats(teamId: string, w: Win, members: { _id: any; name: s
   const dirs: any[] = await Directive.find({ teamId, kind: { $ne: "self" }, createdAt: { $gte: from, $lt: to } })
     .select("status dueDate createdAt doneAt assignments.userId assignments.done assignments.doneAt").lean();
   let todoAll = 0, todoDone = 0, todoLate = 0, turnSum = 0, turnN = 0;
+  const kn = new Date(now.getTime() + KST);
+  const kstToday = new Date(Date.UTC(kn.getUTCFullYear(), kn.getUTCMonth(), kn.getUTCDate()) - KST); // 한국 시간 오늘 0시
   for (const d of dirs) {
     const closed = d.status === "done" || d.status === "review";
-    const overdue = !!d.dueDate && new Date(d.dueDate) < now && d.status !== "hold";
+    const overdue = !!d.dueDate && new Date(d.dueDate) < kstToday && d.status !== "hold"; // 오늘 마감은 아직 안 지난 것
     for (const a of d.assignments ?? []) {
       const done = !!a.done || closed;
       todoAll += 1;

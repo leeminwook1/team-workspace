@@ -6,6 +6,7 @@ import { WorkReport } from "@/models/WorkReport";
 import { User } from "@/models/User";
 import "@/models/Team";
 import { periodOf } from "./docs";
+import { hiddenAllDeptsFor } from "./taskAdopt";
 import { ABSENCE_LABEL, type AbsenceType } from "./absenceTypes";
 
 // 점검 자료 — 점검을 열면 받는 사람의 주간 업무 보고와 그 과의 사이트 자료를 함께 보여 준다
@@ -60,17 +61,21 @@ export async function checkupBrief(c: { guestId: any; startAt: Date }): Promise<
   if (!teamId) return empty;
 
   const pFrom = new Date(at.getTime() - 7 * DAY), nTo = new Date(at.getTime() + 7 * DAY);
-  const sel = "title startDate endDate allDay status assignees allDepts rsvp.on";
-  const [past, next, dirs, abs]: any[][] = await Promise.all([
+  const sel = "title startDate endDate allDay status assignees allDepts linkGroup rsvp.on";
+  const [past0, next0, dirs, abs]: any[][] = await Promise.all([
     Task.find({ teamIds: teamId, ...CONFIRMED, startDate: { $gte: pFrom, $lt: at } }).select(sel).sort({ startDate: 1 }).lean(),
     Task.find({ teamIds: teamId, ...CONFIRMED, startDate: { $gte: at, $lt: nTo } }).select(sel).sort({ startDate: 1 }).lean(),
     Directive.find({ teamId, kind: { $ne: "self" }, status: { $in: ["todo", "in_progress", "review"] } }).select("status dueDate").lean(),
     Absence.find({ teamId, startDate: { $lt: nTo }, endDate: { $gte: new Date(at.getTime() - DAY) } }).select("userId type startDate endDate").populate("userId", "name").sort({ startDate: 1 }).lean(),
   ]);
+  // 우리 과로 가져온 전체 과 일정은 가져온 것 하나만 (부장단 원본은 빼고)
+  const dup = await hiddenAllDeptsFor([...past0, ...next0], String(teamId));
+  const past = past0.filter((t) => !dup.has(String(t._id))), next = next0.filter((t) => !dup.has(String(t._id)));
   // 담당 미정 — 담당을 정해야 하는 일정만 (참석 확인 모임·아직 안 가져온 전체 과 일정은 담당이 없는 게 보통)
   const needsPeople = (t: any) => !t.allDepts && !t.rsvp?.on;
   const row = (t: any): BriefTask => ({ when: dayLabel(t), title: t.title, done: t.status === "done", hold: t.status === "hold", people: needsPeople(t) ? (t.assignees ?? []).length : -1 });
-  const now = Date.now();
+  const kn = new Date(Date.now() + KST);
+  const now = Date.UTC(kn.getUTCFullYear(), kn.getUTCMonth(), kn.getUTCDate()) - KST; // 한국 시간 오늘 0시 — 오늘 마감은 아직 안 지난 것
   const md = (d: Date) => { const k = new Date(new Date(d).getTime() + KST); return `${k.getUTCMonth() + 1}/${k.getUTCDate()}`; };
   // 부재는 날짜만 저장 (UTC 자정)
   const dmd = (d: Date) => { const k = new Date(d); return `${k.getUTCMonth() + 1}/${k.getUTCDate()}`; };
