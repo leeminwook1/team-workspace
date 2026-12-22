@@ -48,6 +48,10 @@ export default function EventList({ teams, canManage, multiDept = false, allTeam
   const [view, setView] = useState<"list" | "year">("list"); // 목록 / 연간 흐름(간트)
   const [events, setEvents] = useState<EventSummary[]>([]);
   const [mineOnly, setMineOnly] = useState(false); // 우리 과가 합류한 행사만
+  // 종료된 행사 — 기본은 접어 두고, 펼친 상태는 이 기기에 기억 (목록이 길어지지 않게)
+  const [showClosed, setShowClosed] = useState(false);
+  useEffect(() => { try { setShowClosed(localStorage.getItem("ev-show-closed") === "1"); } catch {} }, []);
+  const toggleClosed = () => setShowClosed((v) => { try { localStorage.setItem("ev-show-closed", v ? "0" : "1"); } catch {} return !v; });
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const router = useRouter();
@@ -182,8 +186,10 @@ export default function EventList({ teams, canManage, multiDept = false, allTeam
               )}
               {closed.length > 0 && (
                 <>
-                  <div className="admin-section-title" style={{ marginTop: 28 }}>종료된 행사 {closed.length}</div>
-                  <div className="ev-grid ev-grid-past">{closed.map(renderCard)}</div>
+                  <button type="button" className="admin-section-title ev-closed-toggle" style={{ marginTop: 28 }} aria-expanded={showClosed} onClick={toggleClosed}>
+                    종료된 행사 {closed.length} <span>{showClosed ? "숨기기 ▴" : "보기 ▾"}</span>
+                  </button>
+                  {showClosed && <div className="ev-grid ev-grid-past">{closed.map(renderCard)}</div>}
                 </>
               )}
             </>

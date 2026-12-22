@@ -4419,3 +4419,7 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .help-quick-col > b { font-size: 14.5px; }
 .help-quick-col > b em { font-style: normal; color: var(--primary); font-size: 12.5px; }
 .help-quick-col ol { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.55; color: var(--ink-soft); }
+/* 행사 목록 — 종료된 행사 접기·펼치기 */
+.ev-closed-toggle { background: none; border: 0; padding: 0; font-family: inherit; text-align: left; display: flex; align-items: center; gap: 8px; width: calc(100% - 4px); cursor: pointer; }
+.ev-closed-toggle span { margin-left: auto; font-size: 12.5px; font-weight: 700; color: var(--primary); }
+.ev-closed-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
