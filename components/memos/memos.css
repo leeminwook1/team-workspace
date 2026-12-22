@@ -2,10 +2,10 @@
 .memo-ask { margin: 0; position: relative; }
 .memo-more {
   justify-self: start; border: 0; background: none; padding: 2px 0; cursor: pointer; font: inherit;
-  font-size: var(--fs-md); font-weight: 700; color: var(--ink-soft);
+  font-size: var(--fs-md); font-weight: 600; color: var(--ink-soft);
 }
 .memo-more span { margin-left: 6px; font-weight: 500; color: var(--ink-faint); }
-.memo-ok { margin: 0; font-size: var(--fs-md); font-weight: 700; color: var(--st-done); }
+.memo-ok { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--st-done); }
 .memo-add .memo-ok { display: block; margin-top: 6px; font-style: normal; }
 .memo-cnt-hot { color: var(--danger); }
 .memo-answer { grid-column: 2; display: grid; gap: 6px; }

@@ -4,10 +4,10 @@
 .ck-head .page-title { margin: 0; }
 .ck-head-btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .ck-intro { margin: 0 0 14px; max-width: 640px; line-height: 1.5; }
-.ck-msg { color: var(--primary); font-size: var(--fs-md); font-weight: 700; margin: 0 0 10px; }
+.ck-msg { color: var(--primary); font-size: var(--fs-md); font-weight: 600; margin: 0 0 10px; }
 .ck-hint { padding: 14px 16px; font-size: var(--fs-md); color: var(--ink-soft); margin-bottom: 12px; line-height: 1.6; }
 .ck-sec { font-size: var(--fs-lg); font-weight: 800; margin: 20px 0 8px; display: flex; gap: 8px; align-items: baseline; }
-.ck-sec span { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-faint); }
+.ck-sec span { font-size: var(--fs-sm); font-weight: 500; color: var(--ink-faint); }
 .ck-list { display: grid; gap: 8px; }
 
 /* 카드 머리 — [날짜 상자] [이름 / 시간·장소] [태그] */
@@ -23,7 +23,7 @@
   background: var(--accent-soft); color: var(--primary); line-height: 1.1;
 }
 .ck-date b { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.ck-date small { font-size: var(--fs-xs); font-weight: 700; }
+.ck-date small { font-size: var(--fs-xs); font-weight: 600; }
 .ck-card.done .ck-date { background: var(--surface-2); color: var(--ink-faint); }
 .ck-main { display: grid; gap: 3px; min-width: 0; }
 .ck-who { font-size: var(--fs-lg); color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: keep-all; }
@@ -32,7 +32,7 @@
 .ck-role { font-size: var(--fs-md); color: var(--ink-faint); margin-left: 6px; }
 .ck-meta { font-size: var(--fs-md); color: var(--ink-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .ck-tags { display: flex; gap: 4px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
-.ck-tag { display: inline-block; font-size: var(--fs-xs); font-weight: 800; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); color: var(--ink-soft); white-space: nowrap; }
+.ck-tag { display: inline-block; font-size: var(--fs-xs); font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); color: var(--ink-soft); white-space: nowrap; }
 .ck-item-text .ck-tag { margin-left: 6px; vertical-align: 1px; }
 .ck-tag.done { color: var(--primary); background: var(--accent-soft); }
 .ck-tag.ok { color: #15803d; background: color-mix(in srgb, #16a34a 13%, transparent); }
@@ -50,7 +50,7 @@
 .ck-bar .b-issue { background: var(--danger); }
 .ck-bar .b-na { background: var(--line-strong, #cbd5e1); }
 .ck-bar .b-todo { background: transparent; }
-.ck-progress-t { font-size: var(--fs-sm); font-weight: 700; color: var(--ink-soft); }
+.ck-progress-t { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-soft); }
 
 .ck-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .ck-item { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; background: var(--surface); }
@@ -66,14 +66,14 @@
 .ck-states { display: grid; grid-template-columns: repeat(3, minmax(0, 128px)); gap: 6px; }
 .ck-st {
   all: unset; box-sizing: border-box; cursor: pointer; text-align: center; padding: 8px 4px; border-radius: 10px;
-  border: 1px solid var(--line); font-size: var(--fs-md); font-weight: 700; color: var(--ink-soft); background: var(--surface);
+  border: 1px solid var(--line); font-size: var(--fs-md); font-weight: 600; color: var(--ink-soft); background: var(--surface);
 }
 .ck-st:hover { border-color: var(--line-strong, #cbd5e1); }
 .ck-st:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .ck-st.ok.on { background: #16a34a; border-color: #16a34a; color: #fff; }
 .ck-st.issue.on { background: var(--danger); border-color: var(--danger); color: #fff; }
 .ck-st.na.on { background: var(--ink-soft); border-color: var(--ink-soft); color: var(--surface); }
-.ck-state { flex: none; font-size: var(--fs-md); font-weight: 800; color: var(--ink-faint); }
+.ck-state { flex: none; font-size: var(--fs-md); font-weight: 700; color: var(--ink-faint); }
 .ck-state.s-ok { color: #15803d; }
 .ck-state.s-issue { color: var(--danger); }
 .ck-memo { width: 100%; font-size: var(--fs-base); background: var(--surface-2); border: 1px solid transparent; border-radius: 8px; padding: 8px 10px; }
@@ -81,7 +81,7 @@
 .ck-memo-text { margin: 0; font-size: var(--fs-md); color: var(--ink-soft); white-space: pre-wrap; }
 .ck-add { display: flex; gap: 6px; }
 .ck-add input { flex: 1; min-width: 0; border: 1px dashed var(--line-strong, #cbd5e1); }
-.ck-note label { display: block; font-size: var(--fs-md); font-weight: 700; color: var(--ink-soft); margin-bottom: 4px; }
+.ck-note label { display: block; font-size: var(--fs-md); font-weight: 600; color: var(--ink-soft); margin-bottom: 4px; }
 .ck-note label span { font-weight: 500; color: var(--ink-faint); font-size: var(--fs-sm); margin-left: 4px; }
 .ck-note textarea { width: 100%; }
 .ck-note p { margin: 0; white-space: pre-wrap; font-size: var(--fs-md); }
@@ -89,7 +89,7 @@
 .ck-actions { display: grid; gap: 6px; padding: 12px 14px 14px; border-top: 1px solid var(--line); background: var(--surface); }
 .ck-actions-main { display: flex; gap: 8px; justify-content: flex-end; }
 .ck-actions-sub { display: flex; gap: 14px; justify-content: flex-end; flex-wrap: wrap; }
-.ck-link { all: unset; cursor: pointer; font-size: var(--fs-md); font-weight: 700; color: var(--ink-faint); padding: 4px 0; }
+.ck-link { all: unset; cursor: pointer; font-size: var(--fs-md); font-weight: 600; color: var(--ink-faint); padding: 4px 0; }
 .ck-link:hover { color: var(--ink); text-decoration: underline; }
 .ck-link.danger:hover { color: var(--danger); }
 .ck-link:disabled { opacity: 0.5; cursor: default; }
@@ -124,17 +124,17 @@
 .ck-tpl-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .ck-tpl-tabs button {
   border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); border-radius: 999px;
-  font-size: var(--fs-md); font-weight: 700; padding: 5px 11px; cursor: pointer;
+  font-size: var(--fs-md); font-weight: 600; padding: 5px 11px; cursor: pointer;
 }
 .ck-tpl-tabs button span { color: var(--ink-faint); font-weight: 600; margin-left: 3px; }
 .ck-tpl-tabs button.on { border-color: var(--primary); color: var(--primary); background: var(--accent-soft); }
 
 /* 점검 자료 — 주간 업무 보고 + 과 자료 */
 .ck-brief { display: grid; gap: 10px; }
-.ck-brief-h { font-size: var(--fs-md); font-weight: 800; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
-.ck-brief-h span { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-faint); }
+.ck-brief-h { font-size: var(--fs-md); font-weight: 700; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.ck-brief-h span { font-size: var(--fs-sm); font-weight: 500; color: var(--ink-faint); }
 .ck-report { display: grid; gap: 6px; padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
-.ck-report-body summary { cursor: pointer; font-size: var(--fs-md); color: var(--primary); font-weight: 700; }
+.ck-report-body summary { cursor: pointer; font-size: var(--fs-md); color: var(--primary); font-weight: 600; }
 .ck-report-sec { margin-top: 8px; }
 .ck-report-sec b { font-size: var(--fs-md); }
 .ck-report-sec p { margin: 2px 0 0; white-space: pre-wrap; font-size: var(--fs-md); line-height: 1.6; color: var(--ink-soft); word-break: keep-all; overflow-wrap: anywhere; }
@@ -146,7 +146,7 @@
 button.ck-stat { cursor: pointer; }
 button.ck-stat:disabled { cursor: default; }
 button.ck-stat:not(:disabled):hover, .ck-stat.on { border-color: var(--primary); }
-.ck-stat small { font-size: var(--fs-xs); color: var(--ink-faint); font-weight: 600; }
+.ck-stat small { font-size: var(--fs-xs); color: var(--ink-faint); font-weight: 500; }
 .ck-stat small.warn { color: var(--danger); }
 .ck-stat b { font-size: var(--fs-xl); font-weight: 800; font-variant-numeric: tabular-nums; }
 .ck-brief-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--fs-md); }
@@ -175,8 +175,8 @@ button.ck-stat:not(:disabled):hover, .ck-stat.on { border-color: var(--primary);
 .ck-block { padding: 14px; border-top: 1px solid var(--line); display: grid; gap: 10px; min-width: 0; }
 .ck-body > .ck-block:first-child { border-top: 0; }
 .ck-block-h { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: var(--fs-lg); font-weight: 800; color: var(--ink); }
-.ck-block-h small { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-faint); }
-.ck-block-h em { font-style: normal; font-size: var(--fs-sm); font-weight: 800; color: var(--primary); background: var(--accent-soft); border-radius: 999px; padding: 1px 7px; margin-left: 6px; vertical-align: 1px; }
+.ck-block-h small { font-size: var(--fs-sm); font-weight: 500; color: var(--ink-faint); }
+.ck-block-h em { font-style: normal; font-size: var(--fs-sm); font-weight: 700; color: var(--primary); background: var(--accent-soft); border-radius: 999px; padding: 1px 7px; margin-left: 6px; vertical-align: 1px; }
 summary.ck-block-h { cursor: pointer; list-style: none; }
 summary.ck-block-h::-webkit-details-marker { display: none; }
 summary.ck-block-h small::after { content: " ⌄"; font-size: var(--fs-base); display: inline-block; margin-left: 4px; transition: transform 0.15s; }
@@ -184,7 +184,7 @@ details[open] > summary.ck-block-h small::after { transform: rotate(180deg); }
 details.ck-block:not([open]) { gap: 0; }
 summary.ck-block-h:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 6px; }
 .ck-empty { margin: 0; font-size: var(--fs-md); color: var(--ink-faint); line-height: 1.5; }
-.ck-empty a, .ck-go { color: var(--primary); font-weight: 700; font-size: var(--fs-md); text-decoration: none; }
+.ck-empty a, .ck-go { color: var(--primary); font-weight: 600; font-size: var(--fs-md); text-decoration: none; }
 .ck-foot { margin: 0; padding: 12px 14px; border-top: 1px solid var(--line); font-size: var(--fs-md); color: var(--ink-faint); line-height: 1.5; }
 .ck-fb-input, .ck-note textarea { width: 100%; border: 1px solid var(--line-strong, #cbd5e1); border-radius: 12px; padding: 10px 12px; font-size: var(--fs-lg); line-height: 1.55; background: var(--surface); }
 .ck-fb-input:focus, .ck-note textarea:focus { border-color: var(--primary); outline: none; }
@@ -195,7 +195,7 @@ summary.ck-block-h:focus-visible { outline: 2px solid var(--primary); outline-of
 .ck-todo-t { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .ck-todo.s-done .ck-todo-t { text-decoration: line-through; color: var(--ink-faint); font-weight: 500; }
 .ck-todo-due { font-size: var(--fs-sm); color: var(--ink-soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ck-todo-st { font-size: var(--fs-sm); font-weight: 800; padding: 2px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); color: var(--ink-soft); white-space: nowrap; }
+.ck-todo-st { font-size: var(--fs-sm); font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); color: var(--ink-soft); white-space: nowrap; }
 .ck-todo-st.s-in_progress { background: var(--accent-soft); border-color: transparent; color: var(--primary); }
 .ck-todo-st.s-review { background: color-mix(in srgb, #f59e0b 16%, transparent); border-color: transparent; color: #b45309; }
 .ck-todo-st.s-done { background: color-mix(in srgb, #16a34a 13%, transparent); border-color: transparent; color: #15803d; }
@@ -203,7 +203,7 @@ summary.ck-block-h:focus-visible { outline: 2px solid var(--primary); outline-of
 .ck-todo-add input { width: 100%; min-width: 0; }
 .ck-todo-add-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ck-todo-due-f { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.ck-todo-due-f small { font-size: var(--fs-sm); font-weight: 700; color: var(--ink-faint); }
+.ck-todo-due-f small { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-faint); }
 @media (max-width: 640px) {
   /* 저장 버튼은 아래 메뉴 위에 붙어 따라온다 — 길게 적어도 저장을 찾아 내려가지 않게 */
   .ck-actions { display: contents; }
@@ -220,16 +220,22 @@ summary.ck-block-h:focus-visible { outline: 2px solid var(--primary); outline-of
 .ck-page > .ck-hist { margin-bottom: 14px; box-shadow: var(--shadow); border: 0; }
 .ck-hist-h { cursor: pointer; list-style: none; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 12px 14px; font-size: var(--fs-lg); font-weight: 800; }
 .ck-hist-h::-webkit-details-marker { display: none; }
-.ck-hist-h small { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-faint); }
+.ck-hist-h small { font-size: var(--fs-sm); font-weight: 500; color: var(--ink-faint); }
 .ck-hist-h small::after { content: " ⌄"; font-size: var(--fs-base); display: inline-block; margin-left: 4px; transition: transform 0.15s; }
 .ck-hist[open] > .ck-hist-h small::after { transform: rotate(180deg); }
 .ck-hist-sec { display: grid; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); }
 .ck-hist-sec > b { font-size: var(--fs-md); }
 .ck-hist-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .ck-hist-list li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: start; }
-.ck-hist-date { font-size: var(--fs-md); font-weight: 800; color: var(--primary); background: var(--accent-soft); border-radius: 8px; padding: 3px 0; text-align: center; font-variant-numeric: tabular-nums; }
+.ck-hist-date { font-size: var(--fs-md); font-weight: 700; color: var(--primary); background: var(--accent-soft); border-radius: 8px; padding: 3px 0; text-align: center; font-variant-numeric: tabular-nums; }
 .ck-hist-body { display: grid; gap: 6px; min-width: 0; }
 .ck-hist-body p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-base); line-height: 1.55; color: var(--ink); }
 .ck-hist-tags { display: flex; gap: 4px; flex-wrap: wrap; }
 .ck-hist .ck-todo-due { white-space: nowrap; }
 @media (max-width: 640px) { .ck-hist .ck-todo { flex-wrap: wrap; } .ck-hist .ck-todo-t { flex-basis: 100%; } }
+
+/* 카드 안 목록은 상자 대신 구분선 (카드 속 카드 줄이기) */
+.ck-todo-list { gap: 0; }
+.ck-todo { background: none; border-radius: 0; padding: 11px 2px; border-top: 1px solid var(--line); }
+.ck-todo-list > .ck-todo:first-child { border-top: 0; padding-top: 2px; }
+.ck-todo-list > .ck-todo:last-child { padding-bottom: 2px; }

@@ -16,7 +16,7 @@
 .mtx-hint { font-size: var(--fs-sm); color: var(--ink-faint); }
 
 /* 글자 버튼 */
-.mtx-link { background: none; border: 0; padding: 0; font: inherit; font-size: var(--fs-md); font-weight: 600; color: var(--primary); cursor: pointer; }
+.mtx-link { background: none; border: 0; padding: 0; font: inherit; font-size: var(--fs-md); font-weight: 500; color: var(--primary); cursor: pointer; }
 .mtx-link:hover { text-decoration: underline; }
 
 /* 기록 */
@@ -28,7 +28,7 @@
 /* 면담 잡기 창 */
 .mtx-now { margin: -6px 0 12px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-md); color: var(--ink-soft); }
 .mtx-now.req { background: var(--danger-soft); color: var(--danger); }
-.mtx-mine { font-style: normal; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-faint); margin-left: 6px; }
+.mtx-mine { font-style: normal; font-size: var(--fs-xs); font-weight: 500; color: var(--ink-faint); margin-left: 6px; }
 .mtx-add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 140px) auto; gap: 6px; align-items: center; }
 @media (max-width: 480px) { .mtx-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .mtx-add .btn { grid-column: 1 / -1; } }
 .mtx-help { margin: 4px 0 0; font-size: var(--fs-md); color: var(--ink-soft); line-height: 1.5; }

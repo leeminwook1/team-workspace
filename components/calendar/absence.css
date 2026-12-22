@@ -5,7 +5,7 @@
   background: color-mix(in srgb, var(--danger) 5%, var(--surface)); text-align: left; cursor: pointer; font: inherit; color: var(--ink);
 }
 .abs-strip:hover { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
-.abs-strip-head { flex: none; font-size: var(--fs-md); font-weight: 800; color: var(--danger); }
+.abs-strip-head { flex: none; font-size: var(--fs-md); font-weight: 700; color: var(--danger); }
 .abs-strip-head b { margin-left: 2px; }
 .abs-strip-list { display: flex; flex-wrap: wrap; gap: 4px 12px; min-width: 0; font-size: var(--fs-md); color: var(--ink-soft); }
 .abs-strip-item b { color: var(--ink); font-weight: 700; }
@@ -14,8 +14,8 @@
 .abs-form { border: 1px solid var(--line); border-radius: 14px; padding: 14px 14px 4px; background: var(--paper); }
 .abs-form-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: var(--fs-base); }
 .abs-form .modal-actions { margin-top: 4px; }
-.abs-ok { margin: 6px 0 0; font-size: var(--fs-md); font-weight: 700; color: var(--st-done); }
-.abs-sec-label { margin: 18px 0 4px; font-size: var(--fs-md); font-weight: 800; color: var(--ink-soft); }
+.abs-ok { margin: 6px 0 0; font-size: var(--fs-md); font-weight: 600; color: var(--st-done); }
+.abs-sec-label { margin: 18px 0 4px; font-size: var(--fs-md); font-weight: 700; color: var(--ink-soft); }
 .abs-sec-label b { color: var(--primary); margin-left: 2px; }
 .abs-empty { padding: 6px 2px; }
 .abs-list .abs-row { flex-wrap: wrap; }

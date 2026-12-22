@@ -580,7 +580,7 @@ function PersonalMobileMonth({ monthDate, events, tasks, weekly, selected, onSel
             >
               <span className={`mc-num${c.wd === 0 ? " sun" : c.wd === 6 ? " sat" : ""}`}>{c.num}</span>
               {bars.slice(0, 2).map((b) => (
-                <span key={b.id} className="mc-evbar" style={{ background: b.color + "24", color: b.color, borderLeftColor: b.color }}>{b.title}</span>
+                <span key={b.id} className="mc-evbar" style={{ background: b.color + "2b", color: `color-mix(in srgb, ${b.color} 50%, var(--ink))`, borderLeftColor: b.color }}>{b.title}</span>
               ))}
               {bars.length > 2 && <span className="mc-evmore">+{bars.length - 2}</span>}
             </button>

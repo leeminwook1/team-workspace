@@ -378,7 +378,7 @@ function TeamMobileMonth({ monthDate, events, members, colorOf, selected, onSele
               {list.slice(0, 3).map((e) => {
                 const col = colorOf.get(e.userId) ?? "#8b95a1";
                 return (
-                  <span key={e.id} className="mc-evbar tb2" style={{ background: col + "24", color: col, borderLeftColor: col }}>
+                  <span key={e.id} className="mc-evbar tb2" style={{ background: col + "2b", color: `color-mix(in srgb, ${col} 50%, var(--ink))`, borderLeftColor: col }}>
                     <span className="tb2-t">{startText(e)}</span>
                     <span className="tb2-n">{nameOf(e.userId)}</span>
                   </span>
