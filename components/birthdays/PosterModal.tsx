@@ -77,6 +77,21 @@ export default function PosterModal({ person: p, team, onMade, onClose }: { pers
   const finish = (blob: Blob) => { setDone({ blob, url: URL.createObjectURL(blob) }); onMade(); };
   const change = (k: keyof typeof text) => (e: { target: { value: string } }) => { setDone(null); setText((v) => ({ ...v, [k]: e.target.value })); };
 
+  /** 카메라 원본은 커서(20MB 넘기도 함) 편집기에 줄여서 넘긴다. 포스터에 쓰는 크기라 잃는 것이 없다 */
+  async function retouch() {
+    setErr(""); const items = [];
+    try {
+      for (const [i, s] of Array.from(shots.entries())) {
+        setBusy(`사진 준비 중 ${i + 1}/${shots.length}`);
+        const b = await shrink(s.file, FULL), c = document.createElement("canvas"); c.width = b.width; c.height = b.height;
+        c.getContext("2d")!.drawImage(b, 0, 0); b.close();
+        const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.95)); c.width = 0;
+        if (!blob) throw new Error();
+        items.push({ pathname: s.id, caption: "", blob, name: `사진 ${i + 1}` });
+      }
+      setPolish({ kind: "photos", items });
+    } catch { setErr("사진을 준비하지 못했어요. 사진 수를 줄이거나 다시 눌러 주세요."); } finally { setBusy(""); }
+  }
   async function back(list: { id: string; file: Blob }[]) {
     const kind = polish?.kind; setPolish(null);
     if (kind === "poster") { finish(list[0].file); return; }
@@ -133,7 +148,7 @@ export default function PosterModal({ person: p, team, onMade, onClose }: { pers
               </section>
               <section>
                 <div className="mk-head"><h3>사진 {shots.length}장</h3><div>
-                  <button type="button" className="btn btn-line btn-sm" disabled={!!busy} onClick={() => setPolish({ kind: "photos", items: shots.map((s, i) => ({ pathname: s.id, caption: "", blob: s.file, name: `사진 ${i + 1}` })) })}>사진 보정</button>
+                  <button type="button" className="btn btn-line btn-sm" disabled={!!busy} onClick={retouch}>사진 보정</button>
                   {shots.length < MAX_PICS && <button type="button" className="btn btn-line btn-sm" disabled={!!busy} onClick={() => input.current?.click()}>더 넣기</button>}
                 </div></div>
                 <ul className="mk-shots">
