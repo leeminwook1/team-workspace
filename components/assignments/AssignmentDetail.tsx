@@ -11,6 +11,7 @@ import { useAutoRefresh } from "@/components/useAutoRefresh";
 import { photoUrl } from "@/lib/imageResize";
 import PhotoUploader, { type Photo } from "./PhotoUploader";
 import ShootPlans from "./ShootPlans";
+import ReelModal from "./ReelModal";
 import { AssignmentFormModal, dueLabel } from "./AssignmentBoard";
 
 type Person = { id: string; name: string };
@@ -52,6 +53,7 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
   const [bestOnly, setBestOnly] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [review, setReview] = useState(false);
+  const [reel, setReel] = useState(false); // 영상 만들기
   const [lightbox, setLightbox] = useState<{ photos: (Photo & { who?: string })[]; index: number } | null>(null);
   const [actionErr, setActionErr] = useState("");
 
@@ -121,6 +123,7 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
               <Icon name="camera" size={15} /> 점검 모드
             </button>
           )}
+          {allPhotos.length > 0 && <button className="btn btn-line btn-sm" onClick={() => setReel(true)}>영상 만들기</button>}
           {canManage && (
             <>
               <button className="btn btn-line btn-sm" onClick={() => setEditOpen(true)}>수정</button>
@@ -224,6 +227,7 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
         />
       )}
       {lightbox && <Lightbox photos={lightbox.photos} start={lightbox.index} onClose={() => setLightbox(null)} />}
+      {reel && <ReelModal assignment={a} submissions={submissions} onClose={() => setReel(false)} />}
       {review && (
         <ReviewMode
           assignment={a} submissions={submissions} canManage={canManage}

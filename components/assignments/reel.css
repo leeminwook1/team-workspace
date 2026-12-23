@@ -1,0 +1,26 @@
+/* 과제 — 영상 만들기 창 */
+.reel h3 { margin: 0 0 8px; font-size: var(--fs-md); font-weight: 600; color: var(--ink-soft); }
+.reel-form { border: 0; margin: 0; padding: 0; min-width: 0; }
+.reel-form:disabled { opacity: 0.6; }
+.reel-form section + section { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.reel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.reel-head h3 { margin: 0; color: var(--ink); }
+.reel-photos { max-height: 300px; overflow-y: auto; display: grid; gap: 14px; padding: 2px; }
+.reel-who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 6px; font-size: var(--fs-md); }
+.reel-who span { color: var(--ink-faint); font-size: var(--fs-sm); }
+.reel-who select { max-width: 100%; height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+.reel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+.reel-grid button { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: var(--surface-2); cursor: pointer; }
+.reel-grid img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0.45; }
+.reel-grid [aria-pressed="true"] img { opacity: 1; }
+.reel-grid [aria-pressed="true"] { outline: 3px solid var(--primary); outline-offset: -3px; }
+.reel-grid span { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; border-radius: 50%; display: none; place-items: center; background: var(--primary); color: #fff; font-size: 13px; font-weight: 700; }
+.reel-grid [aria-pressed="true"] span { display: grid; }
+.reel-grid i { position: absolute; left: 5px; bottom: 4px; color: #ffd84a; font-style: normal; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+.reel-opts { display: flex; flex-wrap: wrap; gap: 14px 28px; margin-bottom: 16px; }
+.reel-hint { margin: 8px 0 0; color: var(--ink-faint); font-size: var(--fs-sm); }
+.reel-sent { line-height: 1.6; }
+.reel-actions { align-items: center; justify-content: space-between; position: sticky; bottom: -26px; margin: 18px -26px -26px; padding: 14px 26px; background: var(--surface); border-top: 1px solid var(--line); }
+.reel-actions p { margin: 0; font-weight: 600; }
+.reel-actions small { display: block; color: var(--ink-faint); font-size: var(--fs-sm); font-weight: 400; }
+.reel-actions .btn { flex: none; }
