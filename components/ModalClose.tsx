@@ -1,28 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-
-// 열려 있는 모달 스택 — ESC·뒤로 가기는 맨 위 모달만 닫는다 (모달 위 모달 대응)
-const modalStack: symbol[] = [];
-const closers = new Map<symbol, () => void>();
-const popped = new Set<symbol>(); // 뒤로 가기로 닫힌 모달 (닫힐 때 history.back()을 또 부르지 않게)
-let skipPop = 0; // 우리가 부른 history.back()으로 생긴 popstate는 건너뛴다
-let popBound = false;
-let seq = 0;
-
-// 휴대폰 뒤로 가기 — 창이 열려 있으면 화면을 떠나지 않고 맨 위 창만 닫는다.
-// 창이 열릴 때 주소는 그대로 둔 채 기록을 한 칸 쌓고, 뒤로 가기가 오면 그 칸만 빠지면서 창이 닫힌다.
-function bindPop() {
-  if (popBound) return;
-  popBound = true;
-  window.addEventListener("popstate", () => {
-    if (skipPop > 0) { skipPop -= 1; return; }
-    const top = modalStack[modalStack.length - 1];
-    if (!top) return;
-    popped.add(top);
-    closers.get(top)?.();
-  });
-}
+import { openBackClose } from "./backClose";
 
 // 모달 우측 상단 닫기(X) 버튼 — 아이콘 내장(별도 import 불필요)
 // 이 컴포넌트를 넣는 것만으로 ESC·오버레이(바깥) 클릭·뒤로 가기 닫기가 함께 붙는다.
@@ -33,15 +12,10 @@ export function ModalClose({ onClose }: { onClose: () => void }) {
   onCloseRef.current = onClose;
 
   useEffect(() => {
-    const id = Symbol("modal");
-    const mark = `m${Date.now()}_${(seq += 1)}`;
-    modalStack.push(id);
-    closers.set(id, () => onCloseRef.current());
-    bindPop();
-    try { window.history.pushState({ ...(window.history.state ?? {}), __modal: mark }, ""); } catch { /* 기록을 못 쌓으면 뒤로 가기만 예전처럼 */ }
+    const back = openBackClose(() => onCloseRef.current()); // ESC·뒤로 가기는 맨 위 창만 닫는다 (모달 위 모달 대응)
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && modalStack[modalStack.length - 1] === id) {
+      if (e.key === "Escape" && back.isTop()) {
         e.stopPropagation();
         onCloseRef.current();
       }
@@ -68,15 +42,10 @@ export function ModalClose({ onClose }: { onClose: () => void }) {
     overlay?.addEventListener("input", onInput);
 
     return () => {
-      const i = modalStack.indexOf(id);
-      if (i >= 0) modalStack.splice(i, 1);
-      closers.delete(id);
       window.removeEventListener("keydown", onKey);
       overlay?.removeEventListener("mousedown", onDown);
       overlay?.removeEventListener("input", onInput);
-      // X·ESC·저장으로 닫혔으면 쌓아 둔 기록 한 칸을 되돌린다. 다른 화면으로 이동해서 닫힌 경우(맨 위 기록이 우리 것이 아님)는 건드리지 않는다.
-      if (popped.has(id)) popped.delete(id);
-      else if (window.history.state?.__modal === mark) { skipPop += 1; window.history.back(); }
+      back.release();
     };
   }, []);
 

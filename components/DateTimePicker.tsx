@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { openBackClose } from "./backClose";
 
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -49,6 +50,12 @@ function usePopover() {
   }, []);
 
   useLayoutEffect(() => { if (open) place(); }, [open, place]);
+  // 뒤로 가기는 날짜·시간 창만 닫는다 (아래 창은 그대로)
+  useEffect(() => {
+    if (!open) return;
+    const back = openBackClose(() => setOpen(false));
+    return back.release;
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {

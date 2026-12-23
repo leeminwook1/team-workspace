@@ -41,6 +41,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             __html: `try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t)}}catch(e){}`,
           }}
         />
+        {/* 뒤로 가기로 창 닫기 — 라우터보다 먼저 등록돼야 해서 여기서 받아 components/backClose.ts로 넘긴다 */}
+        <script dangerouslySetInnerHTML={{ __html: `window.addEventListener('popstate',function(e){if(window.__backClose)window.__backClose(e)})` }} />
         <Providers>{children}</Providers>
         <PwaRegister />
       </body>
