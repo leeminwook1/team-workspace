@@ -237,6 +237,15 @@ export function canApproveInto(u: SessionUser, teamId: string | null) {
   return teamId != null && inTeam(u, teamId);
 }
 
+// ── 생일관리·과원 기본정보 ──
+// 부장단·관리자는 모든 과, 과장은 자기 과만. 부과장·과원은 볼 수 없다 (2026-12-23 요청: "부장단, 과장까지만")
+export function canSeeBirthdays(u: SessionUser) {
+  return isActive(u) && (ORG_ROLES.includes(u.role) || (u.role === "leader" && !!u.teamId));
+}
+export function canSeeBirthdayOf(u: SessionUser, teamId: string | null) {
+  return canSeeBirthdays(u) && (ORG_ROLES.includes(u.role) || (teamId != null && inTeam(u, teamId)));
+}
+
 // ── 분류(카테고리) 관리 ──
 // admin·부장단: 모든 분류(전체 공통 포함). 과장: 자기 과 전용 분류만 추가·수정·삭제.
 export function canManageCategories(u: SessionUser) {

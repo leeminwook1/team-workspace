@@ -21,6 +21,7 @@ import { DEFAULT_STEPS, STEP_LABEL } from "@/lib/pipeline";
 import { CONFIRMED } from "@/lib/certainty";
 import { sendTeamBriefs } from "@/lib/teamBrief";
 import { AppSetting } from "@/models/AppSetting";
+import { sendBirthdayNotices } from "@/lib/birthdayNotice";
 
 // 하루 한 번 아침 알림 묶음 — 오늘 마감·촬영/행사 당일·과제·예약·지난 일정·주간 보고·참석 재요청·정리 작업 등.
 // 9시 정각에 맞추려고 cron-job.org가 30분마다 부르는 /api/cron/frequent의 9시 실행분이 먼저 돌리고,
@@ -259,6 +260,9 @@ export async function runDailyJobs() {
 
   // 6-0-2) 금요일 — 이번 주 주간 보고를 아직 안 낸 사람·과장에게 알림 (주간 보고를 쓰는 과만)
   if (new Date(Date.now() + 9 * 3600_000).getUTCDay() === 5) { try { await sendWeeklyReportReminders(); } catch (e) { console.error("[report remind]", (e as Error)?.message); } }
+
+  // 6-0-3) 생일 — 이번 달·다음 달 명단(달마다), 일주일 전, 당일 → 부장단·그 과 과장
+  try { await sendBirthdayNotices(); } catch (e) { console.error("[birthday]", (e as Error)?.message); }
 
   // 6-1) 모임 참석 확인 — 오늘이 응답 마감인데 아직 답하지 않은 사람에게 재알림 (하루 1번)
   const rsvpDue: any[] = await Task.find({ ...CONFIRMED, 

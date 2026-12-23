@@ -1,5 +1,5 @@
 import { featuresFor, getDeptById } from "./dept";
-import { canApproveUsers, canManageTeams, canUseDirectives, canViewAllTeams, type SessionUser } from "./permissions";
+import { canApproveUsers, canManageTeams, canSeeBirthdays, canUseDirectives, canViewAllTeams, type SessionUser } from "./permissions";
 import { NAV_DEFS, type NavDef } from "./nav";
 import { usesCheckups } from "./checkups";
 
@@ -21,6 +21,7 @@ export async function availableNav(user: SessionUser): Promise<NavDef[]> {
     "/meetings": ["leader", "vice_leader", "member", "manager", "deputy", "secretary"].includes(user.role), // 면담 — 과장·부과장·부장단은 잡고, 과원은 받은 면담 시간 고르기·확인
     "/contests": features.contests,
     "/checkups": usesCheckups(user) || user.role === "admin", // 부장단 1:1 점검 — 부장단·과장 (과원 X)
+    "/birthdays": canSeeBirthdays(user), // 생일관리 — 부장단·과장·관리자 (부과장·과원 X)
     "/admin": canApproveUsers(user) || canManageTeams(user),
   };
   return NAV_DEFS.filter((d) => ok[d.href] ?? true);
@@ -46,6 +47,7 @@ export async function deptNavChoices(teamId: string): Promise<NavDef[]> {
     "/assignments": !!f?.assignments,
     "/editor": !!f?.pipeline || !!f?.assignments,
     "/contests": !!f?.contests,
+    "/birthdays": false, // 과원에게는 없는 메뉴라 과 메뉴 설정에도 이름을 보이지 않는다
   };
   return NAV_DEFS.filter((n) => ok[n.href] ?? true);
 }

@@ -10,6 +10,8 @@ import { featuresFor } from "@/lib/dept";
 import { availableNav, canHideOwnMenu, hiddenNavOf } from "@/lib/navAccess";
 import { NAV_GROUP_LABEL } from "@/lib/nav";
 import MenuSettings from "@/components/MenuSettings";
+import { MyBirthday } from "@/components/birthdays/BirthFields";
+import { MemberProfile } from "@/models/MemberProfile";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +22,7 @@ export default async function SettingsPage() {
   await connectDB();
   const me: any = await User.findById(session.user.id).populate("teamId", "name").lean();
   if (!me) redirect("/login");
+  const bp: any = me.role === "admin" ? null : await MemberProfile.findOne({ userId: me._id }).select("month day year lunar quiet").lean(); // 본인에게는 생일만
   const features = await featuresFor(session.user as SessionUser);
   // 우리 과 설정(촬영 진행 단계·메뉴)은 관리자 → 우리 과로 옮겼다 — 과장에게는 바로 가는 카드만
   const su = session.user as SessionUser;
@@ -49,7 +52,8 @@ export default async function SettingsPage() {
       isLeader={me.role === "leader" || me.role === "vice_leader"}
       hasContests={features.contests}
       hasPipeline={features.pipeline}
-      menuSection={(deptHead || ownMenu) ? (<>
+      menuSection={(<>
+        {me.role !== "admin" && <MyBirthday initial={bp?.month && bp?.day ? { month: bp.month, day: bp.day, year: bp.year ?? null, lunar: !!bp.lunar } : null} initialQuiet={!!bp?.quiet} />}
         {ownMenu && <MenuSettings mine items={menuItems} initialHidden={me.myHiddenNav ?? []} locked={deptHidden} />}
         {deptHead && (
           <Link href="/admin/dept" className="card settings-card settings-moved">
@@ -57,7 +61,7 @@ export default async function SettingsPage() {
             <span>과 사람 모두의 메뉴(우리 과 메뉴)·촬영 진행 단계·분류·장비를 한 곳에서 바꿔요 →</span>
           </Link>
         )}
-      </>) : null}
+      </>)}
     />
   );
 }

@@ -1,6 +1,7 @@
 import { enableChatMenu, disableChatMenu } from "@/lib/telegram";
 import { connectDB } from "@/lib/mongodb";
 import { User } from "@/models/User";
+import { MemberProfile } from "@/models/MemberProfile";
 import { requireActiveUser, json, badId } from "@/lib/api";
 import { canApproveInto, canApproveUsers, canManageTeams } from "@/lib/permissions";
 import { userUpdateSchema } from "@/lib/validations";
@@ -78,6 +79,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   }
 
   await User.deleteOne({ _id: params.id });
+  await MemberProfile.deleteOne({ userId: params.id }); // 생일·기본정보도 남기지 않는다
   if (target.telegramChatId) await disableChatMenu(String(target.telegramChatId));
   await logActivity({
     actorId: user.id, actorName: user.name, action: "delete", targetType: "user",

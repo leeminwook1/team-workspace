@@ -49,6 +49,7 @@ export const NAV_DEFS: NavDef[] = [
   { href: "/collab", label: "협업 요청", icon: "link", group: "work", desc: "다른 과와 주고받는 요청" },
   { href: "/checkups", label: "점검", icon: "check", group: "work", desc: "부장단 1:1 점검 — 매주 반복·점검 항목 체크 (부장 → 총교관·서무·과장, 총교관 → 과장)" },
   { href: "/meetings", label: "면담", icon: "chat", group: "work", desc: "면담 일정·기록 (받은 면담 시간 고르기도 여기서)" },
+  { href: "/birthdays", label: "생일관리", icon: "heart", group: "work", desc: "다가오는 생일·축하 준비 (부장단·과장)" },
   { href: "/notices", label: "공지사항", icon: "megaphone", group: "news", desc: "전체·과 공지" },
   { href: "/contests", label: "공모전·전시", icon: "trophy", group: "news", desc: "관심 분야 공모전·서울 전시" },
   { href: "/feedback", label: "피드백", icon: "chat", group: "news", desc: "앱 개선 의견" },

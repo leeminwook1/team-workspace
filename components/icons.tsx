@@ -3,9 +3,10 @@ import type { ReactNode } from "react";
 export type IconName =
   | "calendar" | "resources" | "admin" | "logout" | "plus" | "chevronL" | "chevronR"
   | "check" | "clock" | "mapPin" | "userLine" | "inbox" | "filter" | "board" | "home" | "search" | "bell" | "users" | "gear"
-  | "megaphone" | "chat" | "menu" | "book" | "camera" | "chart" | "trophy" | "link" | "grid";
+  | "megaphone" | "chat" | "menu" | "book" | "camera" | "chart" | "trophy" | "link" | "grid" | "heart";
 
 const PATHS: Record<IconName, ReactNode> = {
+  heart: <path d="M12 20.3S3.8 15.4 3.8 9.4A4.5 4.5 0 0 1 12 6.8a4.5 4.5 0 0 1 8.2 2.6c0 6-8.2 10.9-8.2 10.9z" />,
   calendar: (
     <>
       <rect x="3" y="4.5" width="18" height="16.5" rx="3.5" />

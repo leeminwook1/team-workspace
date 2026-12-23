@@ -345,6 +345,15 @@ export default async function HelpPage() {
         </div>
       </Sec>
 
+      <Sec id="birthdays" icon="heart" tint="#f0466e" title="생일관리" tag="부장단 · 과장">
+        <div className="help-rows">
+          <Row k="생일 적기">누구나 <b>설정 → 내 생일</b>에서 직접 적을 수 있어요. 과장은 <b>관리자 → 과원 정보</b>에서 우리 과 사람의 생일·성격·좋아하는 것을 적어요. 음력도 돼요.</Row>
+          <Row k="누가 보나요">부장단은 모든 과, 과장은 우리 과만 봐요. 부과장·과원에게는 메뉴가 보이지 않아요. 주민번호·연락처·건강 같은 정보는 적지 말아 주세요.</Row>
+          <Row k="알림">달마다 한 번 이번 달·다음 달 생일을 모아 알려주고, 일주일 전과 당일 아침에 다시 알려줘요. 생일인 본인에게는 가지 않아요.</Row>
+          <Row k="준비">이름을 누르면 축하 영상·포스터·선물·글을 챙겼는지 함께 체크하고, 축하 문구를 골라 복사할 수 있어요.</Row>
+        </div>
+      </Sec>
+
       <Sec id="memos" icon="megaphone" tint="#f59e0b" title="확인 필요">
         <div className="help-rows">
           <Row k="무엇">일정은 아니지만 <b>확인·논의·결정</b>이 필요한 일을 적어 두는 곳이에요(메뉴 <Link href="/memos">확인 필요</Link>). 종류(🔍확인 / 💬논의 / ⚖️결정), <b>누구에게</b>, 관련 행사, 기한, 공개 범위(나만·과장까지·전체)를 붙여요.</Row>
