@@ -48,6 +48,7 @@
 .bd-detail dl div { display: grid; grid-template-columns: 84px 1fr; gap: 8px; }
 .bd-detail dt { color: var(--ink-faint); }
 .bd-detail dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bd-make { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
 .bd-prep { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
 .bd-prep button { display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font-size: var(--fs-base); font-weight: 600; }
 .bd-prep i { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 6px; border: 1.5px solid var(--line-strong); font-style: normal; font-size: 13px; }

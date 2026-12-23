@@ -1,0 +1,48 @@
+/* 사진 편집기(.rt, 95)가 이 창 위에 열린다 */
+.modal-overlay:has(> .mk) { z-index: 94; }
+@media (min-width: 761px) { .modal.mk { max-width: 860px; } }
+.mk h3 { font-size: var(--fs-base); font-weight: 800; margin: 0 0 8px; }
+.mk section { margin-bottom: 18px; }
+.mk-hint { font-size: var(--fs-sm); color: var(--ink-faint); margin: 6px 0 0; word-break: keep-all; }
+.mk-empty, .mk-done { display: grid; justify-items: center; gap: 14px; padding: 26px 0 10px; text-align: center; }
+.mk-empty p, .mk-done p { margin: 0; font-size: var(--fs-base); line-height: 1.6; word-break: keep-all; }
+.mk-empty small { color: var(--ink-faint); font-size: var(--fs-sm); }
+.mk-done img { max-width: 100%; max-height: 58vh; border-radius: 6px; box-shadow: var(--shadow-lift); }
+.mk-done .btn { width: min(100%, 320px); }
+.mk-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.mk-view { position: sticky; top: 0; }
+.mk-view canvas { width: 100%; height: auto; display: block; border-radius: 6px; box-shadow: var(--shadow-lift); }
+.mk-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.mk-themes button { position: relative; padding: 0 0 4px; border: 0; background: none; color: inherit; font-size: var(--fs-sm); text-align: center; }
+.mk-themes canvas { width: 100%; height: auto; display: block; border-radius: 6px; margin-bottom: 5px; outline: 1px solid var(--line); }
+.mk-themes button[aria-pressed="true"] canvas { outline: 3px solid var(--primary); outline-offset: 1px; }
+.mk-themes em, .mk-lead em { position: absolute; left: 5px; top: 5px; padding: 1px 7px; border-radius: 6px; background: var(--primary); color: #fff; font-style: normal; font-size: var(--fs-xs); font-weight: 700; }
+.mk-row { display: flex; flex-wrap: wrap; gap: 18px; }
+.mk-colors { display: flex; gap: 8px; }
+.mk-colors button { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line-strong); }
+.mk-colors button[aria-pressed="true"] { outline: 3px solid var(--primary); outline-offset: 2px; }
+.mk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.mk-head h3 { margin: 0; }
+.mk-head div { display: flex; gap: 6px; }
+.mk-shots { list-style: none; margin: 0; padding: 4px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.mk-shots li { position: relative; }
+.mk-lead { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; }
+.mk-lead img, .mk-lead video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 9px; display: block; background: var(--paper); }
+.mk-x { position: absolute; right: -2px; top: -4px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(20, 22, 26, 0.72); color: #fff; font-size: 19px; line-height: 1; }
+.mk-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mk-actions { align-items: center; position: sticky; bottom: -26px; z-index: 2; background: var(--surface); padding: 12px 0 16px; margin: 8px 0 -26px; }
+.mk-actions .err-msg { flex: 1; margin: 0; }
+@media (max-width: 760px) {
+  .mk-body { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .mk-view { position: static; }
+  .mk-view canvas { width: auto; max-width: 100%; max-height: 50vh; margin: 0 auto; }
+  .mk-themes { display: flex; overflow-x: auto; margin: 0 -4px; padding: 5px 4px 6px; }
+  .mk-themes button { flex: 0 0 104px; }
+  .mk-actions { bottom: calc(-24px - env(safe-area-inset-bottom)); padding: 10px 0 calc(16px + env(safe-area-inset-bottom)); margin: 8px 0 calc(-24px - env(safe-area-inset-bottom)); flex-wrap: wrap; }
+  .mk-actions .btn { flex: 1 1 100%; }
+}
+.mk-form { border: 0; margin: 0; padding: 0; min-width: 0; }
+.mk-pick { width: 100%; padding: 28px 18px; border: 2px dashed var(--line-strong); border-radius: var(--r-md); background: var(--surface-2); color: var(--ink); text-align: center; }
+.mk-pick b { display: block; font-size: var(--fs-lg); color: var(--primary); }
+.mk-pick small { display: block; margin-top: 4px; font-size: var(--fs-sm); color: var(--ink-faint); word-break: keep-all; }
+.mk-front { width: 100%; min-height: 34px; margin-top: 3px; padding: 0; border: 0; border-radius: 7px; background: var(--paper); color: var(--ink-soft); font-size: var(--fs-xs); font-weight: 600; }

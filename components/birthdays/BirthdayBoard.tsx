@@ -7,7 +7,11 @@ import { LoadError } from "@/components/LoadError";
 import { ModalClose } from "@/components/ModalClose";
 import { birthText, dayText, dday, PREP, wishes } from "@/lib/birthday";
 import { ROLE, usePeople, type Person } from "./people";
+import dynamic from "next/dynamic";
 import ProfileModal from "./ProfileModal";
+
+const PosterModal = dynamic(() => import("./PosterModal"), { ssr: false });
+const VideoModal = dynamic(() => import("./VideoModal"), { ssr: false });
 
 const SOON = 31;
 
@@ -16,6 +20,7 @@ export default function BirthdayBoard({ initialWho }: { initialWho: string }) {
   const [team, setTeam] = useState("");
   const [who, setWho] = useState(initialWho);
   const [edit, setEdit] = useState(false);
+  const [make, setMake] = useState<"" | "poster" | "video">("");
   const [err, setErr] = useState("");
   if (!data) return failed ? <LoadError onRetry={load} /> : <p className="bd-hint">불러오는 중…</p>;
   const teamOf = (p: Person) => data.depts.find((d) => d.id === p.teamId);
@@ -72,13 +77,15 @@ export default function BirthdayBoard({ initialWho }: { initialWho: string }) {
         </section>
       ))}
 
-      {sel && !edit && <Detail key={sel.id} person={sel} team={teamOf(sel)?.name ?? ""} err={err} onPatch={(c) => patch(sel, c)} onEdit={() => setEdit(true)} onClose={() => { setWho(""); setErr(""); }} />}
+      {sel && !edit && !make && <Detail key={sel.id} person={sel} team={teamOf(sel)?.name ?? ""} err={err} onPatch={(c) => patch(sel, c)} onEdit={() => setEdit(true)} onMake={setMake} onClose={() => { setWho(""); setErr(""); }} />}
+      {sel && make === "poster" && <PosterModal person={sel} team={teamOf(sel)?.name ?? ""} onMade={() => { if (sel.on && !sel.done.includes("poster")) patch(sel, { key: "poster", done: true }); }} onClose={() => setMake("")} />}
+      {sel && make === "video" && <VideoModal person={sel} team={teamOf(sel)?.name ?? ""} onMade={() => { if (sel.on && !sel.done.includes("video")) patch(sel, { key: "video", done: true }); }} onClose={() => setMake("")} />}
       {sel && edit && <ProfileModal person={sel} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); load(); }} />}
     </div>
   );
 }
 
-function Detail({ person: p, team, err, onPatch, onEdit, onClose }: { person: Person; team: string; err: string; onPatch: (c: { key?: string; done?: boolean; note?: string }) => void; onEdit: () => void; onClose: () => void }) {
+function Detail({ person: p, team, err, onPatch, onEdit, onMake, onClose }: { person: Person; team: string; err: string; onPatch: (c: { key?: string; done?: boolean; note?: string }) => void; onEdit: () => void; onMake: (k: "poster" | "video") => void; onClose: () => void }) {
   const [note, setNote] = useState(p.note);
   const [copied, setCopied] = useState(-1);
   const timer = useRef<ReturnType<typeof setTimeout>>();
@@ -98,6 +105,11 @@ function Detail({ person: p, team, err, onPatch, onEdit, onClose }: { person: Pe
         <section>
           <div className="bd-head"><h3>기본정보</h3><button type="button" className="btn btn-line btn-sm" onClick={onEdit}>고치기</button></div>
           {facts.length ? <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl> : <p className="bd-hint">아직 적은 내용이 없어요. 좋아하는 것을 적어 두면 선물 고르기 쉬워요.</p>}
+        </section>
+
+        <section>
+          <h3>만들기</h3>
+          <div className="bd-make"><button type="button" className="btn btn-primary" onClick={() => onMake("video")}>축하 영상 만들기</button><button type="button" className="btn btn-primary" onClick={() => onMake("poster")}>포스터 만들기</button></div>
         </section>
 
         {p.on && (
