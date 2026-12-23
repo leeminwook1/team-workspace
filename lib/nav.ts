@@ -42,6 +42,7 @@ export const NAV_DEFS: NavDef[] = [
   { href: "/minutes", label: "회의록", icon: "book", group: "work", desc: "양식에 맞춰 회의 내용 남기기" },
   { href: "/reports", label: "업무 보고", icon: "chart", group: "work", desc: "일간·주간·월간 업무 보고 (부장단·과장이 모아 봄)" },
   { href: "/stats", label: "통계", icon: "chart", group: "work", desc: "과 일정·담당·TODO·참석 확인 통계 (과장 이상) · 촬영 과는 촬영 통계도" },
+  { href: "/handover", label: "인수인계", icon: "users", group: "work", desc: "담당자가 바뀔 때 남은 일을 한 번에 넘기기 (과장 이상)" },
   { href: "/collab", label: "협업 요청", icon: "link", group: "work", desc: "다른 과와 주고받는 요청" },
   { href: "/checkups", label: "점검", icon: "check", group: "work", desc: "부장단 1:1 점검 — 매주 반복·점검 항목 체크 (부장 → 총교관·서무·과장, 총교관 → 과장)" },
   { href: "/meetings", label: "면담", icon: "chat", group: "work", desc: "면담 일정·기록 (받은 면담 시간 고르기도 여기서)" },

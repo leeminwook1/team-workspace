@@ -328,6 +328,17 @@ export default async function HelpPage() {
         </div>
       </Sec>
 
+      <Sec id="handover" icon="users" tint="#0f766e" title="인수인계" tag="과장 이상">
+        <div className="help-rows">
+          <Row k="무엇">담당자가 바뀔 때 그 사람이 맡은 <b>남은 일</b>을 같은 과의 다른 사람에게 한 번에 넘겨요. 담당 일정(붙은 장비 예약 포함)·TODO·행사(할 일·마일스톤·포지션·총괄)·장비 예약이 모여요.</Row>
+          <Row k="넘기기">넘기는 사람과 받는 사람을 고르고, 빼고 싶은 것만 체크를 풀고 <b>넘기기</b>를 눌러요. 일부만 골라 여러 사람에게 나눠 넘길 수도 있어요.</Row>
+          <Row k="알림">받는 사람과 넘긴 사람에게 넘어간 일 목록이 알림 한 통으로 가요. 전할 말도 함께 적을 수 있어요.</Row>
+          <Row k="받는 사람">맡긴 일의 확인과 행사 총괄은 과장·부과장(부장단)만 받을 수 있어요.</Row>
+          <Row k="넘어가지 않는 것">끝난 일, 개인 일정, 본인만 보는 직접 할 일, 참석 응답, 면담·점검, 과제예요.</Row>
+          <Row k="언제">과를 옮기거나 계정을 끄기 <b>전에</b> 하는 게 좋아요. 비활성 계정도 고를 수 있지만, 과를 옮긴 뒤에는 예전 과 목록에 나오지 않아요.</Row>
+        </div>
+      </Sec>
+
       <Sec id="memos" icon="megaphone" tint="#f59e0b" title="확인 필요">
         <div className="help-rows">
           <Row k="무엇">일정은 아니지만 <b>확인·논의·결정</b>이 필요한 일을 적어 두는 곳이에요(메뉴 <Link href="/memos">확인 필요</Link>). 종류(🔍확인 / 💬논의 / ⚖️결정), <b>누구에게</b>, 관련 행사, 기한, 공개 범위(나만·과장까지·전체)를 붙여요.</Row>
@@ -448,6 +459,7 @@ export default async function HelpPage() {
               <tr><td>모임 날짜</td><td>만들기·응답</td><td>만들기·정하기</td><td>만들기·정하기</td><td>—</td><td>전체</td></tr>
               <tr><td>통계</td><td>—</td><td>가능</td><td>가능</td><td>가능</td><td>가능</td></tr>
               <tr><td>가입 승인·과 설정·장비</td><td>—</td><td>—</td><td>우리 과</td><td>가입 승인</td><td>전체</td></tr>
+              <tr><td>인수인계</td><td>—</td><td>우리 과</td><td>우리 과</td><td>전체</td><td>전체</td></tr>
               <tr><td>분류</td><td>—</td><td>우리 과</td><td>우리 과</td><td>전체·공통</td><td>전체·공통</td></tr>
             </tbody>
           </table>

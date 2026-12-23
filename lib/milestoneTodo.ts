@@ -26,8 +26,9 @@ function dueOf(ev: any, m: any): Date | null {
 }
 
 /** 행사 저장 뒤 — 마일스톤 담당자에 맞춰 TODO 만들기·고치기·지우기. removed = 이번 저장으로 사라진 마일스톤의 TODO id들.
+ *  opts — only: 이 마일스톤만 맞춘다, quiet: 알림을 보내지 않는다 (인수인계는 한 통으로 따로 알린다)
  *  ev는 mongoose 문서 (directiveId를 적어 넣고 필요하면 다시 저장한다) */
-export async function syncMilestoneTodos(ev: any, user: SessionUser, removed: string[] = []) {
+export async function syncMilestoneTodos(ev: any, user: SessionUser, removed: string[] = [], opts: { only?: string[]; quiet?: boolean } = {}) {
   let dirty = false, touched = false;
   // 지워진 마일스톤의 TODO — 아직 안 끝난 것만 지운다
   if (removed.length) {
@@ -35,7 +36,7 @@ export async function syncMilestoneTodos(ev: any, user: SessionUser, removed: st
     await Directive.updateMany({ _id: { $in: removed } }, { $unset: { milestone: 1 } });
     if (r.deletedCount) touched = true;
   }
-  const ms: any[] = ev.milestones ?? [];
+  const ms: any[] = (ev.milestones ?? []).filter((m: any) => !opts.only || opts.only.includes(String(m._id)));
   const idsOf = (m: any): string[] => Array.from(new Set<string>(((m.assigneeIds ?? []).length ? m.assigneeIds : m.assigneeId ? [m.assigneeId] : []).map((x: any) => String(x))));
   const need = ms.filter((m) => idsOf(m).length || m.directiveId);
   if (need.length === 0) { if (touched) await touchChanged("directive"); return; }
@@ -74,7 +75,7 @@ export async function syncMilestoneTodos(ev: any, user: SessionUser, removed: st
       });
       m.directiveId = created._id; dirty = true; touched = true;
       const tell = want.filter((u) => u !== user.id);
-      if (!m.done && tell.length) await notifyDirectiveAssignees(user, created, tell.map((u) => ({ userId: u, note: "" })), `행사 「${ev.title}」 마일스톤`);
+      if (!m.done && tell.length && !opts.quiet) await notifyDirectiveAssignees(user, created, tell.map((u) => ({ userId: u, note: "" })), `행사 「${ev.title}」 마일스톤`);
       continue;
     }
     // 있던 TODO — 담당자·제목·마감·완료를 마일스톤에 맞춘다
@@ -94,7 +95,7 @@ export async function syncMilestoneTodos(ev: any, user: SessionUser, removed: st
     else if (!m.done && (dir.status === "done" || dir.status === "review")) { dir.status = "in_progress"; dir.doneAt = null; ch = true; } // 새 담당자가 더해져 아직 안 끝남
     if (ch) { await dir.save(); touched = true; }
     const tell = added.filter((u) => u !== user.id);
-    if (!m.done && tell.length) await notifyDirectiveAssignees(user, dir, tell.map((u) => ({ userId: u, note: "" })), `행사 「${ev.title}」 마일스톤`);
+    if (!m.done && tell.length && !opts.quiet) await notifyDirectiveAssignees(user, dir, tell.map((u) => ({ userId: u, note: "" })), `행사 「${ev.title}」 마일스톤`);
   }
   if (dirty) { ev.markModified("milestones"); await ev.save(); }
   if (touched) await touchChanged("directive");

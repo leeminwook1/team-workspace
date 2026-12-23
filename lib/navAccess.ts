@@ -14,6 +14,7 @@ export async function availableNav(user: SessionUser): Promise<NavDef[]> {
     "/editor": features.pipeline || features.assignments, // 사진 편집(PixelForge) — 촬영·과제를 쓰는 과
     "/stats": lead, // 모든 과 (촬영 항목은 촬영 쓰는 과만 화면 안에서)
     "/team": lead,
+    "/handover": lead, // 인수인계 — 과장·부과장·부장단·관리자 (lib/handover.ts canHandover)
     "/directives": canUseDirectives(user),
     "/polls": !!user.teamId && ["leader", "vice_leader", "member"].includes(user.role), // 모임 날짜 — 과에 속한 사람
     "/meetings": ["leader", "vice_leader", "member", "manager", "deputy", "secretary"].includes(user.role), // 면담 — 과장·부과장·부장단은 잡고, 과원은 받은 면담 시간 고르기·확인

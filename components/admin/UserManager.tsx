@@ -1,6 +1,7 @@
 "use client";
 import { ModalClose } from "@/components/ModalClose";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { Pagination } from "@/components/Pagination";
@@ -70,7 +71,7 @@ export default function UserManager({ currentUserId }: { currentUserId: string }
   async function remove(u: UserRow) {
     const ok = await confirm({
       title: "사용자 삭제",
-      message: `"${u.name}"(${u.email}) 계정을 완전히 삭제할까요?\n되돌릴 수 없습니다.`,
+      message: `"${u.name}"(${u.email}) 계정을 완전히 삭제할까요?\n되돌릴 수 없습니다. 맡은 일이 남아 있으면 먼저 [인수인계] 메뉴에서 넘겨 주세요.`,
       confirmText: "삭제", danger: true,
     });
     if (!ok) return;
@@ -276,6 +277,11 @@ function EditModal({
                 <span className="toggle-knob" />
               </button>
             </div>
+            {user.team && (
+              <p style={{ fontSize: 13.5, color: "var(--ink-faint)", margin: "8px 0 0" }}>
+                과를 옮기거나 계정을 끄기 전에 <Link href={`/handover?team=${user.team.id}&from=${user.id}`} style={{ color: "var(--primary)", fontWeight: 600 }}>맡은 일 인수인계</Link>를 먼저 해 주세요.
+              </p>
+            )}
           </div>
         )}
 
