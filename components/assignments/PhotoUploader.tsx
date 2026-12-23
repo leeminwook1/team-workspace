@@ -5,7 +5,7 @@ import { Icon } from "@/components/icons";
 import { exifCaption } from "@/lib/exifCaption";
 import { resizeImage, photoUrl, PHOTO_EDGE } from "@/lib/imageResize";
 
-export type Photo = { pathname: string; caption: string; best?: boolean };
+export type Photo = { pathname: string; caption: string; best?: boolean; from?: string }; // from: 보정 전 사진 (저장하기 전까지만)
 
 const MAX = 12;
 

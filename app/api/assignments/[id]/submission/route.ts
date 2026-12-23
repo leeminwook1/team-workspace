@@ -41,7 +41,13 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   if (myRefs.some((r) => photoSet.has(r.pathname))) return json({ error: "같은 사진이 제출 사진과 레퍼런스에 함께 들어 있어요." }, 400);
   // 다시 저장해도 이미 선정된 베스트 컷 표시는 유지
   const bestSet = new Set((existing?.photos ?? []).filter((p: any) => p.best).map((p: any) => p.pathname));
-  const photosOut = photos.map((p) => ({ ...p, best: bestSet.has(p.pathname) }));
+  // 보정해서 바꾼 사진(from = 보정 전 사진)은 같은 컷이므로 표시를 이어받는다
+  const fromOf = new Map<string, string>((Array.isArray(body?.photos) ? body.photos : []).filter((p: any) => typeof p?.from === "string").map((p: any) => [p.pathname, p.from]));
+  const photosOut = photos.map((p) => {
+    const from = fromOf.get(p.pathname);
+    const carried = !!from && !photoSet.has(from) && bestSet.delete(from); // 한 장에만 이어준다
+    return { ...p, best: carried || bestSet.has(p.pathname) };
+  });
 
   // 같이 하기 초대 — 제출한 사람만. 이미 다른 제출물로 낸 사람은 초대할 수 없다
   const prevPartners: { userId: string; status: string }[] = (existing?.partners ?? []).map((p: any) => ({ userId: String(p.userId), status: p.status }));

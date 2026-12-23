@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createPortal } from "react-dom";
@@ -13,6 +13,7 @@ import PhotoUploader, { type Photo } from "./PhotoUploader";
 import ShootPlans from "./ShootPlans";
 import ReelModal from "./ReelModal";
 import PhotoCheck, { feedbackDraft } from "./PhotoCheck";
+import RetouchModal, { type Retouched } from "./RetouchModal";
 import { AssignmentFormModal, dueLabel } from "./AssignmentBoard";
 
 type Person = { id: string; name: string };
@@ -164,7 +165,7 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
       {a.team && <ShootPlans assignmentId={a.id} teamId={a.team.id} closed={a.closed} meId={meId} onChanged={load} />}
 
       {canSubmit && (
-        <MySubmission assignmentId={a.id} mine={mine} closed={a.closed} onSaved={load} meId={meId} teammates={data.teammates ?? []} refs={a.references} needPlan={data.hasPlan === false} />
+        <MySubmission assignmentId={a.id} mine={mine} closed={a.closed} onSaved={load} meId={meId} teammates={data.teammates ?? []} refs={a.references} title={a.title} needPlan={data.hasPlan === false} />
       )}
 
       {/* 제출 현황 */}
@@ -240,8 +241,8 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
 }
 
 /* ── 내 제출 (작성·수정·취소) ── */
-function MySubmission({ assignmentId, mine, closed, onSaved, meId, teammates, refs, needPlan }: {
-  assignmentId: string; mine: Sub | null; closed: boolean; onSaved: () => void; meId: string; teammates: Mate[]; refs: Photo[];
+function MySubmission({ assignmentId, mine, closed, onSaved, meId, teammates, refs, title, needPlan }: {
+  assignmentId: string; mine: Sub | null; closed: boolean; onSaved: () => void; meId: string; teammates: Mate[]; refs: Photo[]; title: string;
   needPlan?: boolean; // 출사 계획이 없으면 첫 제출을 막는다 (계획 → 출사 → 사진)
 }) {
   const confirm = useConfirm();
@@ -300,6 +301,20 @@ function MySubmission({ assignmentId, mine, closed, onSaved, meId, teammates, re
     onSaved();
   }
 
+  // 보정하기 — 돌아온 사진은 바로 제출하지 않고, 전·후를 보고 저장하게 한다 (저장하면 보정 전 사진은 지워진다)
+  const [retouch, setRetouch] = useState<{ start?: string; tips: Record<string, string[]> } | null>(null);
+  const backRef = useRef<HTMLDivElement>(null);
+  const activeRefs = editing ? (useOwnRef && myRefs.length ? myRefs : refs) : mine?.myRefs?.length ? mine.myRefs : refs;
+  const changed = photos.filter((p) => p.from);
+  function retouched(list: Retouched[]) {
+    const to = new Map(list.map((x) => [x.id, x.pathname]));
+    setPhotos((v) => v.map((p) => (to.has(p.pathname) ? { ...p, pathname: to.get(p.pathname)!, from: p.from ?? p.pathname } : p)));
+    setRetouch(null); setErr(""); setEditing(true);
+    setTimeout(() => backRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+  }
+  const revert = (p: Photo) => setPhotos((v) => v.map((x) => (x.pathname === p.pathname ? { ...x, pathname: p.from!, from: undefined } : x)));
+  const saveLabel = busy ? "저장 중…" : mine ? "수정 저장" : "제출하기";
+
   const accepted = (mine?.members ?? []).filter((p) => p.id !== meId);
   const waiting = mine?.invited ?? [];
   const mates = teammates.filter((t) => t.id !== meId);
@@ -341,8 +356,29 @@ function MySubmission({ assignmentId, mine, closed, onSaved, meId, teammates, re
         )}
       </div>
 
+      {retouch && <RetouchModal title={title} photos={photos} refs={activeRefs} start={retouch.start} tips={retouch.tips} onDone={retouched} onClose={() => setRetouch(null)} />}
       {editing ? (
         <>
+          {changed.length > 0 && (
+            <div className="rt-back" ref={backRef}>
+              <b>보정한 사진 {changed.length}장이 들어왔어요</b>
+              <p>아직 {mine ? "저장" : "제출"}되지 않았어요. 확인하고 <b>{mine ? "수정 저장" : "제출하기"}</b> 버튼을 눌러 주세요. {mine ? "저장" : "제출"}하면 보정 전 사진은 지워져요.</p>
+              <ul>
+                {changed.map((p) => (
+                  <li key={p.pathname}>
+                    <div className="rt-pair">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <figure><img src={photoUrl(p.from!, "thumb")} alt="보정 전" /><figcaption>전</figcaption></figure>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <figure><img src={photoUrl(p.pathname, "thumb")} alt="보정 후" /><figcaption>후</figcaption></figure>
+                    </div>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => revert(p)}>보정 전으로</button>
+                  </li>
+                ))}
+              </ul>
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={save}>{saveLabel}</button>
+            </div>
+          )}
           {useOwnRef && (
             <div className="asg-ownref">
               <div className="asg-ownref-label">📌 참고한 레퍼런스 <em>과제 레퍼런스 대신 보고 찍은 사진</em></div>
@@ -351,7 +387,7 @@ function MySubmission({ assignmentId, mine, closed, onSaved, meId, teammates, re
           )}
           {useOwnRef && <div className="asg-ownref-label" style={{ marginTop: 14 }}>📸 내가 찍은 사진</div>}
           <PhotoUploader value={photos} onChange={setPhotos} captionPlaceholder="이 컷의 의도·설정 (선택)" readInfo />
-          <PhotoCheck photos={photos} refs={useOwnRef && myRefs.length ? myRefs : refs} />
+          <PhotoCheck photos={photos} refs={activeRefs} onRetouch={closed ? undefined : (start, tips) => setRetouch({ start, tips })} />
           {isOwner && mates.length > 0 && (
             <div className="asg-mates">
               <label className="asg-ownref-check">
@@ -389,7 +425,7 @@ function MySubmission({ assignmentId, mine, closed, onSaved, meId, teammates, re
           {err && <p className="err-msg">{err}</p>}
           <div className="modal-actions" style={{ marginTop: 10 }}>
             {mine && <button type="button" className="btn btn-ghost" onClick={() => { setEditing(false); setErr(""); }}>취소</button>}
-            <button className="btn btn-primary" disabled={busy} onClick={save}>{busy ? "저장 중…" : mine ? "수정 저장" : "제출하기"}</button>
+            <button className="btn btn-primary" disabled={busy} onClick={save}>{saveLabel}</button>
           </div>
         </>
       ) : mine && (
@@ -405,7 +441,7 @@ function MySubmission({ assignmentId, mine, closed, onSaved, meId, teammates, re
           {mine.feedback && (
             <div className="asg-feedback"><b>💬 {mine.feedbackBy ?? "과장"}</b> {mine.feedback}</div>
           )}
-          <PhotoCheck photos={mine.photos} refs={mine.myRefs?.length ? mine.myRefs : refs} />
+          <PhotoCheck photos={mine.photos} refs={activeRefs} onRetouch={closed ? undefined : (start, tips) => setRetouch({ start, tips })} />
         </>
       )}
     </section>

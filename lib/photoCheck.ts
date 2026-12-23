@@ -107,6 +107,24 @@ export function feedbackOf(m: Measure, face: Face | null, refs: Measure[], capti
   return [...good.sort((a, b) => Number(b.key === "ref") - Number(a.key === "ref")).slice(0, 2), ...tips.slice(0, 3)];
 }
 
+/** 레퍼런스와 비교 — 0~1 막대 위에 레퍼런스 범위(lo~hi)와 이 사진의 자리(x) */
+export type Axis = { name: string; lo: number; hi: number; x: number; same: boolean; word: string };
+export function compareOf(m: Measure, refs: Measure[]): Axis[] {
+  if (!refs.length) return [];
+  const axis = (name: string, pick: (x: Measure) => number, a: number, b: number, pad: number, low: string, high: string): Axis => {
+    const at = (v: number) => clamp((v - a) / (b - a), 0, 1), v = refs.map(pick), x = pick(m);
+    const lo = Math.min(...v) - pad / 2, hi = Math.max(...v) + pad / 2;
+    const side = x < lo - pad / 2 ? -1 : x > hi + pad / 2 ? 1 : 0; // 피드백(feedbackOf)과 같은 기준
+    return { name, lo: at(lo), hi: at(hi), x: at(x), same: !side, word: side ? (side < 0 ? low : high) : "비슷해요" };
+  };
+  const mono = m.sat < 0.06;
+  return [
+    axis("밝기", (x) => x.p50, 0, 1, 0.12, "어두워요", "밝아요"),
+    axis("대비", (x) => x.p99 - x.p1, 0.2, 1, 0.12, "약해요", "강해요"),
+    ...(mono ? [] : [axis("색감", (x) => x.warm, -0.4, 0.65, 0.12, "차가워요", "따뜻해요"), axis("진하기", (x) => x.sat, 0, 1, 0.15, "옅어요", "진해요")]),
+  ];
+}
+
 /** 여러 장 → 과장이 고쳐 쓸 피드백 초안 */
 export function draftOf(list: Tip[][]): string {
   if (!list.length) return "";

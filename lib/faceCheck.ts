@@ -1,8 +1,9 @@
+import { PHOTO_EDITOR } from "@/lib/photoEditor";
 import { grayOf, sharpOf, type Face } from "@/lib/photoCheck";
 
 // 얼굴 찾기 — 눈 감음·얼굴 밝기·초점 확인용. 사진은 브라우저 안에서만 다루고,
 // 얼굴 찾는 프로그램 파일만 우리 사진 편집기(PixelForge)에서 받아 온다. 못 받으면 얼굴 항목만 빠진다.
-const HOST = "https://pixelforge-eta.vercel.app/mediapipe";
+const HOST = `${PHOTO_EDITOR}/mediapipe`;
 type Landmarker = import("@mediapipe/tasks-vision").FaceLandmarker;
 let lm: Promise<Landmarker | null> | null = null;
 
