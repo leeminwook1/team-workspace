@@ -12,6 +12,7 @@ import { photoUrl } from "@/lib/imageResize";
 import PhotoUploader, { type Photo } from "./PhotoUploader";
 import ShootPlans from "./ShootPlans";
 import ReelModal from "./ReelModal";
+import PhotoCheck, { feedbackDraft } from "./PhotoCheck";
 import { AssignmentFormModal, dueLabel } from "./AssignmentBoard";
 
 type Person = { id: string; name: string };
@@ -163,7 +164,7 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
       {a.team && <ShootPlans assignmentId={a.id} teamId={a.team.id} closed={a.closed} meId={meId} onChanged={load} />}
 
       {canSubmit && (
-        <MySubmission assignmentId={a.id} mine={mine} closed={a.closed} onSaved={load} meId={meId} teammates={data.teammates ?? []} needPlan={data.hasPlan === false} />
+        <MySubmission assignmentId={a.id} mine={mine} closed={a.closed} onSaved={load} meId={meId} teammates={data.teammates ?? []} refs={a.references} needPlan={data.hasPlan === false} />
       )}
 
       {/* 제출 현황 */}
@@ -188,7 +189,7 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
         <div className="asg-subs">
           {submissions.map((s) => (
             <SubmissionCard
-              key={s.id} s={s} assignmentId={a.id} canManage={canManage}
+              key={s.id} s={s} assignmentId={a.id} canManage={canManage} refs={a.references}
               onOpen={(i) => setLightbox({ photos: s.photos.map((p) => ({ ...p, who: s.user?.name })), index: i })}
               onOpenRef={(p) => {
                 const refs = s.myRefs ?? [];
@@ -239,8 +240,8 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
 }
 
 /* ── 내 제출 (작성·수정·취소) ── */
-function MySubmission({ assignmentId, mine, closed, onSaved, meId, teammates, needPlan }: {
-  assignmentId: string; mine: Sub | null; closed: boolean; onSaved: () => void; meId: string; teammates: Mate[];
+function MySubmission({ assignmentId, mine, closed, onSaved, meId, teammates, refs, needPlan }: {
+  assignmentId: string; mine: Sub | null; closed: boolean; onSaved: () => void; meId: string; teammates: Mate[]; refs: Photo[];
   needPlan?: boolean; // 출사 계획이 없으면 첫 제출을 막는다 (계획 → 출사 → 사진)
 }) {
   const confirm = useConfirm();
@@ -349,7 +350,8 @@ function MySubmission({ assignmentId, mine, closed, onSaved, meId, teammates, ne
             </div>
           )}
           {useOwnRef && <div className="asg-ownref-label" style={{ marginTop: 14 }}>📸 내가 찍은 사진</div>}
-          <PhotoUploader value={photos} onChange={setPhotos} captionPlaceholder="이 컷의 의도·설정 (선택)" />
+          <PhotoUploader value={photos} onChange={setPhotos} captionPlaceholder="이 컷의 의도·설정 (선택)" readInfo />
+          <PhotoCheck photos={photos} refs={useOwnRef && myRefs.length ? myRefs : refs} />
           {isOwner && mates.length > 0 && (
             <div className="asg-mates">
               <label className="asg-ownref-check">
@@ -403,6 +405,7 @@ function MySubmission({ assignmentId, mine, closed, onSaved, meId, teammates, ne
           {mine.feedback && (
             <div className="asg-feedback"><b>💬 {mine.feedbackBy ?? "과장"}</b> {mine.feedback}</div>
           )}
+          <PhotoCheck photos={mine.photos} refs={mine.myRefs?.length ? mine.myRefs : refs} />
         </>
       )}
     </section>
@@ -439,8 +442,8 @@ function InviteBanner({ assignmentId, s, hasOwn, onDone }: { assignmentId: strin
 }
 
 /* ── 제출물 카드 (사람별 보기) ── */
-function SubmissionCard({ s, assignmentId, canManage, onOpen, onOpenRef, onChanged }: {
-  s: Sub; assignmentId: string; canManage: boolean; onOpen: (i: number) => void; onOpenRef: (p: Photo) => void; onChanged: () => void;
+function SubmissionCard({ s, assignmentId, canManage, refs, onOpen, onOpenRef, onChanged }: {
+  s: Sub; assignmentId: string; canManage: boolean; refs: Photo[]; onOpen: (i: number) => void; onOpenRef: (p: Photo) => void; onChanged: () => void;
 }) {
   return (
     <div className="card asg-sub">
@@ -480,18 +483,30 @@ function SubmissionCard({ s, assignmentId, canManage, onOpen, onOpenRef, onChang
           </div>
         ))}
       </div>
-      <FeedbackBox s={s} assignmentId={assignmentId} canManage={canManage} onChanged={onChanged} />
+      <FeedbackBox s={s} assignmentId={assignmentId} canManage={canManage} refs={refs} onChanged={onChanged} />
     </div>
   );
 }
 
-function FeedbackBox({ s, assignmentId, canManage, onChanged, dark }: {
-  s: Sub; assignmentId: string; canManage: boolean; onChanged: () => void; dark?: boolean;
+function FeedbackBox({ s, assignmentId, canManage, refs, onChanged, dark }: {
+  s: Sub; assignmentId: string; canManage: boolean; refs: Photo[]; onChanged: () => void; dark?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(s.feedback);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (!editing) setText(s.feedback); }, [s.feedback, editing]);
+
+  // 자동 피드백으로 초안 — 이미 쓴 글은 지우지 않고 아래에 붙인다. 저장은 과장이 읽고 나서 직접
+  const [drafting, setDrafting] = useState(false);
+  const [draftErr, setDraftErr] = useState("");
+  async function draft() {
+    setDrafting(true); setDraftErr("");
+    try {
+      const d = await feedbackDraft(s.photos, s.myRefs?.length ? s.myRefs : refs);
+      if (d) setText((t) => (t.trim() ? `${t.trimEnd()}\n\n${d}` : d).slice(0, 2000));
+      else setDraftErr("초안에 쓸 내용을 찾지 못했어요. 직접 적어주세요.");
+    } finally { setDrafting(false); }
+  }
 
   async function save() {
     setBusy(true);
@@ -506,8 +521,10 @@ function FeedbackBox({ s, assignmentId, canManage, onChanged, dark }: {
   if (editing) {
     return (
       <div className={`asg-fb-edit${dark ? " dark" : ""}`}>
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={2000} placeholder="잘된 점, 다음에 시도해볼 점" autoFocus />
-        <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={text.length > 80 ? 8 : 3} maxLength={2000} placeholder="잘된 점, 다음에 시도해볼 점" autoFocus />
+        {draftErr && <p className="err-msg">{draftErr}</p>}
+        <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
+          <button className="btn btn-line btn-sm" style={{ marginRight: "auto" }} disabled={drafting} onClick={draft}>{drafting ? "사진 보는 중…" : "자동 피드백으로 초안"}</button>
           <button className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>취소</button>
           <button className="btn btn-primary btn-sm" disabled={busy} onClick={save}>{busy ? "저장 중…" : "피드백 저장"}</button>
         </div>
@@ -651,7 +668,7 @@ function ReviewMode({ assignment: a, submissions, canManage, onClose, onChanged 
               {ownRefs.length > 0 && <p className="rv-text">📌 과제 레퍼런스 대신 <b>다른 사진 {ownRefs.length}장</b>을 참고했어요 (R로 비교)</p>}
               {sub.note && (<><div className="rv-label">촬영 노트</div><p className="rv-text">{sub.note}</p></>)}
               <div className="rv-label">피드백</div>
-              <FeedbackBox s={sub} assignmentId={a.id} canManage={canManage} onChanged={onChanged} dark />
+              <FeedbackBox s={sub} assignmentId={a.id} canManage={canManage} refs={a.references} onChanged={onChanged} dark />
             </>
           )}
           {cur.photo.caption && (<><div className="rv-label">이 사진</div><p className="rv-text">{cur.photo.caption}</p></>)}

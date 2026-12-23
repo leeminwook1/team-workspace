@@ -2812,6 +2812,21 @@ a { color: inherit; text-decoration: none; }
   width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--r-sm);
   background: var(--surface); color: var(--ink); font-family: inherit; font-size: var(--fs-base); resize: vertical;
 }
+/* 자동 피드백 */
+.pc { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.pc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 10px; }
+.pc-head b { font-size: var(--fs-base); }
+.pc-head span { font-size: var(--fs-sm); color: var(--ink-soft); }
+.pc ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pc li { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; padding: 10px; border-radius: var(--r-sm); background: var(--surface); }
+.pc li img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; display: block; }
+.pc li p { margin: 0 0 6px; font-size: var(--fs-md); line-height: 1.55; color: var(--ink); word-break: keep-all; }
+.pc li p:last-child { margin-bottom: 0; }
+.pc li p span { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 6px; font-size: var(--fs-xs); font-weight: 700; line-height: 1.8; }
+.pc-good span { background: var(--accent-soft); color: var(--primary); }
+.pc-tip span { background: #fff1d6; color: #8a5300; }
+.pc li .pc-wait { color: var(--ink-soft); }
+.pc-foot { margin: 10px 0 0; font-size: var(--fs-sm); color: var(--ink-soft); }
 /* 사진 모아보기 — 벽면(메이슨리) */
 .asg-wall { columns: 4 220px; column-gap: 10px; }
 .asg-wall-item { width: 100%; margin-bottom: 10px; break-inside: avoid; }

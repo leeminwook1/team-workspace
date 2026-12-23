@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Icon } from "@/components/icons";
+import { exifCaption } from "@/lib/exifCaption";
 import { resizeImage, photoUrl, PHOTO_EDGE } from "@/lib/imageResize";
 
 export type Photo = { pathname: string; caption: string; best?: boolean };
@@ -10,9 +11,10 @@ const MAX = 12;
 
 // 사진 여러 장 업로드 + 장별 설명 + 순서 변경·삭제 (레퍼런스·제출물 공용)
 export default function PhotoUploader({
-  value, onChange, captionPlaceholder = "사진 설명 (선택)", disabled,
+  value, onChange, captionPlaceholder = "사진 설명 (선택)", disabled, readInfo,
 }: {
   value: Photo[]; onChange: (next: Photo[]) => void; captionPlaceholder?: string; disabled?: boolean;
+  readInfo?: boolean; // 찍은 사진 — 카메라 촬영 정보를 읽어 설명에 미리 넣는다
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(0); // 업로드 중인 장수
@@ -30,13 +32,14 @@ export default function PhotoUploader({
     // 순서 보존을 위해 순차 업로드
     for (const f of list) {
       try {
+        const caption = readInfo ? await exifCaption(f) : ""; // 줄이면 사라지므로 먼저 읽는다
         const blob = await resizeImage(f, PHOTO_EDGE);
         const fd = new FormData();
         fd.append("file", blob, "photo.jpg");
         const res = await fetch("/api/assignments/upload", { method: "POST", body: fd });
         const data = await res.json().catch(() => ({} as any));
         if (!res.ok) throw new Error(data.error ?? "업로드 실패");
-        onChange([...latest.current, { pathname: data.pathname, caption: "" }]);
+        onChange([...latest.current, { pathname: data.pathname, caption }]);
       } catch (e: any) {
         setErr(e?.message ?? "업로드에 실패했어요.");
       } finally {
