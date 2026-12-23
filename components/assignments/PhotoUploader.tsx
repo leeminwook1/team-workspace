@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Icon } from "@/components/icons";
-import { resizeImage, photoUrl } from "@/lib/imageResize";
+import { resizeImage, photoUrl, PHOTO_EDGE } from "@/lib/imageResize";
 
 export type Photo = { pathname: string; caption: string; best?: boolean };
 
@@ -30,7 +30,7 @@ export default function PhotoUploader({
     // 순서 보존을 위해 순차 업로드
     for (const f of list) {
       try {
-        const blob = await resizeImage(f);
+        const blob = await resizeImage(f, PHOTO_EDGE);
         const fd = new FormData();
         fd.append("file", blob, "photo.jpg");
         const res = await fetch("/api/assignments/upload", { method: "POST", body: fd });

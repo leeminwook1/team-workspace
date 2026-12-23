@@ -101,7 +101,7 @@ export async function handleAssignmentCallback(p: { user: SessionUser; chatId: s
     if (!got) continue;
     const pathname = `${ownPrefix(p.user.id)}${Date.now()}-${crypto.randomBytes(6).toString("hex")}.jpg`;
     try {
-      // 웹에서 보는 용도 — 긴 변 1600px JPEG로 줄여 저장 (용량·로딩)
+      // 긴 변 2560px JPEG로 줄여 저장 (웹에서 올릴 때와 같은 크기)
       const small = await toJpeg(got.data, STORE_EDGE, 80).catch(() => null);
       await put(pathname, small ?? got.data, { access: "private", contentType: "image/jpeg", addRandomSuffix: false } as any);
       added.push({ pathname, caption: "", best: false });

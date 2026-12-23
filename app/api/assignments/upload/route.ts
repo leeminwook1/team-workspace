@@ -6,7 +6,7 @@ import { connectDB } from "@/lib/mongodb";
 import { blobEnabled, ownPrefix } from "@/lib/assignmentPhotos";
 
 // POST /api/assignments/upload — 과제 사진 1장 업로드 (multipart "file")
-// 클라이언트에서 긴 변 2000px JPEG로 줄여 보내므로 보통 1MB 이하. 함수 본문 한도(4.5MB) 안쪽으로 제한.
+// 클라이언트에서 긴 변 2560px JPEG로 줄여 보내므로 보통 2MB 이하. 함수 본문 한도(4.5MB) 안쪽으로 제한.
 const MAX_BYTES = 4 * 1024 * 1024;
 
 export async function POST(req: Request) {
