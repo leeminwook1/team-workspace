@@ -257,6 +257,7 @@ export const meUpdateSchema = z.object({
       weekly: z.boolean().optional(),
       contest: z.boolean().optional(),
       plan: z.boolean().optional(),
+      birthday: z.boolean().optional(),
     })
     .optional(),
 });

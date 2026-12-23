@@ -5,7 +5,7 @@ import { sendTelegram, telegramEnabled, esc, type TgButton } from "./telegram";
 import { card, splitLeadingEmoji, TYPE_ICON } from "./tgCard";
 
 // 알림 타입 → 텔레그램 수신 설정 키 (설정에서 끈 항목은 텔레그램 발송 생략)
-const PREF_KEY: Record<string, "assign" | "due" | "late" | "directive" | "equip" | "contest"> = {
+const PREF_KEY: Record<string, "assign" | "due" | "late" | "directive" | "equip" | "contest" | "birthday"> = {
   task_assigned: "assign",
   event_assigned: "assign",
   team_task: "assign", // 담당자 없이 올린 과 일정 — 같은 스위치(담당·일정 알림)
@@ -16,6 +16,7 @@ const PREF_KEY: Record<string, "assign" | "due" | "late" | "directive" | "equip"
   directive: "directive",
   reservation: "equip",
   contest: "contest", // 새 사진 공모전 아침 알림
+  birthday: "birthday", // 생일 알림 (부장단·과장) — 달마다·일주일 전·당일
 };
 
 // 알림 생성 헬퍼 — 앱 내 알림 + (연동된 사용자에겐) 텔레그램 전송.

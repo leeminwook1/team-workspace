@@ -55,6 +55,7 @@ const UserSchema = new Schema(
       weekly: { type: Boolean, default: true }, // 주간 촬영 보고 (월 09시, 과장·부과장)
       contest: { type: Boolean, default: true }, // 새 사진 공모전 (매일 아침, 공모전 기능을 켠 과)
       plan: { type: Boolean, default: true }, // 다음 주 개인 일정 확인 (일요일 저녁)
+      birthday: { type: Boolean, default: true }, // 생일 알림 (부장단·과장)
     },
     // 고정 일정 — 매주 반복되는 바쁜 시간 (예: 평일 9~18 회사). 면담 추천·모임 날짜·담당자 배정 때 피한다 (lib/weeklyBusy.ts)
     weeklyBusy: [{

@@ -48,10 +48,12 @@ export default async function SettingsPage() {
         weekly: me.notifyPrefs?.weekly !== false,
         contest: me.notifyPrefs?.contest !== false,
         plan: me.notifyPrefs?.plan !== false,
+        birthday: me.notifyPrefs?.birthday !== false,
       }}
       isLeader={me.role === "leader" || me.role === "vice_leader"}
       hasContests={features.contests}
       hasPipeline={features.pipeline}
+      seesBirthdays={me.role === "leader" || ["manager", "secretary", "deputy"].includes(me.role)}
       menuSection={(<>
         {me.role !== "admin" && <MyBirthday initial={bp?.month && bp?.day ? { month: bp.month, day: bp.day, year: bp.year ?? null, lunar: !!bp.lunar } : null} initialQuiet={!!bp?.quiet} />}
         {ownMenu && <MenuSettings mine items={menuItems} initialHidden={me.myHiddenNav ?? []} locked={deptHidden} />}

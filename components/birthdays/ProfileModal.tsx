@@ -33,7 +33,6 @@ export default function ProfileModal({ person: p, onClose, onSaved }: { person: 
         <div className="field"><label htmlFor="pf-l">좋아하는 것</label><input id="pf-l" maxLength={300} placeholder="예: 필름 사진, 딸기 케이크, 고양이" value={f.likes} onChange={set("likes")} /></div>
         <div className="field"><label htmlFor="pf-d">피하는 것</label><input id="pf-d" maxLength={300} placeholder="예: 깜짝 파티, 커피" value={f.dislikes} onChange={set("dislikes")} /></div>
         {!p.me && <div className="field"><label htmlFor="pf-n">챙겨줄 때 참고할 점</label><textarea id="pf-n" rows={2} maxLength={500} value={f.memo} onChange={set("memo")} /></div>}
-        <p className="bd-hint">부장단과 그 과 과장만 봐요. 주민번호·연락처·주소·건강·종교·가정사는 적지 말아 주세요.</p>
         {err && <p className="err-msg" role="alert">{err}</p>}
         <div className="modal-actions"><button className="btn btn-primary" disabled={busy} onClick={save}>{busy ? "저장 중…" : "저장"}</button></div>
       </div>
