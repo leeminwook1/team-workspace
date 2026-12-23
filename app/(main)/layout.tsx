@@ -18,7 +18,6 @@ import SessionTimer from "@/components/SessionTimer";
 import TgOpenWeb from "@/components/TgOpenWeb";
 import NotificationBell from "@/components/NotificationBell";
 import ErrorReporter from "@/components/ErrorReporter";
-import PageGuide from "@/components/PageGuide";
 import { InstallBanner } from "@/components/PwaSupport";
 import { pendingCollabCount } from "@/lib/collab";
 import { availableNav, canHideOwnMenu, hiddenNavOf } from "@/lib/navAccess";
@@ -143,11 +142,6 @@ export default async function MainLayout({ children }: { children: React.ReactNo
       </main>
       <ErrorReporter />
       <PageSubToggle />
-      {/* 화면별 첫 방문 안내 (lib/guides.ts) */}
-      <PageGuide
-        who={user.role === "leader" || user.role === "vice_leader" ? "head" : user.role === "member" ? "member" : "board"}
-        initialSeen={meNav?.guide?.seen ?? []} off={!!meNav?.guide?.off}
-      />
 
       {/* ── 모바일 하단 탭바 ── */}
       <BottomNav items={navItems} mine={meNav?.mobileNav ?? []} />

@@ -13,9 +13,8 @@ import { Notice } from "@/models/Notice";
 import { Reservation } from "@/models/Reservation";
 import { User } from "@/models/User";
 import "@/models/Team";
-import { Resource } from "@/models/Resource";
-import { Category } from "@/models/Category";
-import StartCard, { type StartItem } from "@/components/home/StartCard";
+import "@/models/Resource";
+import "@/models/Category"; // populate에 쓰이는 모델 등록
 import {
   visibleTeamIds, canUseDirectives, canApproveUsers, isDeptHead, type SessionUser,
 } from "@/lib/permissions";
@@ -216,9 +215,6 @@ export default async function HomePage({ searchParams }: { searchParams?: { deni
     })),
   };
 
-  // 시작하기 체크리스트 — 과장·부과장·과원, 닫지 않았을 때만 (다 하면 카드가 알아서 안 보인다)
-  const startList = await startItems(user, meDoc);
-
   const dateLabel = kst.toLocaleDateString("ko-KR", { timeZone: "UTC", month: "long", day: "numeric", weekday: "long" });
   const hour = kst.getUTCHours();
   const greet = hour < 6 ? "늦은 밤이에요" : hour < 12 ? "좋은 아침이에요" : hour < 18 ? "좋은 오후예요" : "좋은 저녁이에요";
@@ -240,7 +236,6 @@ export default async function HomePage({ searchParams }: { searchParams?: { deni
         )}
       </div>
 
-      {startList && <StartCard title={startList.title} items={startList.items} />}
 
       {/* 위젯 대시보드 — 추가·제거·순서·크기 커스터마이즈 (계정에 저장) */}
       <HomeWidgets initialLayout={layout} can={can} data={widgetData} />
@@ -248,45 +243,3 @@ export default async function HomePage({ searchParams }: { searchParams?: { deni
   );
 }
 
-/** 시작하기 체크리스트 — 실제로 했는지 데이터로 확인 (과장 6 · 부과장 3 · 과원 3). 닫았거나 해당 없으면 null */
-async function startItems(user: SessionUser, me: any): Promise<{ title: string; items: StartItem[] } | null> {
-  if (me?.guide?.startDone || !user.teamId) return null;
-  const role = user.role;
-  if (!["leader", "vice_leader", "member"].includes(role)) return null;
-  const tg: StartItem = { key: "tg", label: "텔레그램 연결", desc: "일정·참석 확인 알림을 폰으로 받고, 봇으로 바로 일정도 올려요", href: "/settings", done: !!me?.telegramChatId };
-  if (role === "member") {
-    return {
-      title: "시작하기",
-      items: [
-        tg,
-        { key: "busy", label: "🔁 고정 일정 적기", desc: "회사·수업·알바처럼 매주 바쁜 시간 — 모임 날짜·면담 시간 고를 때 피해 가요", href: "/personal", done: (me?.weeklyBusy ?? []).length > 0 },
-        { key: "ical", label: "폰 캘린더에 연결 (선택)", desc: "내 담당 일정을 구글·아이폰 캘린더에서 같이 봐요", href: "/settings", done: !!me?.icalToken },
-      ],
-    };
-  }
-  const teamId = user.teamId;
-  const [hasMember, hasCat, hasRes, hasTask, pendingUsers] = await Promise.all([
-    User.exists({ teamId, status: "active", _id: { $ne: user.id } }),
-    role === "leader" ? Category.exists({ teamId, isActive: true }) : null,
-    role === "leader" ? Resource.exists({ ownerTeamId: teamId }) : null,
-    Task.exists({ teamIds: teamId }),
-    User.countDocuments({ status: "pending", teamId }), // 우리 과로 가입 신청한 사람
-  ]);
-  const members: StartItem = {
-    key: "members", label: "과원 가입 받기", href: "/admin/pending", done: !!hasMember && pendingUsers === 0,
-    desc: pendingUsers > 0 ? `승인 대기 ${pendingUsers}명 — 눌러서 승인해요` : "과원에게 사이트 주소를 알려 주고, 가입 신청이 오면 승인해요",
-  };
-  const task: StartItem = { key: "task", label: "첫 일정 올리기", desc: "달력 → 일정 추가. 분류만 고르면 참석 확인·촬영 진행이 알아서 켜져요", href: "/calendar", done: !!hasTask };
-  if (role === "vice_leader") return { title: "시작하기", items: [tg, members, task] };
-  return {
-    title: "과장 시작하기",
-    items: [
-      tg,
-      members,
-      { key: "cats", label: "우리 과 일정 분류 만들기", desc: "예: 정기 모임·촬영·회의 — 📸 촬영 분류도 여기서 정해요", href: "/admin/categories", done: !!hasCat },
-      { key: "res", label: "우리 과 장비 등록", desc: "장비를 등록하면 일정에서 바로 예약돼요 (장비가 없으면 건너뛰어도 돼요)", href: "/admin/resources", done: !!hasRes },
-      { key: "dept", label: "우리 과 설정 둘러보기", desc: "관리자 → 우리 과 — 촬영 진행 단계·안 쓰는 메뉴 숨기기", href: "/admin/dept", done: (me?.guide?.seen ?? []).includes("dept-visited") },
-      task,
-    ],
-  };
-}

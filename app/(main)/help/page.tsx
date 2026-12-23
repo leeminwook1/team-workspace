@@ -3,7 +3,6 @@ import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { Icon, type IconName } from "@/components/icons";
-import GuideReset from "@/components/GuideReset";
 
 export const dynamic = "force-dynamic";
 
@@ -99,7 +98,6 @@ export default async function HelpPage() {
       <section className="help-quick card" aria-label="빠른 시작">
         <div className="help-quick-head">
           <h2>⚡ 빠른 시작 — 이것만 알면 돼요</h2>
-          <GuideReset />
         </div>
         <div className="help-quick-cols">
           {quick.map((q, i) => (
