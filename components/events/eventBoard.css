@@ -25,18 +25,8 @@
 .eb-col { width: 760px; flex: none; display: flex; flex-direction: column; gap: 44px; }
 .eb-month { height: 134px; display: flex; align-items: flex-end; gap: 0.3em; color: var(--ink-soft); font-weight: 700; font-size: clamp(26px, calc(15px / var(--z)), 110px); line-height: 1.2; white-space: nowrap; }
 .eb-month span { color: var(--ink-faint); font-weight: 500; }
-.eb-frame { position: relative; min-height: 480px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.07); }
+.eb-frame { position: relative; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.07); }
 .eb-frame.held { opacity: 0.7; }
-
-/* 멀리서 — 화면에서 늘 같은 크기로 보이게 배율의 반대로 키운다 */
-.eb-far { display: none; position: absolute; inset: 0; z-index: 1; padding: clamp(24px, calc(9px / var(--z)), 70px); border: 0; border-left: clamp(8px, calc(4px / var(--z)), 34px) solid var(--ec); border-radius: 20px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: inherit; flex-direction: column; align-items: flex-start; gap: calc(4px / var(--z)); overflow: hidden; }
-.eb-far b { font-size: clamp(34px, calc(14px / var(--z)), 104px); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: none; overflow: hidden; }
-.eb-far span, .eb-far em { font-size: clamp(28px, calc(12px / var(--z)), 88px); line-height: 1.3; color: var(--ink-soft); font-style: normal; }
-.eb-far em { color: var(--danger); font-weight: 600; }
-.eb-far > i { width: 100%; height: calc(5px / var(--z)); max-height: 40px; margin-top: auto; border-radius: 99px; background: var(--line); overflow: hidden; }
-.eb-far > i > i { display: block; height: 100%; background: var(--ec); }
-.eb-world.far .eb-far { display: flex; }
-.eb-world.far .eb-near { visibility: hidden; }
 
 .eb-near { padding: 24px 26px 26px; }
 .eb-h { display: flex; align-items: flex-start; gap: 12px; }
@@ -71,7 +61,6 @@
 .eb-cols h4 span { margin-left: auto; color: var(--ink-faint); font-size: 14px; font-weight: 500; }
 .eb-note { margin-bottom: 7px; padding: 10px 12px; border-radius: 9px; background: color-mix(in srgb, var(--tc) 13%, var(--surface)); }
 .eb-note small { color: var(--ink-soft); }
-.eb-more { display: inline-block; padding: 6px 2px; color: var(--primary); font-size: 14.5px; }
 .eb-ok { margin: 4px 0; color: var(--ink-faint); font-size: 15px; }
 .eb-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 26px; }
 .eb-pos { margin: 0; padding: 0; list-style: none; }

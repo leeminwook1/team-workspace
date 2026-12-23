@@ -9,7 +9,7 @@ import { openBackClose } from "@/components/backClose";
 import { EVENT_STAGES, EVENT_TEMPLATES, isEventType } from "@/lib/eventTemplates";
 
 // 행사 한눈에 보기 — 모든 행사를 큰 판(캔버스)에 펼친다. 끌어서 옮기고, 휠·두 손가락으로 확대·축소.
-//  · 멀리서: 행사마다 제목·D-day·진행률만 크게  · 가까이서: 마일스톤·과별 할 일·포지션·식순까지
+//  · 배율과 상관없이 늘 전체 내용을 그대로 보여 준다 (요약하거나 줄이지 않는다)
 //  · 위치·배율은 React 상태가 아니라 ref에 두고 style만 바꾼다 (움직일 때마다 전체를 다시 그리지 않게)
 
 type Who = { id: string; name: string };
@@ -24,8 +24,7 @@ type Ev = {
   docs: number; files: number;
 };
 
-const MIN = 0.08, MAX = 2, FAR = 0.42; // FAR보다 작으면 '멀리서' 모습
-const PER_TEAM = 7, PER_PROGRAM = 10;
+const MIN = 0.05, MAX = 2;
 const STATUS: Record<string, string> = { doing: "진행중", hold: "보류", review: "점검 대기" };
 const ymd = (d: string | number | Date) => new Date(new Date(d).getTime() + 9 * 3600_000).toISOString().slice(0, 10);
 const md = (d: string | null) => (d ? new Date(d).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", weekday: "short" }) : "");
@@ -50,15 +49,6 @@ const Frame = memo(function Frame({ ev, kids, meId, onFocus }: { ev: Ev; kids: E
   const next = ev.milestones.find((m) => !m.done);
   return (
     <article className={`eb-frame${ev.onHold ? " held" : ""}`} data-ev={ev.id} style={{ ["--ec" as string]: color }} onClick={(e) => { if (!(e.target as HTMLElement).closest("a")) onFocus(ev.id); }}>
-      {/* 멀리서 */}
-      <button type="button" className="eb-far" aria-label={`${ev.title} 확대`}>
-        <b>{name}</b>
-        <span>{[ev.eventDate ? dday(ev.eventDate) : ev.ongoing ? "상시" : "날짜 미정", ev.itemsTotal ? `${pct}%` : ""].filter(Boolean).join(" · ")}</span>
-        {lates > 0 && <em>늦음 {lates}</em>}
-        <i aria-hidden><i style={{ width: `${pct}%` }} /></i>
-      </button>
-
-      {/* 가까이서 */}
       <div className="eb-near">
         <header>
           <div className="eb-h">
@@ -91,13 +81,12 @@ const Frame = memo(function Frame({ ev, kids, meId, onFocus }: { ev: Ev; kids: E
               {cols.map((c) => (
                 <div key={c.team.id} style={{ ["--tc" as string]: c.team.color }}>
                   <h4><i />{c.team.name}<span>{c.done}/{c.done + c.list.length}</span></h4>
-                  {c.list.slice(0, PER_TEAM).map((i) => (
+                  {c.list.map((i) => (
                     <div key={i.id} className={`eb-note${late(i.due) ? " late" : ""}${i.who?.id === meId ? " me" : ""}`}>
                       <b>{i.title}</b>
                       <small>{[i.who?.name ?? "담당 없음", i.due && `${md(i.due)}까지`, STATUS[i.status]].filter(Boolean).join(" · ")}</small>
                     </div>
                   ))}
-                  {c.list.length > PER_TEAM && <Link href={`/events/${ev.id}`} className="eb-more" draggable={false}>외 {c.list.length - PER_TEAM}개 더 보기</Link>}
                   {c.list.length === 0 && <p className="eb-ok">✓ 모두 끝</p>}
                 </div>
               ))}
@@ -115,8 +104,7 @@ const Frame = memo(function Frame({ ev, kids, meId, onFocus }: { ev: Ev; kids: E
             {ev.program.length > 0 && (
               <section>
                 <h3>식순</h3>
-                <ul className="eb-pos">{ev.program.slice(0, PER_PROGRAM).map((p) => <li key={p.id}><b>{p.time || "–"}</b><span>{p.must ? "⭐ " : ""}{p.title}</span></li>)}</ul>
-                {ev.program.length > PER_PROGRAM && <Link href={`/events/${ev.id}`} className="eb-more" draggable={false}>외 {ev.program.length - PER_PROGRAM}개 더 보기</Link>}
+                <ul className="eb-pos">{ev.program.map((p) => <li key={p.id}><b>{p.time || "–"}</b><span>{p.must ? "⭐ " : ""}{p.title}</span></li>)}</ul>
               </section>
             )}
           </div>
@@ -191,7 +179,6 @@ export default function EventBoard({ meId, myTeam, focus }: { meId: string; myTe
     w.style.willChange = "transform";
     if (still.current) clearTimeout(still.current);
     still.current = setTimeout(() => { w.style.willChange = ""; if (shownZ.current !== view.current.z) { shownZ.current = view.current.z; w.style.setProperty("--z", view.current.z.toFixed(3)); } }, 320);
-    w.classList.toggle("far", z < FAR);
     setPct(Math.round(z * 100));
   }, []);
   const zoomAt = useCallback((z: number, cx?: number, cy?: number, smooth = false) => {
