@@ -89,6 +89,7 @@ export default function EventList({ teams, canManage, multiDept = false, allTeam
       <div className="seg" style={{ marginBottom: 14 }}>
         <button className={view === "list" ? "on" : ""} onClick={() => setView("list")}>목록</button>
         <button className={view === "year" ? "on" : ""} onClick={() => setView("year")}>간트</button>
+        <Link href="/events/board" className="seg-link">한눈에 보기</Link>
       </div>
 
       {view === "year" ? (

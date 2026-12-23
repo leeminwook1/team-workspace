@@ -347,6 +347,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
         ) : (
           <Link href="/events" className="ev-back"><Icon name="chevronL" size={15} /> 행사 목록</Link>
         )}
+        {!ev.closedAt && <Link href={`/events/board?focus=${ev.parent?.id ?? ev.id}`} className="ev-back ev-toboard">한눈에 보기</Link>}
         {saving && <span className="evd-saving" role="status">저장 중…</span>}
         {canManage && (
           <div className="evd-actions">
