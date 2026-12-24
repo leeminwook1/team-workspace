@@ -1382,10 +1382,14 @@ a { color: inherit; text-decoration: none; }
   }
   .bn-sheet {
     width: 100%; background: var(--surface); border-radius: 20px 20px 0 0;
-    padding: 8px 16px calc(env(safe-area-inset-bottom) + 20px);
+    padding: 0 16px calc(env(safe-area-inset-bottom) + 20px);
     box-shadow: 0 -8px 30px rgba(0,0,0,0.18); animation: bn-up 0.2s ease;
+    /* 메뉴가 화면보다 길면 창 안에서 스크롤 — 위에 닫을 자리는 남긴다 */
+    max-height: calc(100vh - 56px - env(safe-area-inset-top)); max-height: calc(100dvh - 56px - env(safe-area-inset-top));
+    overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   }
-  .bn-sheet-grab { width: 38px; height: 4px; border-radius: 999px; background: var(--line); margin: 6px auto 14px; }
+  .bn-sheet-grab { position: sticky; top: 0; z-index: 2; height: 24px; margin: 0 -16px 4px; background: var(--surface); }
+  .bn-sheet-grab::after { content: ""; position: absolute; left: 50%; top: 12px; width: 38px; height: 4px; margin-left: -19px; border-radius: 999px; background: var(--line); }
   .bn-sheet-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 4px; }
   .bn-sheet-item {
     display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px;
@@ -4228,12 +4232,12 @@ span.detail-link:not(.on) { cursor: default; color: var(--ink-soft); }
 .detail-agenda { margin: 4px 0 12px; padding-left: 20px; font-size: var(--fs-base); line-height: 1.6; color: var(--ink); }
 
 /* 모바일 하단 메뉴 고르기 */
-.bn-edit-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 4px 6px 10px; }
+.bn-edit-head { position: sticky; top: 24px; z-index: 2; background: var(--surface); display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 4px 6px 10px; }
 .bn-edit-head b { font-size: var(--fs-lg); }
 .bn-edit-head span { font-size: var(--fs-sm); color: var(--ink-faint); }
 .bn-edit .bn-sheet-ico { position: relative; }
 .bn-edit-no { position: absolute; top: -6px; right: -8px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--primary); color: #fff; font-size: var(--fs-xs); font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
-.bn-edit-actions { display: flex; justify-content: flex-end; gap: 6px; padding: 12px 6px 4px; }
+.bn-edit-actions { position: sticky; bottom: calc(-20px - env(safe-area-inset-bottom)); z-index: 2; margin-bottom: calc(-20px - env(safe-area-inset-bottom)); background: var(--surface); display: flex; justify-content: flex-end; gap: 6px; padding: 12px 6px calc(16px + env(safe-area-inset-bottom)); }
 
 /* 전체 과 참석 확인 — 합계 */
 .rsvp-all { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; background: var(--surface-2); }
