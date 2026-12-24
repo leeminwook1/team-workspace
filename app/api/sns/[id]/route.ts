@@ -41,7 +41,7 @@ export async function PUT(req: Request, { params }: P) {
   return json({ post: detailOf(d, user) });
 }
 
-// PATCH { action, rev } — consent(on) · ask · approve · reopen · posted(link)
+// PATCH { action, rev } — consent(on) · ask · approve · reopen · posted(link) · unpost
 export async function PATCH(req: Request, { params }: P) {
   const { user, post, error } = await openPost(params.id);
   if (error) return error;
@@ -58,6 +58,9 @@ export async function PATCH(req: Request, { params }: P) {
       set = b.action === "ask" ? { askedAt: now } : { status: "ready", approvedBy: me, askedAt: null, logo: (await brandOf(String(post.teamId), user)).logo };
       break;
     case "reopen": from = "ready"; set = { status: "draft", approvedBy: null, logo: "" }; break;
+    case "unpost": // 잘못 누른 올림 되돌리기 — 사진 파일이 남아 있을 때만
+      if (post.purgedAt) return json({ error: "사진 파일이 정리돼서 되돌릴 수 없어요." }, 400);
+      from = "posted"; set = { status: "ready", postedAt: null }; break;
     case "posted": {
       const url = b.link ? instaLink(b.link) : "";
       if (url === null) return json({ error: "인스타그램 게시물 주소(https://www.instagram.com/…)를 넣어 주세요." }, 400);
@@ -67,7 +70,7 @@ export async function PATCH(req: Request, { params }: P) {
     }
     default: return json({ error: "잘못된 요청입니다." }, 400);
   }
-  const d: any = await SnsPost.findOneAndUpdate({ _id: post._id, status: from, rev: b.rev, ...(b.action === "ask" || b.action === "approve" ? { consent: { $ne: null } } : {}) }, { $set: set, $inc: { rev: 1 } }, { new: true }).populate("createdBy", "name").lean();
+  const d: any = await SnsPost.findOneAndUpdate({ _id: post._id, status: from, rev: b.rev, ...(b.action === "unpost" ? { purgedAt: null } : {}), ...(b.action === "ask" || b.action === "approve" ? { consent: { $ne: null } } : {}) }, { $set: set, $inc: { rev: 1 } }, { new: true }).populate("createdBy", "name").lean();
   if (!d) return json({ error: STALE }, 409);
   await touchChanged("sns");
   if (b.action === "ask") {

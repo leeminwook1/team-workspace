@@ -6,7 +6,15 @@ const SANS = "Pretendard Variable";
 type Ctx = CanvasRenderingContext2D;
 type Rect = { x: number; y: number; w: number; h: number };
 /** flat — 투명한 곳이 없는 로고. 한 색으로 바꾸면 네모가 되므로 원래 색으로만 쓴다 */
-export type Logo = { img: HTMLCanvasElement; flat: boolean; temp: boolean };
+/** multi — 여러 색 로고(속이 찬 배지 등). 한 색으로 칠하면 안의 글자·그림이 사라지므로 ‘알아서’에서는 원래 색 */
+export type Logo = { img: HTMLCanvasElement; flat: boolean; multi: boolean; temp: boolean };
+/** 또렷한 점의 5% 넘게가 가장 많은 색과 다르면 여러 색 */
+function manyColors(d: Uint8ClampedArray) {
+  const bins = new Map<number, number[]>(); let all = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 230) { const k = ((d[i] >> 5) << 6) | ((d[i + 1] >> 5) << 3) | (d[i + 2] >> 5), b = bins.get(k) ?? [0, 0, 0, 0]; b[0]++; b[1] += d[i]; b[2] += d[i + 1]; b[3] += d[i + 2]; bins.set(k, b); all++; }
+  const list = Array.from(bins.values()).map((b) => [b[0], b[1] / b[0], b[2] / b[0], b[3] / b[0]]).sort((a, b) => b[0] - a[0]), top = list[0];
+  return !!top && list.filter((b) => Math.hypot(b[1] - top[1], b[2] - top[2], b[3] - top[3]) > 70).reduce((n, b) => n + b[0], 0) > all * 0.05;
+}
 
 export const newCanvas = (w: number, h: number) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); const g = c.getContext("2d"); if (!g) throw new Error("이 기기에서는 그림을 그릴 수 없어요."); g.imageSmoothingQuality = "high"; return { c, g }; };
 export async function getBitmap(pathname: string) { const r = await fetch(snsPhoto(pathname)); if (!r.ok) throw new Error("사진을 불러오지 못했어요."); return createImageBitmap(await r.blob()); }
@@ -22,14 +30,14 @@ export async function loadLogo(pathname: string, teamName: string): Promise<Logo
     if (x1 < 0) throw new Error("로고가 비어 있어요.");
     const t = newCanvas(x1 - x0 + 1, y1 - y0 + 1);
     t.g.drawImage(c, -x0, -y0);
-    return { img: t.c, flat: clear < c.width * c.height * 0.01, temp: false };
+    return { img: t.c, flat: clear < c.width * c.height * 0.01, multi: manyColors(d), temp: false };
   }
   await document.fonts.load(font(SANS, 40, 800), teamName).catch(() => {});
   const text = teamName || "LOGO", m = newCanvas(1, 1).g; m.font = font(SANS, 120, 800);
   const { c, g } = newCanvas(m.measureText(text).width + 120, 200);
   g.strokeStyle = g.fillStyle = "#fff"; g.lineWidth = 10; box(g, 8, 8, c.width - 16, 184, 92); g.stroke();
   g.font = font(SANS, 120, 800); g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, c.width / 2, 106);
-  return { img: c, flat: false, temp: true };
+  return { img: c, flat: false, multi: false, temp: true };
 }
 
 const shade = (g: Ctx, W: number, y0: number, y1: number, from: number, to: number) => { const l = g.createLinearGradient(0, y0, 0, y1); l.addColorStop(0, `rgba(0,0,0,${from})`); l.addColorStop(1, `rgba(0,0,0,${to})`); g.fillStyle = l; g.fillRect(0, y0, W, y1 - y0 + 1); };
@@ -50,12 +58,14 @@ function putLogo(g: Ctx, l: Logo, look: Look, b: Rect, W: number, max = 1): Rect
   if (w > b.w) { w = b.w; h = w / r; }
   const at = { x: look.place.endsWith("l") ? b.x : look.place.endsWith("r") ? b.x + b.w - w : b.x + (b.w - w) / 2, y: look.place.startsWith("t") ? b.y : b.y + b.h - h, w, h };
   let img = l.img, light = false;
+  const under = bright(g, at);
   if (!l.flat) {
-    const tone = look.tone === "auto" || (l.temp && look.tone === "color") ? (bright(g, at) < 0.62 ? "white" : "black") : look.tone;
+    const tone = look.tone === "auto" && l.multi ? "color" : look.tone === "auto" || (l.temp && look.tone === "color") ? (under < 0.62 ? "white" : "black") : look.tone;
     if (tone !== "color") { img = tint(l, tone === "white" ? "#ffffff" : "#15171a"); light = tone === "white"; }
   }
   g.save();
   if (light) { g.shadowColor = "rgba(0,0,0,0.35)"; g.shadowBlur = W * 0.012; }
+  else if (img === l.img && under < 0.4) { g.shadowColor = "rgba(255,255,255,0.55)"; g.shadowBlur = W * 0.014; } // 어두운 사진 위 색 로고
   g.drawImage(img, at.x, at.y, w, h);
   g.restore();
   return at;
@@ -102,7 +112,13 @@ export async function drawShot(o: { look: Look; shot: Shot; bitmap: ImageBitmap;
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
   putPhoto(g, o.bitmap, o.shot, r, framed ? bg : null);
   const m = 52 * u, tall = look.ratio === "9:16", safe: Rect = { x: m, y: tall ? H * 0.13 : m, w: W - 2 * m, h: tall ? H * 0.69 : H - 2 * m };
-  const word = (text: string, x: number, y: number, w: number, big: number, color: string, align: CanvasTextAlign, f = SANS, weight = 600, rows = 1, up = false) => write(g, text, x, y, { f, weight, color, w, big: big * u, small: big * 0.55 * u, rows, align }, up);
+  const word = (text: string, x: number, y: number, w: number, big: number, color: string, align: CanvasTextAlign, f = SANS, weight = 600, rows = 1, up = false) => {
+    g.save(); if (!framed) { g.shadowColor = "rgba(0,0,0,0.45)"; g.shadowBlur = 14 * u; } // 사진 위 흰 글씨
+    const h = write(g, text, x, y, { f, weight, color, w, big: big * u, small: big * 0.55 * u, rows, align }, up);
+    g.restore(); return h;
+  };
+  // 눈·흰 하늘처럼 밝은 곳은 그늘을 더 진하게
+  const dim = (y0: number, y1: number, from: number, to: number) => { const k = 0.3 * bright(g, { x: 0, y: y0, w: W, h: y1 - y0 }); shade(g, W, y0, y1, from && from + k, to && to + k); };
 
   if (cover) { g.fillStyle = "rgba(8,10,14,0.42)"; g.fillRect(r.x, r.y, r.w, r.h); }
   if (framed) {
@@ -120,14 +136,14 @@ export async function drawShot(o: { look: Look; shot: Shot; bitmap: ImageBitmap;
     }
   } else {
     if (t === "magazine") {
-      shade(g, W, 0, H * 0.3, 0.42, 0); shade(g, W, H * 0.75, H, 0, 0.4);
+      dim(0, H * (tall ? 0.4 : 0.3), 0.42, 0); dim(H * (tall ? 0.62 : 0.75), H, 0, 0.4);
       g.strokeStyle = "rgba(255,255,255,0.85)"; g.lineWidth = 2.5 * u;
       const e = 28 * u; g.strokeRect(e, tall ? safe.y - 24 * u : e, W - 2 * e, tall ? safe.h + 48 * u : H - 2 * e);
       const top = look.place.startsWith("t") ? safe.y + 130 * u : safe.y + 16 * u;
       if (!cover) word(title, W / 2, top, safe.w - 40 * u, 76, "#ffffff", "center", SERIF, 800, 1);
     }
     const band = t === "info" && info ? 1 : 0;
-    if (band) shade(g, W, H * 0.72, H, 0, 0.55);
+    if (band) dim(H * (tall ? 0.6 : 0.72), H, 0, 0.55);
     const edge = t === "magazine" ? 14 * u : 0, spot: Rect = { x: safe.x + edge, y: safe.y + edge, w: safe.w - 2 * edge, h: safe.h - 2 * edge };
     const l = putLogo(g, logo, look, spot, W);
     if (info && (band || t === "magazine")) {

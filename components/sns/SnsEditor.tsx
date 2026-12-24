@@ -23,7 +23,7 @@ export default function SnsEditor({ id, from }: { id: string; from: string }) {
   const [post, setPost] = useState<SnsDetail | null>(null), [brand, setBrand] = useState<Brand | null>(null), [edit, setEdit] = useState<Edit | null>(null);
   const [logo, setLogo] = useState<Logo | null>(null), [sel, setSel] = useState(0), [adjust, setAdjust] = useState(false), [ratio, setRatio] = useState(1);
   const [fail, setFail] = useState(""), [err, setErr] = useState(""), [note, setNote] = useState(""), [say, setSay] = useState(""), [state, setState] = useState<"" | "saving" | "stale" | "error">("");
-  const [ideas, setIdeas] = useState<Idea[]>([]), [picker, setPicker] = useState(false), [made, setMade] = useState<{ blob: Blob; name: string; url: string }[]>([]), [phone, setPhone] = useState(false), [url, setUrl] = useState(""), [agree, setAgree] = useState<boolean | null>(null);
+  const [ideas, setIdeas] = useState<Idea[]>([]), [picker, setPicker] = useState(false), [made, setMade] = useState<{ blob: Blob; name: string; url: string }[]>([]), [phone, setPhone] = useState(false), [url, setUrl] = useState(""), [agree, setAgree] = useState<boolean | null>(null), [sent, setSent] = useState<number[]>([]);
   const now = useRef<{ post: SnsDetail | null; edit: Edit | null; dirty: boolean; run: Promise<boolean> | null; timer: number; busy: boolean }>({ post: null, edit: null, dirty: false, run: null, timer: 0, busy: false }).current;
   const host = useRef<HTMLDivElement>(null), mini = useRef<HTMLDivElement>(null), file = useRef<HTMLInputElement>(null), bmp = useRef<{ path: string; b: ImageBitmap } | null>(null), drag = useRef<{ x: number; y: number } | null>(null), turn = useRef(0), nth = useRef(0), began = useRef(false);
   const confirm = useConfirm(), router = useRouter();
@@ -130,6 +130,10 @@ export default function SnsEditor({ id, from }: { id: string; from: string }) {
   }
   function shift(d: number) { const j = at + d; change((e) => { const a = [...e.photos]; [a[at], a[j]] = [a[j], a[at]]; return { ...e, photos: a }; }); setSel(j); }
 
+  // 내용이 바뀌면 만들어 둔 사진은 버린다 — 옛 사진이 저장되지 않게
+  const rev = post?.rev;
+  useEffect(() => { setMade((m) => { m.forEach((x) => URL.revokeObjectURL(x.url)); return []; }); setSent([]); }, [rev]);
+
   // ── 확인·확정·올림
   async function act(body: Record<string, unknown>, done = "") {
     setErr(""); setNote("");
@@ -138,15 +142,14 @@ export default function SnsEditor({ id, from }: { id: string; from: string }) {
     try {
       const r = await fetch(`/api/sns/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, rev: now.post!.rev }) }), d = await r.json();
       if (!r.ok) { setErr(d.error); if (r.status === 409) setState("stale"); return; }
-      take(d.post, true); clearMade(); setNote(done);
+      take(d.post, true); setNote(done);
     } catch { setErr("하지 못했어요. 인터넷 연결을 확인해 주세요."); } finally { now.busy = false; }
   }
-  const clearMade = () => setMade((m) => { m.forEach((x) => URL.revokeObjectURL(x.url)); return []; });
 
   async function build() {
     if (made.length) return made;
     if (!edit || !logo) return [];
-    const out: typeof made = [];
+    const out: typeof made = [], from = now.post?.rev;
     setErr(""); setNote("");
     try {
       for (let i = 0; i < edit.photos.length; i++) { // 휴대폰 메모리를 아끼려고 한 장씩
@@ -154,6 +157,7 @@ export default function SnsEditor({ id, from }: { id: string; from: string }) {
         const b = await getBitmap(edit.photos[i].pathname);
         try { const c = await drawShot({ look: edit.look, shot: edit.photos[i], bitmap: b, logo, title: edit.title, no: i, width: 1080 }), blob = await toJpg(c); c.width = c.height = 0; out.push({ blob, name: `${String(i + 1).padStart(2, "0")}.jpg`, url: URL.createObjectURL(blob) }); } finally { b.close(); }
       }
+      if (now.post?.rev !== from) { out.forEach((x) => URL.revokeObjectURL(x.url)); setErr("그 사이 게시물이 바뀌었어요. 새 내용을 확인하고 다시 만들어 주세요."); return []; }
       setMade(out); return out;
     } catch (e) { out.forEach((x) => URL.revokeObjectURL(x.url)); setErr(`${out.length + 1}번째 사진에서 멈췄어요. ${(e as Error).message}`); return []; } finally { setSay(""); }
   }
@@ -239,14 +243,16 @@ export default function SnsEditor({ id, from }: { id: string; from: string }) {
             {!gone && <>
               {phone ? <>
                 {!made.length ? <button type="button" className="btn btn-primary btn-lg" disabled={!!say || !logo} onClick={build}>{say || `사진 ${n}장 만들기`}</button>
-                  : <button type="button" className="btn btn-primary btn-lg" onClick={async () => { if (await saveFiles(made)) setNote("저장 창을 열었어요. ‘이미지 저장’을 고르면 사진 앱에 들어가요."); }}>사진 앱에 저장</button>}
+                  // 휴대폰은 한 번에 보낼 수 있는 장수가 정해져 있어 열 장씩 나눈다
+                  : Array.from({ length: Math.ceil(made.length / 10) }, (_, i) => made.slice(i * 10, i * 10 + 10)).map((part, i) => <button key={i} type="button" className={`btn btn-lg ${sent.includes(i) ? "btn-line" : "btn-primary"}`} onClick={async () => { if (await saveFiles(part)) { setSent((s) => [...s, i]); setNote("저장 창에서 ‘이미지 저장’을 고르면 사진 앱에 들어가요."); } }}>{made.length <= 10 ? "사진 앱에 저장" : `${i * 10 + 1}~${i * 10 + part.length}번째 사진 저장`}{sent.includes(i) && " ✓"}</button>)}
                 <button type="button" className="btn btn-line sns-wide" disabled={!!say || !logo} onClick={saveZip}>압축 파일로 받기</button>
               </> : <button type="button" className="btn btn-primary btn-lg" disabled={!!say || !logo} onClick={saveZip}>{say || `사진 ${n}장 압축 파일로 저장`}</button>}
               {!!made.length && <ul className="sns-made">{made.map((m) => <li key={m.name}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={m.url} alt={m.name} /></li>)}</ul>}
               {phone && !!made.length && <p className="sns-hint">저장 창이 안 열리면 사진을 길게 눌러 저장해 주세요.</p>}
             </>}
             <div className="field"><label htmlFor="sns-link">인스타 게시물 주소 (선택)</label><input id="sns-link" inputMode="url" value={url || post.link} placeholder="https://www.instagram.com/p/…" onChange={(e) => setUrl(e.target.value)} /></div>
-            <button type="button" className="btn btn-line sns-wide" disabled={post.status === "posted" && (!url || url === post.link)} onClick={() => act({ action: "posted", link: url || post.link }, post.status === "posted" ? "주소를 저장했어요." : `올린 게시물로 옮겼어요. 사진 파일은 ${KEEP_POSTED}일 뒤 정리돼요.`)}>{post.status === "posted" ? "주소 저장" : "인스타에 올렸어요"}</button>
+            <button type="button" className="btn btn-line sns-wide" disabled={post.status === "posted" && (!url || url === post.link)} onClick={async () => { if (post.status === "ready" && !(await confirm({ title: "올린 게시물로 옮기기", message: `사진 파일은 ${KEEP_POSTED}일 뒤 저절로 지워져요. 필요한 사진은 먼저 저장해 두세요.`, confirmText: "올렸어요" }))) return; act({ action: "posted", link: url || post.link }, post.status === "posted" ? "주소를 저장했어요." : `올린 게시물로 옮겼어요. 사진 파일은 ${KEEP_POSTED}일 뒤 정리돼요.`); }}>{post.status === "posted" ? "주소 저장" : "인스타에 올렸어요"}</button>
+            {post.status === "posted" && !gone && <button type="button" className="btn btn-ghost sns-wide" onClick={() => act({ action: "unpost" }, "올릴 준비 됨으로 되돌렸어요.")}>아직 안 올렸어요</button>}
             {post.status === "ready" && <button type="button" className="btn btn-ghost sns-wide" onClick={async () => { if (await confirm({ title: "다시 고치기", message: "확정이 풀려서 고친 뒤 다시 확정해야 해요.", confirmText: "고치기" })) act({ action: "reopen" }); }}>고치기</button>}
           </section>}
 

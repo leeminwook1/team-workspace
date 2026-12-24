@@ -60,7 +60,9 @@ export const tagList = (s: string) => Array.from(new Set(s.split(/[\s,#]+/).map(
 
 /** 글 추천 — 문장 틀. n을 바꾸면 다른 글이 나온다 */
 export function captionIdea(o: { title: string; info: string; tags: string; team: string }, n: number): string {
-  const [place = "", day = ""] = o.info.split("·").map((s) => s.trim());
+  // 날짜처럼 생긴 조각은 날짜, 나머지는 장소 — 하나만 적어도 맞게
+  const parts = o.info.split("·").map((s) => s.trim()).filter(Boolean), isDay = (s: string) => /\d\s*[년월일]|\d+\s*[./-]\s*\d+/.test(s);
+  const day = parts.filter(isDay).join(" "), place = parts.filter((s) => !isDay(s)).join(" ");
   const at = place || o.title;
   const text = [
     `${o.title}\n\n${[place && `📍 ${place}`, day && `🗓 ${day}`].filter(Boolean).join("\n")}`,
