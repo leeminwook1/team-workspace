@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/ConfirmProvider";
-import { STEP, type DeckHost, type DeckLive } from "@/lib/deckShared";
+import { STEP, type DeckHost, type DeckLive, type DeckPoint } from "@/lib/deckShared";
 import type { Pages } from "./file";
 import HostModal from "./HostModal";
 import { useFrame } from "./useFrame";
@@ -36,7 +36,7 @@ export default function DeckViewer({ title, onClose, html, pages, live: L }: Pro
   const [big, setBig] = useState(false); // 전체 화면
   const [note, setNote] = useState("");
   const [pick, setPick] = useState(false); // 발표자 정하기 창
-  const { live, presenting, host, turn, lost, gone, start, end, applyHost } = useLive(L && (pages || nav) ? L.id : null, L?.first ?? null, L?.host ?? null, L?.me ?? "", pos);
+  const { live, presenting, host, turn, lost, gone, start, end, applyHost, aim, point } = useLive(L && (pages || nav) ? L.id : null, L?.first ?? null, L?.host ?? null, L?.me ?? "", pos);
   const following = !!live && follow, notMe = !!host && host.by !== L?.me;
   const followRef = useRef(following), liveRef = useRef(live); followRef.current = following; liveRef.current = live;
 
@@ -103,8 +103,42 @@ export default function DeckViewer({ title, onClose, html, pages, live: L }: Pro
   const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.05;
   const [near, setNear] = useState(false); // 확대했을 때는 한 손가락으로 움직여 볼 수 있게
   useEffect(() => { const v = window.visualViewport, f = () => setNear(zoomed()); v?.addEventListener("resize", f); return () => v?.removeEventListener("resize", f); }, []);
+  // 가리키기 — 발표하는 사람이 꾹 누르고 있으면 과원 화면의 같은 자리에 점이 보인다 (쪽 그림이 있는 자료만)
+  const [dot, setDot] = useState<DeckPoint>(null), [ratio, setRatio] = useState(0);
+  const press = useRef(0), fade = useRef(0), aiming = useRef(false), last = useRef({ x: 0, y: 0 });
+  const put = (p: DeckPoint) => { setDot(p); aim(p); };
+  const spot = (x: number, y: number, clamp: boolean): DeckPoint => {
+    const im = stage.current?.querySelector("img"); if (!im?.naturalWidth) return null;
+    const r = im.getBoundingClientRect(), z = Math.min(r.width / im.naturalWidth, r.height / im.naturalHeight), w = im.naturalWidth * z, h = im.naturalHeight * z;
+    const a = (x - r.left - (r.width - w) / 2) / w, b = (y - r.top - (r.height - h) / 2) / h;
+    if (!clamp && (a < 0 || a > 1 || b < 0 || b > 1)) return null;
+    return [a, b].map((n) => Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000) as [number, number];
+  };
+  const letGo = () => { window.clearTimeout(press.current); if (!aiming.current) return false; aiming.current = false; fade.current = window.setTimeout(() => put(null), 2000); return true; }; // 짧게 가리켜도 과원이 볼 수 있게 조금 남긴다
+  const downAt = (e: React.PointerEvent) => {
+    touches.current++;
+    letGo();
+    if (touches.current > 1) { down.current = null; return; }
+    down.current = { x: e.clientX, y: e.clientY, id: e.pointerId }; last.current = { x: e.clientX, y: e.clientY };
+    if (!presenting || zoomed()) return;
+    const el = e.currentTarget, id = e.pointerId;
+    press.current = window.setTimeout(() => {
+      const p = down.current && spot(last.current.x, last.current.y, false);
+      if (!p) return;
+      window.clearTimeout(fade.current); aiming.current = true; put(p);
+      try { el.setPointerCapture(id); } catch { /* 이미 뗐다 */ }
+    }, 350);
+  };
+  const moveAt = (e: React.PointerEvent) => {
+    last.current = { x: e.clientX, y: e.clientY };
+    if (aiming.current) put(spot(e.clientX, e.clientY, true));
+    else if (down.current && Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y) > 10) window.clearTimeout(press.current);
+  };
+  useEffect(() => { window.clearTimeout(fade.current); setDot((d) => { if (d) aim(null); return null; }); }, [pos, presenting, aim]); // 쪽이 바뀌면 지운다
+  useEffect(() => () => { window.clearTimeout(press.current); window.clearTimeout(fade.current); }, []);
   const up = (e: React.PointerEvent) => {
     touches.current = Math.max(0, touches.current - 1);
+    if (letGo()) { down.current = null; return; }
     const s = down.current; down.current = null;
     if (!s || s.id !== e.pointerId || zoomed()) return;
     const dx = e.clientX - s.x, dy = e.clientY - s.y;
@@ -133,6 +167,7 @@ export default function DeckViewer({ title, onClose, html, pages, live: L }: Pro
   const [box, setBox] = useState({ w: 0, h: 0 }), [wide, setWide] = useState(false), narrow = box.w > 0 && box.w < 900;
   useEffect(() => { const el = stage.current; if (!el) return; const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight })); ro.observe(el); return () => ro.disconnect(); }, []);
   const k = html && wide && narrow ? box.w / WIDE : 1;
+  const mark = presenting ? dot : following && live?.page === pos ? point : null, pw = Math.min(box.w, box.h * ratio); // 점은 쪽 그림 안의 자리로 받아 이 화면 크기에 맞춘다
 
   return (
     <div ref={root} className={`dk${bars ? "" : " bare"}`} role="dialog" aria-label={title}>
@@ -145,9 +180,10 @@ export default function DeckViewer({ title, onClose, html, pages, live: L }: Pro
       <div ref={stage} className="dk-stage">
         {html && <iframe ref={inner} title={title} src={html} sandbox="allow-scripts" allow="fullscreen" onLoad={(e) => e.currentTarget.focus()} style={k < 1 ? { width: WIDE, height: box.h / k, transform: `scale(${k})` } : undefined} />}
         {pages && (
-          <div className="dk-page" style={near ? { touchAction: "auto" } : undefined} onPointerDown={(e) => { touches.current++; down.current = touches.current === 1 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null; }} onPointerUp={up} onPointerCancel={() => { touches.current = 0; down.current = null; }}>
+          <div className="dk-page" style={near ? { touchAction: "auto" } : undefined} onPointerDown={downAt} onPointerMove={moveAt} onPointerUp={up} onPointerCancel={() => { touches.current = 0; down.current = null; letGo(); }} onContextMenu={(e) => e.preventDefault()}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {shown && <img src={shown.url} alt={`${shown.i + 1}쪽`} draggable={false} className={shown.i === page ? "" : "old"} />}
+            {shown && <img src={shown.url} alt={`${shown.i + 1}쪽`} draggable={false} onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} className={shown.i === page ? "" : "old"} />}
+            {mark && ratio > 0 && shown?.i === page && <i className="dk-dot" style={{ left: (box.w - pw) / 2 + mark[0] * pw, top: (box.h - pw / ratio) / 2 + (mark[1] * pw) / ratio }} />}
             {!err && shown?.i !== page && <p className="dk-wait" role="status">{shown ? `${page + 1}쪽 받는 중…` : "자료 여는 중…"}</p>}
             {err && <div className="dk-wait"><p role="alert">{err}</p><button type="button" className="btn btn-primary btn-sm" onClick={() => setAgain(again + 1)}>다시 시도</button></div>}
           </div>
@@ -159,7 +195,7 @@ export default function DeckViewer({ title, onClose, html, pages, live: L }: Pro
       {count > 0 && (
         <footer className="dk-bottom">
           {L && <p>
-            <span className={presenting || following ? "on" : ""}>{presenting ? "● 넘기면 과원 화면도 넘어가요" : following ? `● ${live!.name} 님을 따라 보는 중` : host && !live ? (notMe ? `발표자 ${host.name} 님을 기다리는 중` : "내가 발표자예요 — 같이 보기를 눌러 시작") : ""}</span>
+            <span className={presenting || following ? "on" : ""}>{presenting ? (pages ? "● 넘기면 같이 넘어가요 · 꾹 누르면 가리켜요" : "● 넘기면 과원 화면도 넘어가요") : following ? `● ${live!.name} 님을 따라 보는 중` : host && !live ? (notMe ? `발표자 ${host.name} 님을 기다리는 중` : "내가 발표자예요 — 같이 보기를 눌러 시작") : ""}</span>
             {L.canManage && <button type="button" onClick={async () => { if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); setPick(true); }}>{host ? "발표자 바꾸기" : "발표자 정하기"}</button>}
           </p>}
           <div>

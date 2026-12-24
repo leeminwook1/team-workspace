@@ -6,20 +6,18 @@ import { ModalClose } from "@/components/ModalClose";
 import { photoUrl } from "@/lib/imageResize";
 import { VIDEO_EDITOR } from "@/lib/videoEditor";
 import { cameraInfo } from "@/lib/cameraInfo";
+import { dayText, plansFor, type Person, type Plan } from "./plans";
 import type { Photo } from "./PhotoUploader";
 
 // 영상 만들기 — 과제에 올린 사진을 골라 편집대(영상 편집기)로 넘기면 이름·장소·날짜가 들어간 영상으로 조립된다.
 // 사진은 서버를 거치지 않고 이 브라우저에서 새 창으로 바로 넘긴다(postMessage). 받는 쪽 주소와 창을 확인한다.
 
-type Person = { id: string; name: string };
 type Sub = { id: string; user: Person | null; photos: Photo[]; myRefs?: Photo[]; members?: Person[] };
-type Plan = { id: string; createdBy: Person; members: Person[]; startAt: string; place: string };
 
 const MAX = 40;
 const SHOW: [string, string][] = [["name", "이름"], ["place", "장소"], ["date", "날짜"], ["note", "사진 설명"], ["credits", "끝에 함께한 사람"]];
 const STYLES: [string, string, string][] = [["soft", "감성", "천천히, 명조 글씨"], ["pop", "신나게", "빠른 전환, 톡 튀는 글자"], ["film", "필름", "폴라로이드, 손글씨"]];
 const FUN: [string, string, string][] = [["opening", "오프닝", "사진들이 빠르게 지나간 뒤 제목이 나와요"], ["grid", "여러 장 한 화면", "같은 사람 사진 2~4장을 나란히 보여줘요"], ["best", "베스트 컷 강조", "★ 사진에 BEST를 붙여요. 다른 사진과 섞이면 더 오래 보여줘요"], ["info", "촬영 정보", "사진 설명에 적은 조리개·셔터·ISO를 카메라 화면처럼 보여줘요"], ["ref", "레퍼런스 비교", "레퍼런스와 우리 사진을 나란히 보여줘요"]];
-const dayText = (iso: string) => new Date(iso).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric" });
 const uniq = (l: string[]) => Array.from(new Set(l.filter(Boolean)));
 
 export default function ReelModal({ assignment: a, submissions, onClose }: {
@@ -50,11 +48,7 @@ export default function ReelModal({ assignment: a, submissions, onClose }: {
     return () => { on = false; };
   }, [a.id]);
 
-  /** 이 제출에 해당하는 출사 계획 — 올렸거나 같이 간 계획, 최근 것 먼저 */
-  const plansOf = (s: Sub) => {
-    const ids = new Set([s.user?.id, ...(s.members ?? []).map((m) => m.id)]);
-    return (plans ?? []).filter((p) => ids.has(p.createdBy.id) || p.members.some((m) => ids.has(m.id))).sort((x, y) => y.startAt.localeCompare(x.startAt));
-  };
+  const plansOf = (s: Sub) => plansFor(plans, s);
   const planOf = (s: Sub) => { const l = plansOf(s); return l.find((p) => p.id === chosen[s.id]) ?? l[0] ?? null; };
 
   const photos = all.filter((p) => picked.has(p.pathname));

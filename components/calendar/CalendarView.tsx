@@ -3,6 +3,7 @@ import { isMeetingLike, agendaLines } from "@/lib/meeting";
 import { DateField, TimeField } from "@/components/DateTimePicker";
 import { useMyTeamId, pickMyTeam } from "@/components/useMyTeam";
 import RsvpPanel from "@/components/rsvp/RsvpPanel";
+import TaskDecks from "@/components/decks/TaskDecks";
 import { ModalClose } from "@/components/ModalClose";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -2460,6 +2461,8 @@ function TaskDetailModal({
             <span aria-hidden>📝</span> 회의록 <em>(회의하면서 바로 쓰세요 — {agendaLines(task.agenda).length ? "참석자·안건이" : "참석자가"} 채워져 있어요)</em>
           </a>
         )}
+
+        <TaskDecks taskId={task.id} teamIds={task.teams.map((t) => t.id)} meeting={isMeetingLike(task.category?.name) || task.rsvp?.kind === "meeting"} />
 
         {/* 촬영 진행 단계 */}
         {pipes && pipes.length > 0 ? (

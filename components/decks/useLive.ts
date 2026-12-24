@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { DeckHost, DeckLive } from "@/lib/deckShared";
+import type { DeckHost, DeckLive, DeckPoint } from "@/lib/deckShared";
 
 const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -12,6 +12,8 @@ export function useLive(id: string | null, first: DeckLive, firstHost: DeckHost,
   const [turn, setTurn] = useState<{ page: number | null } | null>(null); // 보는 동안 내가 발표자로 정해졌다 — 이어서 보여 줄 쪽
   const [lost, setLost] = useState(""); // 다른 사람이 넘겨받음
   const [gone, setGone] = useState(false);
+  const [point, setPoint] = useState<DeckPoint>(null); // 발표자가 가리키는 곳 — live에 넣으면 점이 움직일 때마다 쪽도 다시 맞추게 되어 따로 둔다
+  const spot = useRef<DeckPoint>(null), told = useRef<DeckPoint>(null);
   const on = useRef(presenting), want = useRef(page), busy = useRef(false), sent = useRef(-1), now = useRef(live), who = useRef(host);
   on.current = presenting; want.current = page; now.current = live;
 
@@ -35,15 +37,15 @@ export function useLive(id: string | null, first: DeckLive, firstHost: DeckHost,
     busy.current = true;
     try {
       do {
-        const p = want.current, { status, d } = await post({ page: p });
-        if (status === 200) { sent.current = p; if (d.host?.by === me) { who.current = d.host; setHost(d.host); } }
+        const p = want.current, s = spot.current, { status, d } = await post({ page: p, point: s });
+        if (status === 200) { sent.current = p; told.current = s; if (d.host?.by === me) { who.current = d.host; setHost(d.host); } }
         else {
           if (status === 409 && on.current) { on.current = false; setPresenting(false); setLive(d.live); setLost(d.host?.name ?? d.live?.name ?? ""); who.current = d.host; setHost(d.host); }
           if (status === 404) { setPresenting(false); setGone(true); }
           break; // 연결이 끊긴 것이면 다음 신호 때 다시
         }
         await rest(250); // 올린 HTML이 쪽을 마구 바꿔도 요청이 몰리지 않게
-      } while (on.current && sent.current !== want.current);
+      } while (on.current && (sent.current !== want.current || told.current !== spot.current));
     } finally { busy.current = false; }
   }, [id, me, post]);
   useEffect(() => { if (presenting && sent.current !== page) push(); }, [presenting, page, push]);
@@ -54,8 +56,11 @@ export function useLive(id: string | null, first: DeckLive, firstHost: DeckHost,
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", wake); };
   }, [presenting, push]);
 
+  /** 가리키기 — null이면 지운다 */
+  const aim = useCallback((p: DeckPoint) => { spot.current = p; push(); }, [push]);
+
   // 보는 사람
-  const pace = live ? 1500 : host ? 2500 : 5000;
+  const pace = live && point ? 700 : live ? 1500 : host ? 2500 : 5000;
   useEffect(() => {
     if (!id || presenting || gone) return;
     let stop = false, t = 0;
@@ -66,9 +71,10 @@ export function useLive(id: string | null, first: DeckLive, firstHost: DeckHost,
         if (stop) return;
         if (r?.status === 404) { setGone(true); return; }
         if (r?.ok) {
-          const d: { live: DeckLive; host: DeckHost } = await r.json(), l = d.live;
+          const d: { live: DeckLive; host: DeckHost; point: DeckPoint } = await r.json(), l = d.live;
           if (stop) return;
           applyHost(d.host); // 끊기기 전 쪽을 알아야 하므로 live보다 먼저
+          setPoint((o) => (o?.[0] === d.point?.[0] && o?.[1] === d.point?.[1] ? o : d.point));
           setLive((o) => (o?.by === l?.by && o?.page === l?.page ? o : l));
         }
       }
@@ -89,5 +95,5 @@ export function useLive(id: string | null, first: DeckLive, firstHost: DeckHost,
   }, [post, me]);
   const end = useCallback(async () => { on.current = false; setPresenting(false); setLive(null); await post({ stop: true }); }, [post]);
 
-  return { live: presenting ? null : live, presenting, host, turn, lost, gone, start, end, applyHost };
+  return { live: presenting ? null : live, presenting, host, turn, lost, gone, start, end, applyHost, aim, point: presenting ? null : point };
 }

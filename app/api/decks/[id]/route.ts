@@ -1,13 +1,11 @@
 import { Deck } from "@/models/Deck";
 import { badId, json, limitWrites } from "@/lib/api";
 import { notify } from "@/lib/notify";
-import { canManageDeck, deckItem, deckPeople, hostOf, notifyDeck, openDeck, removeDeck } from "@/lib/decks";
-import { KEEP_DAYS } from "@/lib/deckShared";
+import { canManageDeck, deckItem, deckPeople, hostOf, keepUntil, linkableTask, notifyDeck, openDeck, removeDeck } from "@/lib/decks";
 import { touchChanged } from "@/lib/changes";
 
 export const dynamic = "force-dynamic";
 type P = { params: { id: string } };
-const week = () => new Date(Date.now() + KEEP_DAYS * 86_400_000);
 
 export async function GET(_req: Request, { params }: P) {
   const { user, deck, error } = await openDeck(params.id, "-parts.pathname -cover");
@@ -15,7 +13,7 @@ export async function GET(_req: Request, { params }: P) {
   return json({ deck: deckItem(deck, user), me: user.id });
 }
 
-// PATCH { action: finish(+notify) | keep(+on) | notify | host(+userId, 비우면 누구나) }
+// PATCH { action: finish(+notify) | keep(+on) | notify | host(+userId, 비우면 누구나) | task(+taskId, 비우면 떼기) }
 export async function PATCH(req: Request, { params }: P) {
   const b = await req.json().catch(() => null);
   const finish = b?.action === "finish";
@@ -23,7 +21,7 @@ export async function PATCH(req: Request, { params }: P) {
   if (error) return error;
   if (finish) {
     if (deck.parts.some((p: any) => !p.pathname)) return json({ error: "아직 다 올라오지 않았어요. 다시 올려 주세요." }, 400);
-    const r = await Deck.updateOne({ _id: deck._id, ready: false }, { $set: { ready: true, expiresAt: week() } });
+    const r = await Deck.updateOne({ _id: deck._id, ready: false }, { $set: { ready: true, expiresAt: await keepUntil(deck.taskId) } });
     if (!r.modifiedCount) return json({ ok: true });
     const told = b.notify ? await notifyDeck(deck, user) : 0;
     await touchChanged("deck");
@@ -31,7 +29,7 @@ export async function PATCH(req: Request, { params }: P) {
   }
   if (!canManageDeck(user, deck)) return json({ error: "올린 사람과 과장만 할 수 있어요." }, 403);
   if (b?.action === "keep") {
-    await Deck.updateOne({ _id: deck._id }, { $set: { expiresAt: b.on ? null : week() } });
+    await Deck.updateOne({ _id: deck._id }, { $set: { expiresAt: b.on ? null : await keepUntil(deck.taskId) } });
     await touchChanged("deck");
     return json({ ok: true });
   }
@@ -39,6 +37,13 @@ export async function PATCH(req: Request, { params }: P) {
     const limited = await limitWrites(`deck-tell:${deck._id}`, 3, 60 * 60_000);
     if (limited) return limited;
     return json({ ok: true, told: await notifyDeck(deck, user) });
+  }
+  if (b?.action === "task") {
+    if (b.taskId && !(await linkableTask(b.taskId, deck.teamId))) return json({ error: "우리 과 일정에만 붙일 수 있어요." }, 400);
+    const taskId = b.taskId ? String(b.taskId) : null;
+    await Deck.updateOne({ _id: deck._id }, { $set: { taskId, ...(deck.expiresAt ? { expiresAt: await keepUntil(taskId) } : {}) } });
+    await touchChanged("deck");
+    return json({ ok: true });
   }
   if (b?.action === "host") {
     const limited = await limitWrites(`deck-host:${deck._id}`, 40, 60 * 60_000);

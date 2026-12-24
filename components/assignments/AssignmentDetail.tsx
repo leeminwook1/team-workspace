@@ -12,6 +12,8 @@ import { photoUrl } from "@/lib/imageResize";
 import PhotoUploader, { type Photo } from "./PhotoUploader";
 import ShootPlans from "./ShootPlans";
 import ReelModal from "./ReelModal";
+import PhotoDeckModal from "./PhotoDeckModal";
+import { useSession } from "next-auth/react";
 import PhotoCheck, { feedbackDraft } from "./PhotoCheck";
 import RetouchModal, { type Retouched } from "./RetouchModal";
 import { AssignmentFormModal, dueLabel } from "./AssignmentBoard";
@@ -56,6 +58,8 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
   const [editOpen, setEditOpen] = useState(false);
   const [review, setReview] = useState(false);
   const [reel, setReel] = useState(false); // 영상 만들기
+  const [deck, setDeck] = useState(false); // 발표 자료 만들기 — 자료를 올릴 수 있는 사람(그 과·관리자)만
+  const who = useSession().data?.user as { teamId?: string | null; role?: string } | undefined;
   const [lightbox, setLightbox] = useState<{ photos: (Photo & { who?: string })[]; index: number } | null>(null);
   const [actionErr, setActionErr] = useState("");
 
@@ -126,6 +130,7 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
             </button>
           )}
           {allPhotos.length > 0 && <button className="btn btn-line btn-sm" onClick={() => setReel(true)}>영상 만들기</button>}
+          {allPhotos.length > 0 && a.team && (who?.role === "admin" || String(who?.teamId ?? "") === a.team.id) && <button className="btn btn-line btn-sm" onClick={() => setDeck(true)}>발표 자료 만들기</button>}
           {canManage && (
             <>
               <button className="btn btn-line btn-sm" onClick={() => setEditOpen(true)}>수정</button>
@@ -230,6 +235,7 @@ export default function AssignmentDetail({ id, meId }: { id: string; meId: strin
       )}
       {lightbox && <Lightbox photos={lightbox.photos} start={lightbox.index} onClose={() => setLightbox(null)} />}
       {reel && <ReelModal assignment={a} submissions={submissions} onClose={() => setReel(false)} />}
+      {deck && <PhotoDeckModal assignment={a} submissions={submissions} onClose={() => setDeck(false)} />}
       {review && (
         <ReviewMode
           assignment={a} submissions={submissions} canManage={canManage}

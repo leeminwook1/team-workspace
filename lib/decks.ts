@@ -1,12 +1,15 @@
 import { del, get } from "@vercel/blob";
 import { connectDB } from "./mongodb";
 import { Deck } from "@/models/Deck";
+import { Task } from "@/models/Task";
+import { Category } from "@/models/Category";
 import { User } from "@/models/User";
 import { badId, json, requireActiveUser } from "./api";
 import { blobEnabled } from "./assignmentPhotos";
 import { notify } from "./notify";
 import { isActive, inTeam, isDeptHead, type SessionUser } from "./permissions";
-import type { DeckHost, DeckItem, DeckLive } from "./deckShared";
+import { isMeetingLike } from "./meeting";
+import { KEEP_DAYS, type DeckHost, type DeckItem, type DeckLive, type DeckPoint, type DeckTask } from "./deckShared";
 
 // 발표 자료 — 그 과 사람만 본다 (다른 과·부장단에게도 보이지 않음. 시스템 관리자는 전체)
 export const LIVE_MS = 45_000;
@@ -25,15 +28,41 @@ export function liveOf(d: any): DeckLive {
   return l?.at && Date.now() - +new Date(l.at) < LIVE_MS ? { by: String(l.by), name: l.name ?? "", page: l.page ?? 0 } : null;
 }
 
+/** 가리키는 곳 — 발표자 소식(5초마다)이 끊기면 점도 지운다 */
+export const pointOf = (d: any): DeckPoint => (liveOf(d) && d.live.point?.length === 2 && Date.now() - +new Date(d.live.at) < 12_000 ? [d.live.point[0], d.live.point[1]] : null);
+
 export const hostOf = (d: any): DeckHost => (d.host?.by ? { by: String(d.host.by), name: d.host.name ?? "", at: new Date(d.host.at).toISOString() } : null);
 
 export function deckItem(d: any, u: SessionUser): DeckItem {
   return {
     id: String(d._id), title: d.title, kind: d.kind, pages: (d.pages ?? []).map((p: any) => ({ w: p.w, h: p.h, size: p.size })), parts: (d.parts ?? []).length,
     size: d.size ?? 0, cover: d.cover ?? "", by: d.createdBy?.name ?? "", mine: String(d.createdBy?._id ?? d.createdBy) === u.id, canManage: canManageDeck(u, d),
-    teamId: String(d.teamId), createdAt: new Date(d.createdAt).toISOString(), expiresAt: d.expiresAt ? new Date(d.expiresAt).toISOString() : null, live: liveOf(d), host: hostOf(d),
+    teamId: String(d.teamId), createdAt: new Date(d.createdAt).toISOString(), expiresAt: d.expiresAt ? new Date(d.expiresAt).toISOString() : null, live: liveOf(d), host: hostOf(d), task: taskOf(d),
   };
 }
+
+// ── 모임 일정에 붙이기 — 자료가 일정을 가리킨다(taskId). 일정 쪽에는 아무것도 적지 않으므로 다른 과·부장단에게 자료가 보이지 않는다
+const DAY = 86_400_000;
+const linkable = (t: any, teamId: unknown) => !!t && t.certainty !== "proposed" && (t.teamIds ?? []).some((x: any) => String(x) === String(teamId));
+export const TASK_FIELDS = "title startDate endDate allDay certainty teamIds";
+/** 붙인 일정 (populate한 taskId) — 지워졌거나 제안으로 바뀐 일정은 보이지 않는다 */
+const taskOf = (d: any): DeckTask | null => (d.taskId?.title && linkable(d.taskId, d.teamId) ? { id: String(d.taskId._id), title: d.taskId.title, start: new Date(d.taskId.startDate).toISOString(), allDay: !!d.taskId.allDay } : null);
+/** 이 과 자료를 붙일 수 있는 일정인가 */
+export async function linkableTask(id: unknown, teamId: unknown) {
+  if (!/^[0-9a-f]{24}$/i.test(String(id))) return null;
+  const t: any = await Task.findById(String(id)).select(TASK_FIELDS).lean();
+  return linkable(t, teamId) && +new Date(t.startDate) < Date.now() + 90 * DAY ? t : null;
+}
+/** 고를 일정 — 오늘부터 30일 안의 회의·모임 */
+export async function linkableTasks(teamId: string, also = ""): Promise<DeckTask[]> {
+  const cats: any[] = await Category.find({ name: /회의|모임/ }).select("name").lean();
+  const list: any[] = await Task.find({ teamIds: teamId, certainty: { $ne: "proposed" }, endDate: { $gte: new Date(Date.now() - DAY) }, startDate: { $lte: new Date(Date.now() + 30 * DAY) }, $or: [{ categoryId: { $in: cats.filter((c) => isMeetingLike(c.name)).map((c) => c._id) } }, { "rsvp.kind": "meeting" }] }).select(TASK_FIELDS).sort({ startDate: 1 }).limit(40).lean();
+  if (also && !list.some((t) => String(t._id) === also)) { const t = await linkableTask(also, teamId); if (t) list.unshift(t); }
+  return list.map((t) => taskOf({ taskId: t, teamId })!);
+}
+const taskKeep = async (taskId: unknown) => { const t: any = taskId ? await Task.findById(taskId).select("endDate").lean() : null; return t ? +new Date(t.endDate) + KEEP_DAYS * DAY : 0; };
+/** 언제 지울지 — 지금부터 7일, 모임 일정에 붙였으면 모임이 끝나고 7일 가운데 늦은 쪽 */
+export const keepUntil = async (taskId?: unknown) => new Date(Math.max(Date.now() + KEEP_DAYS * DAY, await taskKeep(taskId)));
 
 /** 로그인·권한을 확인하고 자료를 찾는다. 없거나 볼 수 없으면 error */
 export async function openDeck(id: string, select = "", draft = false): Promise<{ user: SessionUser; deck: any; error: null } | { user: null; deck: null; error: Response }> {
@@ -70,6 +99,11 @@ export async function removeDeck(d: any) {
 
 /** 기한이 지난 자료와 올리다 만 자료 정리 (30분 크론) */
 export async function purgeDecks() {
+  // 붙인 모임이 미뤄졌으면 기한도 늘린다 — 일정은 여러 곳(달력·텔레그램)에서 바뀌므로 지우기 하루 전에 다시 본다
+  for (const d of (await Deck.find({ ready: true, taskId: { $ne: null }, expiresAt: { $ne: null, $lte: new Date(Date.now() + DAY) } }).select("taskId expiresAt").limit(50).lean()) as any[]) {
+    const until = await taskKeep(d.taskId);
+    if (until > +new Date(d.expiresAt)) await Deck.updateOne({ _id: d._id }, { $set: { expiresAt: new Date(until) } });
+  }
   const list: any[] = await Deck.find({ expiresAt: { $ne: null, $lte: new Date() } }).select("parts").limit(50).lean();
   let n = 0;
   for (const d of list) if (await removeDeck(d)) n++;

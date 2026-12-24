@@ -19,6 +19,7 @@
 .dk-info { display: block; padding: 13px 16px 10px; }
 .dk-info b { display: block; font-size: var(--fs-lg); line-height: 1.4; overflow-wrap: anywhere; }
 .dk-info small { display: block; margin-top: 3px; font-size: var(--fs-sm); color: var(--ink-faint); }
+.dk-info .task { color: var(--ink-soft); font-weight: 600; }
 .dk-info .keep { color: var(--primary); font-weight: 700; }
 .dk-acts { display: flex; border-top: 1px solid var(--line); }
 .dk-acts button { flex: 1; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink-soft); font-size: var(--fs-md); font-weight: 600; white-space: nowrap; }
@@ -49,11 +50,13 @@
 .dk-page { position: absolute; inset: 0; touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .dk-page img { width: 100%; height: 100%; object-fit: contain; display: block; transition: opacity 0.15s; }
 .dk-page img.old { opacity: 0.45; }
+.dk-dot { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: rgba(255, 45, 60, 0.88); border: 3px solid #fff; box-shadow: 0 0 0 7px rgba(255, 45, 60, 0.32), 0 2px 10px rgba(0, 0, 0, 0.5); pointer-events: none; transition: left 0.25s linear, top 0.25s linear; }
 .dk-wait { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; padding: 12px 18px; border-radius: var(--r-sm); background: rgba(0, 0, 0, 0.72); font-size: var(--fs-base); text-align: center; white-space: nowrap; }
 .dk-wait p { margin: 0 0 10px; }
 .dk-bottom { flex: none; padding: 4px calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
 .dk-bottom p { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 34px; margin: 0 0 4px; font-size: var(--fs-sm); color: rgba(255, 255, 255, 0.72); }
 .dk-bottom p .on { color: #ff9aa2; }
+.dk-bottom p span { min-width: 0; text-align: center; word-break: keep-all; }
 .dk-bottom p span:empty { display: none; }
 .dk-bottom p button { flex: none; max-width: 46%; height: 34px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 999px; background: none; font-size: var(--fs-sm); font-weight: 600; }
 .dk-bottom > div { display: flex; align-items: center; justify-content: center; gap: 8px; }

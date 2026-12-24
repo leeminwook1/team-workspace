@@ -7,7 +7,7 @@ const PDFJS = "/pdfjs-4.10.38"; // pdf.js legacy 판 — 오래된 아이폰·�
 export type Pages = { count: number; get: (i: number) => Promise<string> };
 export type Opened =
   | { kind: "html"; title: string; html: string }
-  | { kind: "pages"; title: string; count: number; draw: (i: number, edge: number) => Promise<HTMLCanvasElement>; close: () => void };
+  | { kind: "pages"; title: string; count: number; draw: (i: number, edge: number) => Promise<HTMLCanvasElement>; room?: number; close: () => void }; // room — 한 쪽에 쓸 용량 (사진 자료는 넉넉히)
 
 export class PptError extends Error {}
 const nameOf = (f: File) => f.name.replace(/\.[^.]+$/, "").trim().slice(0, 80) || "발표 자료";
@@ -101,12 +101,12 @@ async function send(url: string, init: RequestInit) {
 const asJson = (method: string, body: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 /** 가볍게 바꿔서 올린다 — 새 자료의 id */
-export async function upload(o: Opened, x: { title: string; notify: boolean; teamId?: string }, say: (s: string) => void): Promise<{ id: string; told: number }> {
+export async function upload(o: Opened, x: { title: string; notify: boolean; teamId?: string; taskId?: string }, say: (s: string) => void): Promise<{ id: string; told: number }> {
   let body: Blob, pages: DeckPage[] = [], cover = "";
   if (o.kind === "html") body = new Blob([o.html]);
   else {
     if (o.count > MAX_PAGES) throw new Error(`${MAX_PAGES}쪽까지 올릴 수 있어요 (이 파일은 ${o.count}쪽). 나눠서 올리거나 ‘내 화면에만 띄우기’로 보여 주세요.`);
-    const blobs: Blob[] = [], room = Math.min(450_000, Math.floor((MAX_DECK * 0.98) / o.count));
+    const blobs: Blob[] = [], room = Math.min(o.room ?? 450_000, Math.floor((MAX_DECK * 0.98) / o.count));
     for (let i = 0; i < o.count; i++) {
       say(`가볍게 바꾸는 중 ${i + 1}/${o.count}쪽`);
       const c = await o.draw(i, 1920);
@@ -121,7 +121,7 @@ export async function upload(o: Opened, x: { title: string; notify: boolean; tea
     body = new Blob(blobs);
   }
   say("올리는 중");
-  const { id } = await send("/api/decks", asJson("POST", { title: x.title, teamId: x.teamId, kind: o.kind, pages, size: body.size, cover }));
+  const { id } = await send("/api/decks", asJson("POST", { title: x.title, teamId: x.teamId, taskId: x.taskId || undefined, kind: o.kind, pages, size: body.size, cover }));
   const n = Math.ceil(body.size / PART);
   for (let i = 0; i < n; i++) {
     say(`올리는 중 ${Math.round((i / n) * 100)}%`);

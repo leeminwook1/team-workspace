@@ -1,0 +1,11 @@
+/* 일정 창 — 발표 자료 */
+.tdk { margin: 14px 0; }
+.tdk-row { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: var(--r-sm); margin-bottom: 6px; overflow: hidden; }
+.tdk-row a { flex: 1; min-width: 0; padding: 10px 13px; color: var(--ink); text-decoration: none; }
+.tdk-row b, .tdk-pick b { display: block; font-size: var(--fs-base); overflow-wrap: anywhere; }
+.tdk-row small, .tdk-pick small { display: block; margin-top: 2px; font-size: var(--fs-sm); font-weight: 400; color: var(--ink-faint); }
+.tdk-row button { flex: none; min-width: 52px; min-height: 44px; border: 0; background: none; color: var(--ink-faint); font-size: var(--fs-sm); font-weight: 600; }
+.tdk-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.tdk-pick { list-style: none; margin: 8px 0 0; padding: 0; max-height: 240px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.tdk-pick li + li { border-top: 1px solid var(--line); }
+.tdk-pick button { width: 100%; min-height: 48px; padding: 9px 13px; border: 0; background: none; color: var(--ink); text-align: left; }

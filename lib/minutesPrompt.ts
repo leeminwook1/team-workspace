@@ -6,6 +6,8 @@ import { sendTelegram, telegramEnabled, esc, type TgButton } from "./telegram";
 import { card } from "./tgCard";
 import { CONFIRMED } from "./certainty";
 import { agendaLines } from "./meeting";
+import { Deck } from "@/models/Deck";
+import { aliveDecks } from "./decks";
 
 // 회의가 끝나고 30분 뒤 — 일정을 올린 사람에게 "회의록 쓰실래요?" (30분마다 크론, 한 번만)
 // 대상: 분류 이름에 "회의"가 들어간 시간 지정 일정, 아직 그 일정으로 쓴 회의록이 없을 때
@@ -63,7 +65,7 @@ export async function sendMeetingDayGuides(now = new Date()) {
     if (claim.modifiedCount === 0) continue;
     if (await Minutes.exists({ taskId: t._id, deletedAt: null })) continue; // 이미 누가 쓰기 시작
     const ids = Array.from(new Set([String(t.createdBy), ...(t.assignees ?? []).map(String)]));
-    const us: any[] = await User.find({ _id: { $in: ids }, status: "active", telegramChatId: { $nin: ["", null] } }).select("telegramChatId").lean();
+    const us: any[] = await User.find({ _id: { $in: ids }, status: "active", telegramChatId: { $nin: ["", null] } }).select("telegramChatId teamId").lean();
     if (us.length === 0) continue;
     const agenda = agendaLines(t.agenda);
     const hm = new Date(new Date(t.startDate).getTime() + 9 * 3600_000);
@@ -79,7 +81,12 @@ export async function sendMeetingDayGuides(now = new Date()) {
       ],
     });
     const buttons: TgButton[][] = base ? [[{ text: "📝 회의록 열기", url: `${base}/minutes?task=${String(t._id)}` }]] : [];
-    for (const u of us) if (await sendTelegram(u.telegramChatId, text, { html: true, buttons })) count += 1;
+    // 붙여 둔 발표 자료 — 그 과 사람에게만 (다른 과·부장단은 열 수 없다)
+    const decks: any[] = base ? await Deck.find({ ...aliveDecks(), taskId: t._id }).select("title teamId").sort({ createdAt: 1 }).lean() : [];
+    for (const u of us) {
+      const mine = decks.filter((d) => String(d.teamId) === String(u.teamId)).slice(0, 3);
+      if (await sendTelegram(u.telegramChatId, text, { html: true, buttons: [...buttons, ...mine.map((d) => [{ text: `📽️ ${String(d.title).slice(0, 30)}`, url: `${base}/decks/${String(d._id)}` }])] })) count += 1;
+    }
   }
   return count;
 }

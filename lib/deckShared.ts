@@ -12,11 +12,16 @@ export type DeckPage = { w: number; h: number; size: number };
 /** 같이 보기의 page — PDF는 쪽 번호, HTML은 장 번호 × STEP + 그 장 안에서 펼친 단계 */
 export const STEP = 1000, MAX_HTML = 500;
 export type DeckLive = { by: string; name: string; page: number } | null;
+/** 발표자가 가리키는 곳 — 쪽 그림 안의 0~1 자리 */
+export type DeckPoint = [number, number] | null;
 /** 정해 둔 발표자 — 있으면 이 사람만 같이 보기를 할 수 있다 */
 export type DeckHost = { by: string; name: string; at: string } | null;
+/** 붙인 모임 일정 */
+export type DeckTask = { id: string; title: string; start: string; allDay: boolean };
 export type DeckItem = {
   id: string; title: string; kind: "pages" | "html"; pages: DeckPage[]; parts: number; size: number; cover: string;
   by: string; mine: boolean; canManage: boolean; teamId: string; createdAt: string; expiresAt: string | null; live: DeckLive; host: DeckHost;
+  task: DeckTask | null;
 };
 
 const CDN = "https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://fonts.googleapis.com https://fonts.gstatic.com";
@@ -31,6 +36,8 @@ export function withShim(html: string, meta = "") {
   return html.slice(0, at) + meta + SHIM + `<script>${FRAME}</script>` + html.slice(at);
 }
 export const htmlMeta = `<meta http-equiv="Content-Security-Policy" content="${HTML_RULES}">`;
+
+export const taskDay = (t: DeckTask) => new Date(t.start).toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short", timeZone: t.allDay ? "UTC" : "Asia/Seoul" });
 
 /** 며칠 뒤 지워지는지 */
 export function leftText(expiresAt: string | null, now = Date.now()) {

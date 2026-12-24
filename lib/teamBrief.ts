@@ -9,6 +9,8 @@ import { section } from "./tgCard";
 import { ABSENCE_LABEL, type AbsenceType } from "./absenceTypes";
 import { rsvpSummary } from "./rsvp";
 import { CONFIRMED } from "./certainty";
+import { Deck } from "@/models/Deck";
+import { aliveDecks } from "./decks";
 
 // 과 그룹방 아침 브리핑 — 오늘 일정·장비 대여·부재 요약 (월요일은 이번 주 일정까지).
 // 9시 정각에 맞추려고 여러 곳에서 부른다: GitHub Actions 8:57·9:07 실행(/api/cron/frequent), Vercel 하루 1번 크론(/api/cron/reminders, 9시대 아무 때).
@@ -78,10 +80,14 @@ export async function sendTeamBriefs(): Promise<number> {
     // 일정이 없는 날도 짧게 보낸다 — 안 오면 등록이 잘못된 건지 알 수 없어서
     const empty = dayTasks.length === 0 && dayResv.length === 0 && !weekSection;
 
+    // 오늘 모임에 붙여 둔 우리 과 발표 자료
+    const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
+    const decks: any[] = base && dayTasks.length ? await Deck.find({ ...aliveDecks(), teamId: team._id, taskId: { $in: dayTasks.map((t) => t._id) } }).select("title taskId").sort({ createdAt: 1 }).limit(10).lean() : [];
+
     const taskLines = dayTasks.map((t) => {
       const r = rsvpSummary(t.rsvp, undefined, undefined, String(team._id)); // 과별 묻기면 이 과 몫
       const rsvpPart = !r ? "" : r.allYes ? `\n      👥 전원 참석 (${r.total}명)` : `\n      👥 참석 ${r.yes} · 불참 ${r.no}${r.maybe ? ` · 미정 ${r.maybe}` : ""} · 미응답 ${r.none}`;
-      return `${t.allDay ? "종일" : fmtT(t.startDate)}  ${esc(t.title)}${t.status === "done" ? " ✔" : ""}${rsvpPart}`;
+      return `${t.allDay ? "종일" : fmtT(t.startDate)}  ${esc(t.title)}${t.status === "done" ? " ✔" : ""}${rsvpPart}${decks.filter((d) => String(d.taskId) === String(t._id)).map((d) => `\n      📽️ <a href="${base}/decks/${String(d._id)}">${esc(d.title)}</a>`).join("")}`;
     });
     const resvLines = dayResv.map((r) =>
       `${esc(r.resourceId?.name ?? "?")}  ${fmtT(r.startAt)}~${fmtT(r.endAt)}${r.reservedBy?.name ? ` · ${esc(r.reservedBy.name)}` : ""}`);

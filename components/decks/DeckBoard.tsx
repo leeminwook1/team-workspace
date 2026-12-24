@@ -6,7 +6,7 @@ import { ModalClose } from "@/components/ModalClose";
 import { openBackClose } from "@/components/backClose";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useAutoRefresh } from "@/components/useAutoRefresh";
-import { leftText, type DeckItem } from "@/lib/deckShared";
+import { leftText, taskDay, type DeckItem, type DeckTask } from "@/lib/deckShared";
 import DeckViewer from "./DeckViewer";
 import { localHtml, localPages, openFile, PptError, upload, type Opened, type Pages } from "./file";
 import "./decks.css";
@@ -14,7 +14,7 @@ import "./decks.css";
 const ACCEPT = ".pdf,.html,.htm,.ppt,.pptx,application/pdf,text/html";
 type Dept = { id: string; name: string };
 
-export default function DeckBoard() {
+export default function DeckBoard({ task }: { task: string }) {
   const [data, setData] = useState<{ decks: DeckItem[]; depts: Dept[] } | null>(null);
   const [failed, setFailed] = useState(false), [note, setNote] = useState(""), [err, setErr] = useState("");
   const [busy, setBusy] = useState(false), [ppt, setPpt] = useState(false);
@@ -61,6 +61,7 @@ export default function DeckBoard() {
         <input ref={pick} type="file" hidden accept={ACCEPT} data-use="upload" onChange={(e) => open(e.target, false)} />
         <input ref={show} type="file" hidden accept={ACCEPT} data-use="local" onChange={(e) => open(e.target, true)} />
       </div>
+      {task && !note && !busy && <p className="dk-msg">[자료 올리기]로 파일을 고르면 방금 보던 일정에 붙어요.</p>}
       {busy && <p className="dk-msg" role="status">파일 여는 중…</p>}
       {err && <p className="err-msg" role="alert">{err}</p>}
       {note && <p className="dk-msg ok" role="status">{note}</p>}
@@ -79,13 +80,14 @@ export default function DeckBoard() {
               <span className="dk-info">
                 <b>{d.title}</b>
                 <small>{data.depts.length > 0 && `${data.depts.find((x) => x.id === d.teamId)?.name ?? ""} · `}{d.by} · {new Date(d.createdAt).toLocaleDateString("ko-KR", { month: "long", day: "numeric", timeZone: "Asia/Seoul" })}{d.kind === "pages" && ` · ${d.pages.length}쪽`}{d.host && ` · 발표자 ${d.host.name}`}</small>
+                {d.task && <small className="task">{taskDay(d.task)} {d.task.title}</small>}
                 <small className={d.expiresAt ? "" : "keep"}>{leftText(d.expiresAt)}</small>
               </span>
             </Link>
             <div className="dk-acts">
               <button type="button" onClick={() => copy(d)}>링크 복사</button>
               {d.canManage && <>
-                <button type="button" aria-pressed={!d.expiresAt} onClick={() => call(d, "PATCH", { action: "keep", on: !!d.expiresAt }, () => d.expiresAt ? "보관했어요. 지울 때까지 남아 있어요." : "보관을 풀었어요. 7일 뒤 지워져요.")}>{d.expiresAt ? "보관" : "보관 풀기"}</button>
+                <button type="button" aria-pressed={!d.expiresAt} onClick={() => call(d, "PATCH", { action: "keep", on: !!d.expiresAt }, () => d.expiresAt ? "보관했어요. 지울 때까지 남아 있어요." : d.task ? "보관을 풀었어요. 모임이 끝나고 7일 뒤 지워져요." : "보관을 풀었어요. 7일 뒤 지워져요.")}>{d.expiresAt ? "보관" : "보관 풀기"}</button>
                 <button type="button" onClick={async () => { if (await confirm({ title: "과원에게 알리기", message: `‘${d.title}’ 링크를 우리 과 사람들에게 알림으로 보낼까요?`, confirmText: "보내기" })) call(d, "PATCH", { action: "notify" }, (r) => `${r.told ?? 0}명에게 알렸어요.`); }}>알리기</button>
                 <button type="button" className="del" onClick={async () => { if (await confirm({ title: "자료 지우기", message: `‘${d.title}’ 자료를 지울까요? 되돌릴 수 없어요.`, confirmText: "지우기", danger: true })) call(d, "DELETE", undefined, () => "지웠어요."); }}>지우기</button>
               </>}
@@ -93,7 +95,7 @@ export default function DeckBoard() {
           </li>
         ))}
       </ul>
-      {up && <UploadModal opened={up} depts={data?.depts ?? []} onClose={() => { if (up.kind === "pages") up.close(); setUp(null); }} onDone={(told) => { if (up.kind === "pages") up.close(); setUp(null); setNote(told ? `올렸어요. ${told}명에게 알렸어요.` : "올렸어요. 눌러서 열거나 링크를 복사해 보내세요."); load(); }} />}
+      {up && <UploadModal task={task} opened={up} depts={data?.depts ?? []} onClose={() => { if (up.kind === "pages") up.close(); setUp(null); }} onDone={(told) => { if (up.kind === "pages") up.close(); setUp(null); setNote(told ? `올렸어요. ${told}명에게 알렸어요.` : "올렸어요. 눌러서 열거나 링크를 복사해 보내세요."); load(); }} />}
       {ppt && <PptHelp onClose={() => setPpt(false)} />}
       {mine && <LocalView {...mine} onClose={() => { mine.close(); setMine(null); }} />}
     </div>
@@ -107,12 +109,20 @@ function LocalView({ title, html, pages, onClose }: { title: string; html?: stri
   return <DeckViewer title={title} html={html} pages={pages} onClose={onClose} />;
 }
 
-function UploadModal({ opened, depts, onClose, onDone }: { opened: Opened; depts: Dept[]; onClose: () => void; onDone: (told: number) => void }) {
+function UploadModal({ task, opened, depts, onClose, onDone }: { task: string; opened: Opened; depts: Dept[]; onClose: () => void; onDone: (told: number) => void }) {
   const [title, setTitle] = useState(opened.title), [notify, setNotify] = useState(false), [teamId, setTeamId] = useState("");
   const [say, setSay] = useState(""), [err, setErr] = useState("");
+  const [tasks, setTasks] = useState<DeckTask[]>([]), [taskId, setTaskId] = useState(task);
+  useEffect(() => { // 붙일 수 있는 모임 일정
+    if (depts.length && !teamId) { setTasks([]); return; }
+    let on = true;
+    fetch(`/api/decks/tasks?team=${teamId}&task=${task}`).then((r) => r.json()).then((d) => { if (on) setTasks(d.tasks ?? []); }).catch(() => {});
+    return () => { on = false; };
+  }, [teamId, task, depts.length]);
+  const link = tasks.some((t) => t.id === taskId) ? taskId : "";
   async function go() {
     setErr(""); setSay("준비하는 중");
-    try { onDone((await upload(opened, { title, notify, teamId }, setSay)).told); } catch (e) { setErr((e as Error).message); setSay(""); }
+    try { onDone((await upload(opened, { title, notify, teamId, taskId: link }, setSay)).told); } catch (e) { setErr((e as Error).message); setSay(""); }
   }
   return (
     <div className="modal-overlay">
@@ -121,8 +131,9 @@ function UploadModal({ opened, depts, onClose, onDone }: { opened: Opened; depts
         <h2>자료 올리기</h2>
         <div className="field"><label htmlFor="dk-title">제목</label><input id="dk-title" value={title} maxLength={80} disabled={!!say} onChange={(e) => setTitle(e.target.value)} /></div>
         {depts.length > 0 && <div className="field"><label htmlFor="dk-dept">어느 과 자료인가요</label><select id="dk-dept" value={teamId} disabled={!!say} onChange={(e) => setTeamId(e.target.value)}><option value="">골라 주세요</option>{depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>}
+        {tasks.length > 0 && <div className="field"><label htmlFor="dk-task">모임 일정에 붙이기</label><select id="dk-task" value={link} disabled={!!say} onChange={(e) => setTaskId(e.target.value)}><option value="">붙이지 않음</option>{tasks.map((t) => <option key={t.id} value={t.id}>{taskDay(t)} {t.title}</option>)}</select></div>}
         <label className="dk-tell"><input type="checkbox" checked={notify} disabled={!!say} onChange={(e) => setNotify(e.target.checked)} />다 올리면 우리 과에 텔레그램으로 알리기</label>
-        <p className="dk-hint">{opened.kind === "pages" ? `${opened.count}쪽이에요. 원본 대신 가볍게 줄인 그림으로 올라가요.` : "한 장씩 넘기는 HTML은 같이 넘겨 볼 수 있어요. 긴 글처럼 장이 없는 HTML은 각자 봐요."} 우리 과 사람만 볼 수 있고, 7일 뒤 저절로 지워져요.</p>
+        <p className="dk-hint">{opened.kind === "pages" ? `${opened.count}쪽이에요. 원본 대신 가볍게 줄인 그림으로 올라가요.` : "한 장씩 넘기는 HTML은 같이 넘겨 볼 수 있어요. 긴 글처럼 장이 없는 HTML은 각자 봐요."} 우리 과 사람만 볼 수 있고, {link ? "모임이 끝나고 7일 뒤" : "7일 뒤"} 저절로 지워져요.</p>
         {err && <p className="err-msg" role="alert">{err}</p>}
         <div className="modal-actions">
           {!say && <button className="btn btn-ghost" onClick={onClose}>취소</button>}
