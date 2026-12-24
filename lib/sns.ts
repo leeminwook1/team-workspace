@@ -6,8 +6,10 @@ import { badId, json, requireActiveUser } from "./api";
 import { blobEnabled, PHOTO_PREFIX } from "./assignmentPhotos";
 import { thumbPath } from "./photoResize";
 import { getDepts } from "./dept";
+import { notify } from "./notify";
+import { User } from "@/models/User";
 import { BOARD_ROLES, inTeam, isActive, isDeptLead, type SessionUser } from "./permissions";
-import { cleanLook, KEEP_POSTED, MAX_SHOTS, type Brand, type Shot, type SnsCard, type SnsDetail } from "./snsShared";
+import { cleanLook, KEEP_POSTED, MAX_SHOTS, kstDay, type Brand, type Person, type Shot, type SnsCard, type SnsDetail } from "./snsShared";
 
 // SNS 관리 — 그 과 사람만 본다 (시스템 관리자는 전체). 만들기·고치기는 과원 누구나, 확정·로고는 과장·부과장
 export const canSeeSns = (u: SessionUser, teamId: unknown) => isActive(u) && (u.role === "admin" || inTeam(u, String(teamId)));
@@ -24,12 +26,12 @@ export async function snsTeam(u: SessionUser, asked?: string | null): Promise<st
 const iso = (d: any) => (d ? new Date(d).toISOString() : null);
 export const cardOf = (d: any): SnsCard => ({
   id: String(d._id), title: d.title, cover: d.cover ?? "", status: d.status, asked: d.status === "draft" && !!d.askedAt, count: d.photos?.length ?? 0,
-  by: d.createdBy?.name ?? "", updatedAt: iso(d.updatedAt)!, postedAt: iso(d.postedAt), link: d.link ?? "",
+  by: d.createdBy?.name ?? "", updatedAt: iso(d.updatedAt)!, postedAt: iso(d.postedAt), postedBy: d.postedBy?.name ?? "", planOn: d.planOn ?? "", owner: d.owner?.name || d.createdBy?.name || "", link: d.link ?? "",
 });
 export const detailOf = (d: any, u: SessionUser): SnsDetail => ({
   ...cardOf(d), teamId: String(d.teamId), look: cleanLook(d.look), photos: (d.photos ?? []).map(shotOf), caption: d.caption ?? "", rev: d.rev, logo: d.logo ?? "", purged: !!d.purgedAt,
   consent: d.consent ? { name: d.consent.name ?? "", at: iso(d.consent.at)! } : null, approved: d.approvedBy ? { name: d.approvedBy.name ?? "", at: iso(d.approvedBy.at)! } : null,
-  canApprove: canLeadSns(u, d.teamId), canDelete: canDelete(u, d),
+  canApprove: canLeadSns(u, d.teamId), canDelete: canDelete(u, d), ownerId: String(d.owner?.by ?? d.createdBy?._id ?? ""),
 });
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const shotOf = (p: any): Shot => ({ pathname: p.pathname, src: p.src ?? "", mode: p.mode === "fill" || p.mode === "fit" ? p.mode : "auto", x: num(p.x, 0, 1, 0.5), y: num(p.y, 0, 1, 0.5), zoom: num(p.zoom, 1, 3, 1) });
@@ -71,10 +73,36 @@ export async function deleteFiles(paths: string[]) {
 
 /** 올린 지 30일 지난 게시물의 사진 파일 정리 — 작은 표지·글·링크는 남긴다 (30분 크론) */
 export async function purgeSns() {
-  const list: any[] = await SnsPost.find({ status: "posted", purgedAt: null, postedAt: { $lte: new Date(Date.now() - KEEP_POSTED * 86_400_000) } }).select("files").limit(20).lean();
+  const cut = new Date(Date.now() - KEEP_POSTED * 86_400_000);
+  const list: any[] = await SnsPost.find({ status: "posted", purgedAt: null, $or: [{ markedAt: { $ne: null, $lte: cut } }, { markedAt: null, postedAt: { $lte: cut } }] }).select("files").limit(20).lean();
   let n = 0;
   for (const d of list) {
     try { await deleteFiles(d.files ?? []); await SnsPost.updateOne({ _id: d._id }, { $set: { purgedAt: new Date(), files: [] } }, { timestamps: false }); n++; } catch (e) { console.error("[sns] 사진 정리 실패:", e); }
+  }
+  return n;
+}
+
+/** 올릴 사람으로 고를 수 있는 사람 — 그 과의 활동 중인 사람 */
+export async function snsPeople(teamId: unknown): Promise<Person[]> {
+  return ((await User.find({ teamId, status: "active" }).select("name").sort({ name: 1 }).lean()) as any[]).map((p) => ({ id: String(p._id), name: p.name }));
+}
+
+export const REMIND_HOUR = 9;
+/** 오늘 올리기로 한 게시물 — 올릴 사람에게 아침 9시 뒤 한 번 (30분 크론) */
+export async function sendSnsReminders(now = new Date()) {
+  const today = kstDay(now), hour = new Date(+now + 9 * 3600_000).getUTCHours();
+  if (hour < REMIND_HOUR || hour >= 21) return 0;
+  const list: any[] = await SnsPost.find({ planOn: today, status: { $ne: "posted" }, remindedOn: { $ne: today } }).select("title status teamId createdBy owner").lean();
+  let n = 0;
+  for (const d of list) {
+    const claim = await SnsPost.updateOne({ _id: d._id, planOn: today, status: { $ne: "posted" }, remindedOn: { $ne: today } }, { $set: { remindedOn: today } }, { timestamps: false });
+    if (!claim.modifiedCount) continue;
+    // 올릴 사람이 과를 옮겼거나 쉬고 있으면 과장·부과장에게
+    const who = String(d.owner?.by ?? d.createdBy);
+    let to: string[] = (await User.exists({ _id: who, status: "active", $or: [{ teamId: d.teamId }, { role: "admin" }] })) ? [who] : [];
+    if (!to.length) to = ((await User.find({ teamId: d.teamId, status: "active", role: { $in: ["leader", "vice_leader"] } }).select("_id").lean()) as any[]).map((x) => String(x._id));
+    await notify(to, { type: "sns", title: `📸 오늘 SNS에 올리는 날 — ${d.title}`, body: d.status === "ready" ? "확정된 게시물이에요. 사진을 저장해서 올리고 [인스타에 올렸어요]를 눌러 주세요." : "아직 확정 전이에요. 마무리하고 확정을 받아 주세요.", link: `/sns/${d._id}` });
+    n++;
   }
   return n;
 }

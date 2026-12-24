@@ -10,7 +10,7 @@ import { autoCompletePastTasks } from "@/lib/autoDone";
 import { sendTeamBriefs, waitForBriefTime } from "@/lib/teamBrief";
 import { sendAnnouncements } from "@/lib/announce";
 import { purgeDecks } from "@/lib/decks";
-import { purgeSns } from "@/lib/sns";
+import { purgeSns, sendSnsReminders } from "@/lib/sns";
 import { claimDailyRun, runDailyJobs } from "@/lib/dailyJobs";
 
 export const maxDuration = 300; // 8:57 실행분이 9시까지 기다릴 수 있게
@@ -48,6 +48,7 @@ export async function GET(req: Request) {
   const autoDone = await autoCompletePastTasks(); // 밤(KST 0~6시) — 어제까지 끝난 확정 일정 자동 완료
   const announce = await sendAnnouncements().catch((e) => ({ error: String(e?.message ?? e) })); // 새 기능 안내 — 사람마다 한 번
   const decks = await purgeDecks().catch((e) => ({ error: String(e?.message ?? e) })); // 기한 지난 발표 자료 지우기
+  const snsToday = await sendSnsReminders().catch((e) => ({ error: String(e?.message ?? e) })); // 오늘 올리기로 한 SNS 게시물 — 올릴 사람에게
   const sns = await purgeSns().catch((e) => ({ error: String(e?.message ?? e) })); // 올린 지 30일 지난 SNS 사진 파일 지우기
-  return json({ ok: true, announce, decks, sns, teamBriefings: morning, daily, autoDone, eveningBriefs: eve, wrapPrompts: wrap, meetingReminders: meet, checkupReminders: checkups, weeklyChecks: week, minutesPrompts: minutesAsk, minutesGuides: minutesGuide });
+  return json({ ok: true, announce, decks, sns, snsToday, teamBriefings: morning, daily, autoDone, eveningBriefs: eve, wrapPrompts: wrap, meetingReminders: meet, checkupReminders: checkups, weeklyChecks: week, minutesPrompts: minutesAsk, minutesGuides: minutesGuide });
 }

@@ -8,7 +8,7 @@ import { useAutoRefresh } from "@/components/useAutoRefresh";
 import { photoUrl, PHOTO_EDGE, resizeImage } from "@/lib/imageResize";
 import { saveFile, saveFiles } from "@/lib/saveFile";
 import { drawShot, fitsAll, getBitmap, loadLogo, newCanvas, photoRect, toJpg, type Logo } from "@/lib/snsDraw";
-import { captionIdea, KEEP_POSTED, MAX_CAPTION, MAX_SHOTS, snsPhoto, type Brand, type Idea, type Look, type Shot, type SnsDetail } from "@/lib/snsShared";
+import { captionIdea, dayName, isDay, KEEP_POSTED, kstDay, MAX_CAPTION, MAX_SHOTS, snsPhoto, type Brand, type Idea, type Look, type Person, type Shot, type SnsDetail } from "@/lib/snsShared";
 import { zip } from "@/lib/zip";
 import LookFields, { Chips } from "./LookFields";
 import PhotoPicker from "./PhotoPicker";
@@ -16,7 +16,7 @@ import "./sns.css";
 
 type Edit = { title: string; look: Look; photos: Shot[]; caption: string };
 const editOf = (p: SnsDetail): Edit => ({ title: p.title, look: p.look, photos: p.photos, caption: p.caption });
-const md = (iso: string) => new Date(iso).toLocaleDateString("ko-KR", { month: "long", day: "numeric", timeZone: "Asia/Seoul" });
+const md = (iso: string) => dayName(kstDay(iso));
 const BADGE = { draft: "만드는 중", ready: "올릴 준비 됨", posted: "올림" };
 
 export default function SnsEditor({ id, from }: { id: string; from: string }) {
@@ -24,6 +24,7 @@ export default function SnsEditor({ id, from }: { id: string; from: string }) {
   const [logo, setLogo] = useState<Logo | null>(null), [sel, setSel] = useState(0), [adjust, setAdjust] = useState(false), [ratio, setRatio] = useState(1);
   const [fail, setFail] = useState(""), [err, setErr] = useState(""), [note, setNote] = useState(""), [say, setSay] = useState(""), [state, setState] = useState<"" | "saving" | "stale" | "error">("");
   const [ideas, setIdeas] = useState<Idea[]>([]), [picker, setPicker] = useState(false), [made, setMade] = useState<{ blob: Blob; name: string; url: string }[]>([]), [phone, setPhone] = useState(false), [url, setUrl] = useState(""), [agree, setAgree] = useState<boolean | null>(null), [sent, setSent] = useState<number[]>([]);
+  const [people, setPeople] = useState<Person[]>([]), [on, setOn] = useState(""), [planIn, setPlanIn] = useState<string | null>(null);
   const now = useRef<{ post: SnsDetail | null; edit: Edit | null; dirty: boolean; run: Promise<boolean> | null; timer: number; busy: boolean }>({ post: null, edit: null, dirty: false, run: null, timer: 0, busy: false }).current;
   const host = useRef<HTMLDivElement>(null), mini = useRef<HTMLDivElement>(null), file = useRef<HTMLInputElement>(null), bmp = useRef<{ path: string; b: ImageBitmap } | null>(null), drag = useRef<{ x: number; y: number } | null>(null), turn = useRef(0), nth = useRef(0), began = useRef(false);
   const confirm = useConfirm(), router = useRouter();
@@ -35,6 +36,8 @@ export default function SnsEditor({ id, from }: { id: string; from: string }) {
       if (!r.ok) { setFail(d.error); return; }
       setBrand((b) => (b && JSON.stringify(b) === JSON.stringify(d.brand) ? b : d.brand));
       if (force || !now.post || (!now.dirty && !now.run && !now.busy && d.post.rev !== now.post.rev)) { now.dirty = false; take(d.post, true); }
+      else if (!now.run && !now.busy && d.post.rev === now.post.rev && JSON.stringify(d.post) !== JSON.stringify(now.post)) take(d.post, false); // 올릴 날처럼 내용 밖의 것만 바뀜
+      setPeople(d.people ?? []);
       setFail("");
     } catch { if (!now.post) setFail("불러오지 못했어요. 인터넷 연결을 확인해 주세요."); }
   }, [id, now, take]);
@@ -142,7 +145,7 @@ export default function SnsEditor({ id, from }: { id: string; from: string }) {
     try {
       const r = await fetch(`/api/sns/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, rev: now.post!.rev }) }), d = await r.json();
       if (!r.ok) { setErr(d.error); if (r.status === 409) setState("stale"); return; }
-      take(d.post, true); setNote(done);
+      take(d.post, true); setOn(""); setUrl(""); setNote(done);
     } catch { setErr("하지 못했어요. 인터넷 연결을 확인해 주세요."); } finally { now.busy = false; }
   }
 
@@ -169,6 +172,8 @@ export default function SnsEditor({ id, from }: { id: string; from: string }) {
 
   if (fail) return <div className="card sns-none"><p>{fail}</p><Link className="btn btn-line btn-sm" href="/sns">SNS 관리로</Link></div>;
   if (!post || !edit || !brand) return <p className="muted-note">불러오는 중…</p>;
+  const day = on || (post.postedAt ? kstDay(post.postedAt) : kstDay());
+  const plan = (d: string, owner: string) => act({ action: "plan", on: d, owner });
   const locked = post.status !== "draft", n = edit.photos.length, tags = (edit.caption.match(/#[^\s#]+/g) ?? []).length;
   const box = photoRect(edit.look, 1080, edit.look.ratio === "1:1" ? 1080 : edit.look.ratio === "4:5" ? 1350 : 1920), whole = !!shot && fitsAll(shot, ratio, box.w / box.h);
   return (
@@ -238,6 +243,15 @@ export default function SnsEditor({ id, from }: { id: string; from: string }) {
               : <button type="button" className="btn btn-primary btn-lg" disabled={!n || !post.consent || !!say || post.asked} onClick={() => act({ action: "ask" }, "과장·부과장에게 확인을 부탁했어요.")}>{post.asked ? "확인 기다리는 중" : "과장님께 확인 부탁하기"}</button>}
           </section>}
 
+          {post.status !== "posted" && <section className="card"><h2>올릴 날</h2>
+            <div className="sns-two">
+              <div className="field"><label htmlFor="sns-plan">날짜</label><input id="sns-plan" type="date" min={kstDay()} value={planIn ?? post.planOn} disabled={!!say} onBlur={() => setPlanIn(null)} onChange={(e) => { const v = e.target.value; setPlanIn(v); if (isDay(v) && v >= kstDay()) plan(v, post.ownerId).finally(() => setPlanIn(null)); }} /></div>
+              <div className="field"><label htmlFor="sns-owner">올릴 사람</label><select id="sns-owner" value={post.ownerId} disabled={!!say} onChange={(e) => plan(post.planOn, e.target.value)}>{!people.some((p) => p.id === post.ownerId) && <option value={post.ownerId}>{post.owner || "고르기"}</option>}{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+            </div>
+            <p className="sns-hint">{!post.planOn ? "정해 두면 달력에 보이고, 그날 아침 9시쯤 올릴 사람에게 텔레그램으로 알려 줘요." : post.planOn < kstDay() ? "예정일이 지났어요. 날짜를 다시 정하거나, 올렸으면 [인스타에 올렸어요]를 눌러 주세요." : `${dayName(post.planOn)} · ${post.owner} 님이 올려요.`}</p>
+            {post.planOn && <button type="button" className="btn btn-ghost btn-sm" onClick={() => plan("", post.ownerId)}>날짜 비우기</button>}
+          </section>}
+
           {locked && <section className="card"><h2>저장해서 올리기</h2>
             {post.approved && <p className="sns-hint">{post.approved.name} 확정 · {md(post.approved.at)}</p>}
             {!gone && <>
@@ -250,8 +264,10 @@ export default function SnsEditor({ id, from }: { id: string; from: string }) {
               {!!made.length && <ul className="sns-made">{made.map((m) => <li key={m.name}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={m.url} alt={m.name} /></li>)}</ul>}
               {phone && !!made.length && <p className="sns-hint">저장 창이 안 열리면 사진을 길게 눌러 저장해 주세요.</p>}
             </>}
+            {post.postedAt && <p className="sns-hint">{md(post.postedAt)} 올림{post.postedBy && ` · ${post.postedBy}`}</p>}
+            <div className="field"><label htmlFor="sns-on">올린 날</label><input id="sns-on" type="date" max={kstDay()} value={day} onChange={(e) => setOn(e.target.value)} /></div>
             <div className="field"><label htmlFor="sns-link">인스타 게시물 주소 (선택)</label><input id="sns-link" inputMode="url" value={url || post.link} placeholder="https://www.instagram.com/p/…" onChange={(e) => setUrl(e.target.value)} /></div>
-            <button type="button" className="btn btn-line sns-wide" disabled={post.status === "posted" && (!url || url === post.link)} onClick={async () => { if (post.status === "ready" && !(await confirm({ title: "올린 게시물로 옮기기", message: `사진 파일은 ${KEEP_POSTED}일 뒤 저절로 지워져요. 필요한 사진은 먼저 저장해 두세요.`, confirmText: "올렸어요" }))) return; act({ action: "posted", link: url || post.link }, post.status === "posted" ? "주소를 저장했어요." : `올린 게시물로 옮겼어요. 사진 파일은 ${KEEP_POSTED}일 뒤 정리돼요.`); }}>{post.status === "posted" ? "주소 저장" : "인스타에 올렸어요"}</button>
+            <button type="button" className="btn btn-line sns-wide" disabled={post.status === "posted" && (!url || url === post.link) && day === kstDay(post.postedAt!)} onClick={async () => { if (post.status === "ready" && !(await confirm({ title: "올린 게시물로 옮기기", message: `${dayName(day)}에 올린 것으로 기록해요. 사진 파일은 ${KEEP_POSTED}일 뒤 저절로 지워져요. 필요한 사진은 먼저 저장해 두세요.`, confirmText: "올렸어요" }))) return; act({ action: "posted", link: url || post.link, on: day }, post.status === "posted" ? "고쳤어요." : `올린 게시물로 옮겼어요. 사진 파일은 ${KEEP_POSTED}일 뒤 정리돼요.`); }}>{post.status === "posted" ? "날짜·주소 저장" : "인스타에 올렸어요"}</button>
             {post.status === "posted" && !gone && <button type="button" className="btn btn-ghost sns-wide" onClick={() => act({ action: "unpost" }, "올릴 준비 됨으로 되돌렸어요.")}>아직 안 올렸어요</button>}
             {post.status === "ready" && <button type="button" className="btn btn-ghost sns-wide" onClick={async () => { if (await confirm({ title: "다시 고치기", message: "확정이 풀려서 고친 뒤 다시 확정해야 해요.", confirmText: "고치기" })) act({ action: "reopen" }); }}>고치기</button>}
           </section>}

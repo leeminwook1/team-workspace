@@ -6,12 +6,13 @@ import { Icon } from "@/components/icons";
 import { ModalClose } from "@/components/ModalClose";
 import { useAutoRefresh } from "@/components/useAutoRefresh";
 import { photoUrl } from "@/lib/imageResize";
-import type { Brand, Idea, SnsCard } from "@/lib/snsShared";
+import { dayName, kstDay, type Brand, type Idea, type SnsCard } from "@/lib/snsShared";
 import BrandModal from "./BrandModal";
+import SnsCalendar from "./SnsCalendar";
 import "./sns.css";
 
 type Data = { posts: SnsCard[]; brand: Brand; depts: { id: string; name: string }[] };
-const md = (iso: string) => new Date(iso).toLocaleDateString("ko-KR", { month: "long", day: "numeric", timeZone: "Asia/Seoul" });
+const md = (iso: string) => dayName(kstDay(iso));
 const SECTIONS: { title: string; of: (p: SnsCard) => boolean }[] = [
   { title: "확인 기다리는 중", of: (p) => p.asked },
   { title: "올릴 준비 됨", of: (p) => p.status === "ready" },
@@ -21,7 +22,7 @@ const SECTIONS: { title: string; of: (p: SnsCard) => boolean }[] = [
 
 export default function SnsBoard() {
   const [data, setData] = useState<Data | null>(null), [ideas, setIdeas] = useState<Idea[]>([]), [team, setTeam] = useState("");
-  const [err, setErr] = useState(""), [make, setMake] = useState<Idea | "new" | null>(null), [brand, setBrand] = useState(false);
+  const [err, setErr] = useState(""), [make, setMake] = useState<Idea | "new" | null>(null), [brand, setBrand] = useState(false), [cal, setCal] = useState(false);
   const load = useCallback(async () => {
     try {
       const r = await fetch(`/api/sns?team=${team}`, { cache: "no-store" }), d = await r.json();
@@ -48,6 +49,8 @@ export default function SnsBoard() {
           <button type="button" className="card" onClick={() => setMake("new")}><Icon name="plus" /><span><b>새 게시물 만들기</b><small>사진 고르기 → 꾸미기 → 확정 → 저장</small></span></button>
           <button type="button" className="card" onClick={() => setBrand(true)}><Icon name="gear" /><span><b>로고·기본 모양</b><small>{data.brand.logo ? "우리 과 로고를 쓰고 있어요" : "지금은 과 이름으로 만든 임시 로고예요"}</small></span></button>
         </div>
+        <div className="seg sns-tabs" role="group" aria-label="보기"><button type="button" className={cal ? "" : "on"} aria-pressed={!cal} onClick={() => setCal(false)}>목록</button><button type="button" className={cal ? "on" : ""} aria-pressed={cal} onClick={() => setCal(true)}>달력</button></div>
+        {cal ? <SnsCalendar key={data.brand.teamId} team={data.brand.teamId} /> : <>
         {!!fresh.length && <section className="sns-sec">
           <h2>이 사진들 어때요?</h2>
           <ul className="sns-ideas">{fresh.map(({ i, best, left }) => {
@@ -67,11 +70,12 @@ export default function SnsBoard() {
             <Link href={`/sns/${p.id}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <span className="cover">{p.cover ? <img src={p.cover} alt="" /> : <Icon name="image" />}</span>
-              <span className="txt"><b>{p.title}</b><small>사진 {p.count}장 · {p.by}</small><small>{p.postedAt ? `${md(p.postedAt)} 올림` : `${md(p.updatedAt)} 고침`}</small></span>
+              <span className="txt"><b>{p.title}</b><small>사진 {p.count}장 · {p.by}</small>{p.postedAt ? <small>{md(p.postedAt)} 올림{p.postedBy && ` · ${p.postedBy}`}</small> : p.planOn ? <small className={p.planOn < kstDay() ? "late" : "due"}>{dayName(p.planOn)} {p.planOn < kstDay() ? "예정일 지남" : "예정"} · {p.owner}</small> : <small>{md(p.updatedAt)} 고침</small>}</span>
             </Link>
             {p.link && <a className="insta" href={p.link} target="_blank" rel="noreferrer">인스타 보기</a>}
           </li>)}</ul>
         </section>; })}
+        </>}
       </>}
       {make && data && <NewModal idea={make === "new" ? null : make} team={data.brand.teamId} onClose={() => setMake(null)} />}
       {brand && data && <BrandModal brand={data.brand} onClose={() => setBrand(false)} onChange={load} />}

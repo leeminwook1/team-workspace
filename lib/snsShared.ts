@@ -43,17 +43,25 @@ export function cleanLook(v: any, base: Look = DEFAULT): Look {
 /** mode — auto면 가로 사진은 여백을 두고 나머지는 채운다. x·y(0~1)는 채울 때 보일 자리 */
 export type Shot = { pathname: string; src: string; mode: "auto" | "fill" | "fit"; x: number; y: number; zoom: number };
 export type SnsStatus = "draft" | "ready" | "posted";
-export type SnsCard = { id: string; title: string; cover: string; status: SnsStatus; asked: boolean; count: number; by: string; updatedAt: string; postedAt: string | null; link: string };
+export type SnsCard = { id: string; title: string; cover: string; status: SnsStatus; asked: boolean; count: number; by: string; updatedAt: string; postedAt: string | null; postedBy: string; planOn: string; owner: string; link: string };
 export type SnsDetail = SnsCard & {
   teamId: string; look: Look; photos: Shot[]; caption: string; rev: number; logo: string; purged: boolean;
-  consent: { name: string; at: string } | null; approved: { name: string; at: string } | null; canApprove: boolean; canDelete: boolean;
+  consent: { name: string; at: string } | null; approved: { name: string; at: string } | null; canApprove: boolean; canDelete: boolean; ownerId: string;
 };
+export type Person = { id: string; name: string };
 export type Brand = { teamId: string; teamName: string; logo: string; look: Look; tags: string; canEdit: boolean };
 /** 과제에서 고를 사진 묶음 — used: 이미 다른 게시물에 쓴 사진 */
 export type Idea = { id: string; title: string; place: string; date: string; photos: { pathname: string; who: string; best: boolean; used: boolean }[] };
 
 export const snsPhoto = (pathname: string, thumb = false) => `/api/sns/photo?p=${encodeURIComponent(pathname)}${thumb ? "&s=thumb" : ""}`;
 export const instaLink = (v: unknown) => { try { const u = new URL(String(v).trim()); return u.protocol === "https:" && /^(www\.)?instagram\.com$/.test(u.hostname) && u.pathname.length > 1 ? `https://www.instagram.com${u.pathname}`.slice(0, 300) : null; } catch { return null; } };
+
+// ── 날짜 (한국 시각 YYYY-MM-DD)
+export const kstDay = (d: string | number | Date = Date.now()) => new Date(+new Date(d) + 9 * 3600_000).toISOString().slice(0, 10);
+export const isDay = (v: unknown): v is string => typeof v === "string" && /^20\d\d-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
+export const dayGap = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+/** "12월 24일" — 올해가 아니면 연도까지 */
+export const dayName = (day: string) => { const [y, m, d] = day.split("-").map(Number); return `${y === Number(kstDay().slice(0, 4)) ? "" : `${y}년 `}${m}월 ${d}일`; };
 
 /** 해시태그 정리 — 띄어쓰기로 나누고 겹치는 것은 뺀다 */
 export const tagList = (s: string) => Array.from(new Set(s.split(/[\s,#]+/).map((t) => t.replace(new RegExp("[^\\p{L}\\p{N}_]", "gu"), "")).filter(Boolean))).map((t) => `#${t}`);

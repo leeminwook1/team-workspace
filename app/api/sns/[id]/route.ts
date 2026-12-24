@@ -3,8 +3,8 @@ import { User } from "@/models/User";
 import { json } from "@/lib/api";
 import { touchChanged } from "@/lib/changes";
 import { notify } from "@/lib/notify";
-import { brandOf, canLeadSns, cleanShots, deleteFiles, detailOf, openPost } from "@/lib/sns";
-import { cleanLook, instaLink, MAX_CAPTION } from "@/lib/snsShared";
+import { brandOf, canLeadSns, cleanShots, deleteFiles, detailOf, openPost, REMIND_HOUR, snsPeople } from "@/lib/sns";
+import { cleanLook, instaLink, isDay, kstDay, MAX_CAPTION } from "@/lib/snsShared";
 
 export const dynamic = "force-dynamic";
 type P = { params: { id: string } };
@@ -13,7 +13,7 @@ const STALE = "그 사이 다른 사람이 고쳤어요. 새 내용을 확인한
 export async function GET(_: Request, { params }: P) {
   const { user, post, error } = await openPost(params.id);
   if (error) return error;
-  return json({ post: detailOf(post, user), brand: await brandOf(String(post.teamId), user) });
+  return json({ post: detailOf(post, user), brand: await brandOf(String(post.teamId), user), people: await snsPeople(post.teamId) });
 }
 
 // PUT { rev, title, look, photos, caption, cover } — 만드는 중인 게시물 저장
@@ -41,12 +41,25 @@ export async function PUT(req: Request, { params }: P) {
   return json({ post: detailOf(d, user) });
 }
 
-// PATCH { action, rev } — consent(on) · ask · approve · reopen · posted(link) · unpost
+// PATCH { action, rev } — consent(on) · ask · approve · reopen · posted(link, on) · unpost · plan(on, owner)
 export async function PATCH(req: Request, { params }: P) {
   const { user, post, error } = await openPost(params.id);
   if (error) return error;
   const b = await req.json().catch(() => null), now = new Date(), me = { by: user.id, name: user.name ?? "", at: now };
   const lead = canLeadSns(user, post.teamId), link = `/sns/${post._id}`, maker = String(post.createdBy?._id ?? "");
+  if (b?.action === "plan") { // 올릴 날·올릴 사람 — 내용이 아니므로 확정은 풀리지 않는다
+    const on = b.on || "", today = kstDay(), id = String(b.owner ?? "");
+    if (on && (!isDay(on) || (on < today && on !== post.planOn))) return json({ error: "오늘이나 앞으로의 날짜를 골라 주세요." }, 400);
+    const who = (await snsPeople(post.teamId)).find((p) => p.id === id) ?? (id === maker ? { id, name: post.createdBy?.name ?? "" } : null);
+    if (!who) return json({ error: "올릴 사람을 다시 골라 주세요. 우리 과 사람만 고를 수 있어요." }, 400);
+    const late = on === today && new Date(+now + 9 * 3600_000).getUTCHours() >= REMIND_HOUR; // 오늘 아침 알림 때가 지났으면 보내지 않는다
+    const moved = on !== (post.planOn ?? "") || who.id !== String(post.owner?.by ?? maker);
+    const p: any = await SnsPost.findOneAndUpdate({ _id: post._id, status: { $ne: "posted" } }, { $set: { planOn: on, owner: { by: who.id, name: who.name }, ...(moved ? { remindedOn: late ? on : "" } : {}) } }, { new: true, timestamps: false }).populate("createdBy", "name").lean();
+    if (!p) return json({ error: STALE }, 409);
+    await touchChanged("sns");
+    if (on && moved && who.id !== user.id) await notify([who.id], { type: "sns", title: `📸 SNS 올릴 날이 정해졌어요 — ${p.title}`, body: `${Number(on.slice(5, 7))}월 ${Number(on.slice(8))}일에 올려 주세요.${late ? "" : " 그날 아침에 다시 알려 드릴게요."}`, link });
+    return json({ post: detailOf(p, user) });
+  }
   let from: string, set: Record<string, unknown>;
   switch (b?.action) {
     case "consent": from = "draft"; set = { consent: b.on ? me : null, askedAt: null }; break;
@@ -60,12 +73,15 @@ export async function PATCH(req: Request, { params }: P) {
     case "reopen": from = "ready"; set = { status: "draft", approvedBy: null, logo: "" }; break;
     case "unpost": // 잘못 누른 올림 되돌리기 — 사진 파일이 남아 있을 때만
       if (post.purgedAt) return json({ error: "사진 파일이 정리돼서 되돌릴 수 없어요." }, 400);
-      from = "posted"; set = { status: "ready", postedAt: null }; break;
+      from = "posted"; set = { status: "ready", postedAt: null, markedAt: null, postedBy: null }; break;
     case "posted": {
       const url = b.link ? instaLink(b.link) : "";
       if (url === null) return json({ error: "인스타그램 게시물 주소(https://www.instagram.com/…)를 넣어 주세요." }, 400);
-      from = post.status === "posted" ? "posted" : "ready"; // 올린 뒤에도 주소는 고칠 수 있다
-      set = { status: "posted", link: url, postedAt: post.postedAt ?? now };
+      const today = kstDay(), on = b.on || (post.postedAt ? kstDay(post.postedAt) : today);
+      if (!isDay(on) || on > today) return json({ error: "올린 날은 오늘이나 지난 날짜로 골라 주세요." }, 400);
+      from = post.status === "posted" ? "posted" : "ready"; // 올린 뒤에도 날짜·주소는 고칠 수 있다
+      const at = post.postedAt && kstDay(post.postedAt) === on ? post.postedAt : on === today ? now : new Date(`${on}T12:00:00+09:00`);
+      set = { status: "posted", link: url, postedAt: at, ...(from === "ready" ? { markedAt: now, postedBy: { by: user.id, name: user.name ?? "" } } : {}) };
       break;
     }
     default: return json({ error: "잘못된 요청입니다." }, 400);

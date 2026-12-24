@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   const teamId = await snsTeam(user, new URL(req.url).searchParams.get("team"));
   if (!teamId) return json({ error: NO_TEAM }, 403);
   const [list, brand] = await Promise.all([
-    SnsPost.find({ teamId }).select("title cover status askedAt photos.pathname createdBy updatedAt postedAt link").sort({ updatedAt: -1 }).limit(200).populate("createdBy", "name").lean(),
+    SnsPost.find({ teamId }).select("title cover status askedAt photos.pathname createdBy updatedAt postedAt postedBy planOn owner link").sort({ updatedAt: -1 }).limit(200).populate("createdBy", "name").lean(),
     brandOf(teamId, user),
   ]);
   return json({ posts: (list as any[]).map(cardOf), brand, depts: user.role === "admin" ? (await getDepts()).map((d) => ({ id: d.id, name: d.name })) : [] });
