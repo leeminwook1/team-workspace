@@ -6,10 +6,10 @@ import { badId, json, requireActiveUser } from "./api";
 import { blobEnabled } from "./assignmentPhotos";
 import { notify } from "./notify";
 import { isActive, inTeam, isDeptHead, type SessionUser } from "./permissions";
-import type { DeckItem, DeckLive } from "./deckShared";
+import type { DeckHost, DeckItem, DeckLive } from "./deckShared";
 
 // 발표 자료 — 그 과 사람만 본다 (다른 과·부장단에게도 보이지 않음. 시스템 관리자는 전체)
-const LIVE_MS = 45_000;
+export const LIVE_MS = 45_000;
 
 export const canSeeDeck = (u: SessionUser, d: any) => isActive(u) && (u.role === "admin" || inTeam(u, String(d.teamId)));
 /** 지우기·보관·알리기 — 올린 사람과 그 과 과장 */
@@ -21,14 +21,17 @@ export const aliveDecks = () => ({ ready: true, $or: [{ expiresAt: null }, { exp
 
 export function liveOf(d: any): DeckLive {
   const l = d.live;
+  if (d.host?.by && String(d.host.by) !== String(l?.by)) return null; // 발표자를 새로 정하면 앞사람의 발표는 끝난다
   return l?.at && Date.now() - +new Date(l.at) < LIVE_MS ? { by: String(l.by), name: l.name ?? "", page: l.page ?? 0 } : null;
 }
+
+export const hostOf = (d: any): DeckHost => (d.host?.by ? { by: String(d.host.by), name: d.host.name ?? "", at: new Date(d.host.at).toISOString() } : null);
 
 export function deckItem(d: any, u: SessionUser): DeckItem {
   return {
     id: String(d._id), title: d.title, kind: d.kind, pages: (d.pages ?? []).map((p: any) => ({ w: p.w, h: p.h, size: p.size })), parts: (d.parts ?? []).length,
     size: d.size ?? 0, cover: d.cover ?? "", by: d.createdBy?.name ?? "", mine: String(d.createdBy?._id ?? d.createdBy) === u.id, canManage: canManageDeck(u, d),
-    teamId: String(d.teamId), createdAt: new Date(d.createdAt).toISOString(), expiresAt: d.expiresAt ? new Date(d.expiresAt).toISOString() : null, live: liveOf(d),
+    teamId: String(d.teamId), createdAt: new Date(d.createdAt).toISOString(), expiresAt: d.expiresAt ? new Date(d.expiresAt).toISOString() : null, live: liveOf(d), host: hostOf(d),
   };
 }
 
@@ -71,6 +74,12 @@ export async function purgeDecks() {
   let n = 0;
   for (const d of list) if (await removeDeck(d)) n++;
   return n;
+}
+
+/** 발표자로 고를 수 있는 사람 — 그 과의 활동 중인 사람 (관리자가 고르면 본인도) */
+export async function deckPeople(d: any, u: SessionUser, only?: string): Promise<{ id: string; name: string }[]> {
+  const list: any[] = await User.find({ status: "active", $or: [{ teamId: d.teamId }, { _id: u.id }], ...(only ? { $and: [{ _id: only }] } : {}) }).select("name").sort({ name: 1 }).lean();
+  return list.map((p) => ({ id: String(p._id), name: p.name }));
 }
 
 export async function notifyDeck(d: any, u: SessionUser) {

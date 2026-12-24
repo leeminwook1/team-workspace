@@ -16,6 +16,7 @@ const DeckSchema = new Schema(
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
     // 같이 보기 — 발표자가 15초마다 알려 오고, 45초 넘게 소식이 없으면 끝난 것으로 본다
     live: { type: { _id: false, by: Schema.Types.ObjectId, name: String, page: Number, at: Date }, default: null },
+    host: { type: { _id: false, by: Schema.Types.ObjectId, name: String, at: Date }, default: null }, // 정해 둔 발표자
   },
   { timestamps: true }
 );

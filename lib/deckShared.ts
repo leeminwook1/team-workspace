@@ -1,3 +1,5 @@
+import { FRAME } from "./deckFrame";
+
 // 발표 자료 — 화면·서버가 함께 쓰는 값
 
 export const PART = 2 * 1024 * 1024; // 한 번에 올리고 받는 크기 (저장소 요청 횟수를 아끼려고 쪽마다가 아니라 묶어서)
@@ -7,10 +9,14 @@ export const MAX_TEAM = 200 * 1024 * 1024; // 과마다 — 저장소 전체 1GB
 export const KEEP_DAYS = 7;
 
 export type DeckPage = { w: number; h: number; size: number };
+/** 같이 보기의 page — PDF는 쪽 번호, HTML은 장 번호 × STEP + 그 장 안에서 펼친 단계 */
+export const STEP = 1000, MAX_HTML = 500;
 export type DeckLive = { by: string; name: string; page: number } | null;
+/** 정해 둔 발표자 — 있으면 이 사람만 같이 보기를 할 수 있다 */
+export type DeckHost = { by: string; name: string; at: string } | null;
 export type DeckItem = {
   id: string; title: string; kind: "pages" | "html"; pages: DeckPage[]; parts: number; size: number; cover: string;
-  by: string; mine: boolean; canManage: boolean; teamId: string; createdAt: string; expiresAt: string | null; live: DeckLive;
+  by: string; mine: boolean; canManage: boolean; teamId: string; createdAt: string; expiresAt: string | null; live: DeckLive; host: DeckHost;
 };
 
 const CDN = "https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://fonts.googleapis.com https://fonts.gstatic.com";
@@ -22,7 +28,7 @@ const SHIM = `<script>(function(){function S(){var m={};return{getItem:function(
 /** HTML 맨 앞(문서 종류 바로 뒤)에 끼워 넣는다 — 문서 종류보다 앞이면 옛날 방식으로 그려진다 */
 export function withShim(html: string, meta = "") {
   const at = html.match(/^\uFEFF?\s*(?:<!--[\s\S]*?-->\s*)*<!doctype[^>]*>/i)?.[0].length ?? 0;
-  return html.slice(0, at) + meta + SHIM + html.slice(at);
+  return html.slice(0, at) + meta + SHIM + `<script>${FRAME}</script>` + html.slice(at);
 }
 export const htmlMeta = `<meta http-equiv="Content-Security-Policy" content="${HTML_RULES}">`;
 

@@ -11,5 +11,5 @@ export default function DeckPage({ deck, me }: { deck: DeckItem; me: string }) {
   const pages = useMemo(() => (deck.kind === "pages" ? remotePages(deck.id, deck.pages) : undefined), [deck]);
   useEffect(() => { setReady(true); return () => pages?.close(); }, [pages]);
   if (!ready) return null;
-  return <DeckViewer title={deck.title} onClose={() => router.push("/decks")} html={deck.kind === "html" ? `/api/decks/${deck.id}/html` : undefined} pages={pages} live={{ id: deck.id, me, first: deck.live }} />;
+  return <DeckViewer title={deck.title} onClose={() => router.push("/decks")} html={deck.kind === "html" ? `/api/decks/${deck.id}/html?v=2` : undefined} pages={pages} live={{ id: deck.id, me, first: deck.live, host: deck.host, canManage: deck.canManage }} />;
 }

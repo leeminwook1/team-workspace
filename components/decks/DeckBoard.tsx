@@ -78,7 +78,7 @@ export default function DeckBoard() {
               </span>
               <span className="dk-info">
                 <b>{d.title}</b>
-                <small>{data.depts.length > 0 && `${data.depts.find((x) => x.id === d.teamId)?.name ?? ""} · `}{d.by} · {new Date(d.createdAt).toLocaleDateString("ko-KR", { month: "long", day: "numeric", timeZone: "Asia/Seoul" })}{d.kind === "pages" && ` · ${d.pages.length}쪽`}</small>
+                <small>{data.depts.length > 0 && `${data.depts.find((x) => x.id === d.teamId)?.name ?? ""} · `}{d.by} · {new Date(d.createdAt).toLocaleDateString("ko-KR", { month: "long", day: "numeric", timeZone: "Asia/Seoul" })}{d.kind === "pages" && ` · ${d.pages.length}쪽`}{d.host && ` · 발표자 ${d.host.name}`}</small>
                 <small className={d.expiresAt ? "" : "keep"}>{leftText(d.expiresAt)}</small>
               </span>
             </Link>
@@ -122,7 +122,7 @@ function UploadModal({ opened, depts, onClose, onDone }: { opened: Opened; depts
         <div className="field"><label htmlFor="dk-title">제목</label><input id="dk-title" value={title} maxLength={80} disabled={!!say} onChange={(e) => setTitle(e.target.value)} /></div>
         {depts.length > 0 && <div className="field"><label htmlFor="dk-dept">어느 과 자료인가요</label><select id="dk-dept" value={teamId} disabled={!!say} onChange={(e) => setTeamId(e.target.value)}><option value="">골라 주세요</option>{depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>}
         <label className="dk-tell"><input type="checkbox" checked={notify} disabled={!!say} onChange={(e) => setNotify(e.target.checked)} />다 올리면 우리 과에 텔레그램으로 알리기</label>
-        <p className="dk-hint">{opened.kind === "pages" ? `${opened.count}쪽이에요. 원본 대신 가볍게 줄인 그림으로 올라가요.` : "HTML은 각자 넘겨 봐요. 같이 넘기려면 PDF로 올려 주세요."} 우리 과 사람만 볼 수 있고, 7일 뒤 저절로 지워져요.</p>
+        <p className="dk-hint">{opened.kind === "pages" ? `${opened.count}쪽이에요. 원본 대신 가볍게 줄인 그림으로 올라가요.` : "한 장씩 넘기는 HTML은 같이 넘겨 볼 수 있어요. 긴 글처럼 장이 없는 HTML은 각자 봐요."} 우리 과 사람만 볼 수 있고, 7일 뒤 저절로 지워져요.</p>
         {err && <p className="err-msg" role="alert">{err}</p>}
         <div className="modal-actions">
           {!say && <button className="btn btn-ghost" onClick={onClose}>취소</button>}

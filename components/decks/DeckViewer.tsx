@@ -1,8 +1,10 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/ConfirmProvider";
-import type { DeckLive } from "@/lib/deckShared";
+import { STEP, type DeckHost, type DeckLive } from "@/lib/deckShared";
 import type { Pages } from "./file";
+import HostModal from "./HostModal";
+import { useFrame } from "./useFrame";
 import { useLive } from "./useLive";
 import "./decks.css";
 
@@ -10,15 +12,22 @@ type Props = {
   title: string; onClose: () => void;
   html?: string; // HTML 자료의 주소
   pages?: Pages;
-  live?: { id: string; me: string; first: DeckLive }; // 올린 자료일 때만
+  live?: { id: string; me: string; first: DeckLive; host: DeckHost; canManage: boolean }; // 올린 자료일 때만
 };
 const WIDE = 1280; // 휴대폰에서 'PC 화면으로' 볼 때의 폭
 
 /** 자료 보기 — 화면을 가득 채운다 */
 export default function DeckViewer({ title, onClose, html, pages, live: L }: Props) {
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), confirm = useConfirm();
-  const count = pages?.count ?? 0;
-  const [page, setPage] = useState(() => Math.min(Math.max(0, L?.first?.page ?? 0), Math.max(0, count - 1)));
+  const inner = useRef<HTMLIFrameElement>(null);
+  // pos — 서로 주고받는 자리. PDF는 쪽 번호, HTML은 장 × STEP + 펼친 단계
+  const [pos, setPos] = useState(() => { const p = Math.max(0, L?.first?.page ?? 0); return pages ? Math.min(p, Math.max(0, pages.count - 1)) : p; });
+  const frame = useFrame(inner, (p, byUser) => {
+    if (byUser && followRef.current && Math.floor(p / STEP) !== Math.floor((liveRef.current?.page ?? 0) / STEP)) { setFollow(false); setNote("혼자 넘겨 보는 중이에요."); }
+    setPos(p);
+  });
+  const { nav, jump } = frame;
+  const count = pages?.count ?? nav?.n ?? 0, page = pages ? pos : Math.floor(pos / STEP), at = (p: number) => (pages ? p : Math.floor(p / STEP));
   const [shown, setShown] = useState<{ i: number; url: string } | null>(null);
   const [err, setErr] = useState("");
   const [again, setAgain] = useState(0);
@@ -26,8 +35,10 @@ export default function DeckViewer({ title, onClose, html, pages, live: L }: Pro
   const [follow, setFollow] = useState(true);
   const [big, setBig] = useState(false); // 전체 화면
   const [note, setNote] = useState("");
-  const { live, presenting, lost, gone, start, end } = useLive(L && pages ? L.id : null, L?.first ?? null, L?.me ?? "", page);
-  const following = !!live && follow;
+  const [pick, setPick] = useState(false); // 발표자 정하기 창
+  const { live, presenting, host, turn, lost, gone, start, end, applyHost } = useLive(L && (pages || nav) ? L.id : null, L?.first ?? null, L?.host ?? null, L?.me ?? "", pos);
+  const following = !!live && follow, notMe = !!host && host.by !== L?.me;
+  const followRef = useRef(following), liveRef = useRef(live); followRef.current = following; liveRef.current = live;
 
   // 쪽 그림 — 받는 동안 앞 쪽을 그대로 두고, 다음 쪽은 미리 받아 둔다
   useEffect(() => {
@@ -38,28 +49,41 @@ export default function DeckViewer({ title, onClose, html, pages, live: L }: Pro
     return () => { on = false; };
   }, [pages, page, count, again]);
 
-  useEffect(() => { if (following && live) setPage(Math.min(live.page, count - 1)); }, [following, live, count]);
+  const move = useCallback((p: number) => { setPos(p); if (!pages) jump(p); }, [pages, jump]);
+  useEffect(() => { if (following && live && count) move(pages ? Math.min(live.page, count - 1) : live.page); }, [following, live, pages, count, move, nav?.key]);
+  // 발표하던 사람이 새로고침하면 보여 주던 장부터 — 첫 장이 과원에게 나가지 않게
+  const posRef = useRef(pos), onRef = useRef(presenting); posRef.current = pos; onRef.current = presenting;
+  if (html && presenting && !nav) frame.hold.current = true;
+  useEffect(() => { if (nav?.key && onRef.current) jump(posRef.current); }, [nav?.key, jump]);
+  // 보는 동안 발표자로 정해지면 보던 자리에서 이어서 시작한다
+  useEffect(() => {
+    if (!turn) return;
+    if (turn.page !== null) move(turn.page);
+    start(false, turn.page ?? undefined).then((r) => setNote(r.ok ? "발표자가 되었어요. 넘기면 과원 화면도 따라와요." : r.error ?? ""));
+  }, [turn]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (L && frame.none) setNote("쪽을 나누지 않은 HTML이라 각자 넘겨 봐요."); }, [frame.none]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!live) setFollow(true); }, [live]); // 다음 발표는 다시 따라간다
-  useEffect(() => { if (lost) setNote(`${lost} 님이 발표를 넘겨받았어요.`); }, [lost]);
+  useEffect(() => { if (lost) setNote(`${lost} 님이 발표를 이어받았어요.`); }, [lost]);
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(""), 4000); return () => clearTimeout(t); }, [note]);
 
   const go = useCallback((to: number) => {
     const k = Math.min(count - 1, Math.max(0, to));
     if (k === page) return;
     if (following) { setFollow(false); setNote("혼자 넘겨 보는 중이에요."); }
-    setPage(k);
+    setPos(k);
   }, [count, page, following]);
+  const flip = (d: number) => (pages ? go(page + d) : frame.step(d));
 
   useEffect(() => {
-    if (!pages) return;
+    if (!pages && !nav) return;
     const key = (e: KeyboardEvent) => {
       if (document.querySelector(".modal-overlay") || (e.target as HTMLElement)?.tagName === "INPUT") return;
       const d = ["ArrowRight", "ArrowDown", "PageDown", " "].includes(e.key) ? 1 : ["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key) ? -1 : 0;
-      if (d) { e.preventDefault(); go(page + d); } else if (e.key === "Home") go(0); else if (e.key === "End") go(count - 1);
+      if (d) { e.preventDefault(); if (pages) go(page + d); else frame.step(d); } else if (!pages) return; else if (e.key === "Home") go(0); else if (e.key === "End") go(count - 1);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [pages, page, count, go]);
+  }, [pages, page, count, go, nav, frame]);
 
   // 뒤 화면이 같이 움직이지 않게 + 보는 동안 화면이 꺼지지 않게
   useEffect(() => {
@@ -93,6 +117,7 @@ export default function DeckViewer({ title, onClose, html, pages, live: L }: Pro
   async function present() {
     if (presenting) { await end(); setNote("같이 보기를 끝냈어요."); return; }
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+    if (nav && !nav.sure && !(await frame.test())) { setNote("이 HTML은 허브에서 넘길 수 없어 각자 넘겨 봐요."); return; }
     let r = await start();
     if (!r.ok && r.name && await confirm({ title: "발표 넘겨받기", message: `지금 ${r.name} 님이 발표 중이에요. 넘겨받을까요?`, confirmText: "넘겨받기" })) r = await start(true);
     else if (!r.ok && r.name) return;
@@ -118,7 +143,7 @@ export default function DeckViewer({ title, onClose, html, pages, live: L }: Pro
         <button type="button" className="dk-word" onClick={full}>{big ? "전체 화면 끝" : "전체 화면"}</button>
       </header>
       <div ref={stage} className="dk-stage">
-        {html && <iframe title={title} src={html} sandbox="allow-scripts" allow="fullscreen" onLoad={(e) => e.currentTarget.focus()} style={k < 1 ? { width: WIDE, height: box.h / k, transform: `scale(${k})` } : undefined} />}
+        {html && <iframe ref={inner} title={title} src={html} sandbox="allow-scripts" allow="fullscreen" onLoad={(e) => e.currentTarget.focus()} style={k < 1 ? { width: WIDE, height: box.h / k, transform: `scale(${k})` } : undefined} />}
         {pages && (
           <div className="dk-page" style={near ? { touchAction: "auto" } : undefined} onPointerDown={(e) => { touches.current++; down.current = touches.current === 1 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null; }} onPointerUp={up} onPointerCancel={() => { touches.current = 0; down.current = null; }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -130,18 +155,22 @@ export default function DeckViewer({ title, onClose, html, pages, live: L }: Pro
       </div>
       {!bars && <button type="button" className="dk-show" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : setBars(true))} aria-label="메뉴 보기">{big ? "✕" : "메뉴"}</button>}
       {(note || gone) && <p className="dk-note" role="status">{gone ? "이 자료는 지워졌어요." : note}</p>}
-      {live && !follow && <button type="button" className="dk-follow" onClick={() => setFollow(true)}>{live.name} 님 화면 따라가기 ({live.page + 1}쪽)</button>}
-      {pages && (
+      {live && !follow && <button type="button" className="dk-follow" onClick={() => { setFollow(true); setNote(""); }}>{live.name} 님 화면 따라가기 ({at(live.page) + 1}쪽)</button>}
+      {count > 0 && (
         <footer className="dk-bottom">
-          {L && <p className={presenting ? "on" : ""}>{presenting ? "● 같이 보는 중 — 넘기면 과원 화면도 넘어가요" : following ? `● ${live!.name} 님을 따라 보는 중` : "\u00a0"}</p>}
+          {L && <p>
+            <span className={presenting || following ? "on" : ""}>{presenting ? "● 넘기면 과원 화면도 넘어가요" : following ? `● ${live!.name} 님을 따라 보는 중` : host && !live ? (notMe ? `발표자 ${host.name} 님을 기다리는 중` : "내가 발표자예요 — 같이 보기를 눌러 시작") : ""}</span>
+            {L.canManage && <button type="button" onClick={async () => { if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); setPick(true); }}>{host ? "발표자 바꾸기" : "발표자 정하기"}</button>}
+          </p>}
           <div>
-            <button type="button" className="dk-step" disabled={page === 0} onClick={() => go(page - 1)} aria-label="이전 쪽">‹</button>
+            <button type="button" className="dk-step" disabled={pos === 0} onClick={() => flip(-1)} aria-label="이전 쪽">‹</button>
             <span>{page + 1} / {count}</span>
-            <button type="button" className="dk-step" disabled={page >= count - 1} onClick={() => go(page + 1)} aria-label="다음 쪽">›</button>
-            {L && <button type="button" className={`dk-live${presenting ? " on" : live ? " take" : ""}`} onClick={present}>{presenting ? "같이 보기 끝" : live ? "넘겨받기" : "같이 보기"}</button>}
+            <button type="button" className="dk-step" disabled={!!pages && page >= count - 1} onClick={() => flip(1)} aria-label="다음 쪽">›</button>
+            {L && !notMe && <button type="button" className={`dk-live${presenting ? " on" : live ? " take" : ""}`} onClick={present}>{presenting ? "같이 보기 끝" : live ? "넘겨받기" : "같이 보기"}</button>}
           </div>
         </footer>
       )}
+      {pick && L && <HostModal id={L.id} me={L.me} host={host} onClose={() => setPick(false)} onDone={(h) => { setPick(false); setNote(h ? (h.by === L.me ? "" : `${h.name} 님을 발표자로 정했어요.`) : "이제 누구나 같이 보기를 시작할 수 있어요."); applyHost(h); }} />}
     </div>
   );
 }

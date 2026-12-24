@@ -1,6 +1,7 @@
 import { Deck } from "@/models/Deck";
-import { json, limitWrites } from "@/lib/api";
-import { canManageDeck, deckItem, notifyDeck, openDeck, removeDeck } from "@/lib/decks";
+import { badId, json, limitWrites } from "@/lib/api";
+import { notify } from "@/lib/notify";
+import { canManageDeck, deckItem, deckPeople, hostOf, notifyDeck, openDeck, removeDeck } from "@/lib/decks";
 import { KEEP_DAYS } from "@/lib/deckShared";
 import { touchChanged } from "@/lib/changes";
 
@@ -14,7 +15,7 @@ export async function GET(_req: Request, { params }: P) {
   return json({ deck: deckItem(deck, user), me: user.id });
 }
 
-// PATCH { action: finish(+notify) | keep(+on) | notify }
+// PATCH { action: finish(+notify) | keep(+on) | notify | host(+userId, 비우면 누구나) }
 export async function PATCH(req: Request, { params }: P) {
   const b = await req.json().catch(() => null);
   const finish = b?.action === "finish";
@@ -38,6 +39,23 @@ export async function PATCH(req: Request, { params }: P) {
     const limited = await limitWrites(`deck-tell:${deck._id}`, 3, 60 * 60_000);
     if (limited) return limited;
     return json({ ok: true, told: await notifyDeck(deck, user) });
+  }
+  if (b?.action === "host") {
+    const limited = await limitWrites(`deck-host:${deck._id}`, 40, 60 * 60_000);
+    if (limited) return limited;
+    if (!b.userId) await Deck.updateOne({ _id: deck._id }, { $set: { host: null } });
+    else {
+      const bad = badId(String(b.userId)); if (bad) return bad;
+      const [who] = await deckPeople(deck, user, String(b.userId));
+      if (!who) return json({ error: "우리 과 사람만 발표자로 정할 수 있어요." }, 400);
+      const host = { by: who.id, name: who.name, at: new Date() };
+      await Deck.updateOne({ _id: deck._id }, { $set: { host } });
+      if (who.id !== user.id) await notify([who.id], { type: "deck", title: `📽️ 발표자가 되었어요 — ${deck.title}`, body: "자료를 열고 ‘같이 보기’를 누르면 과원 화면도 같이 넘어가요.", link: `/decks/${deck._id}` });
+      await touchChanged("deck");
+      return json({ ok: true, host: hostOf({ host }) });
+    }
+    await touchChanged("deck");
+    return json({ ok: true, host: null });
   }
   return json({ error: "잘못된 요청입니다." }, 400);
 }
