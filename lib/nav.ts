@@ -47,6 +47,7 @@ export const NAV_DEFS: NavDef[] = [
   { href: "/collab", label: "협업 요청", icon: "link", group: "work", desc: "다른 과와 주고받는 요청" },
   { href: "/minutes", label: "회의록", icon: "book", group: "work", desc: "회의하며 같이 적고, 정한 것·할 일 정리하기" },
   { href: "/decks", label: "발표 자료", icon: "slides", group: "work", desc: "모임 때 PDF·HTML 자료를 올려 과원과 같이 보기 (7일 뒤 자동 삭제)" },
+  { href: "/tools", label: "파일 변환", icon: "files", group: "work", desc: "PDF 합치기·나누기·용량 줄이기, 사진 변환·용량 줄이기 (이 기기에서만)" },
   { href: "/reports", label: "업무 보고", icon: "doc", group: "work", desc: "일간·주간·월간 업무 보고 (부장단·과장이 모아 봄)" },
   { href: "/meetings", label: "면담", icon: "chat", group: "people", desc: "면담 일정·기록 (받은 면담 시간 고르기도 여기서)" },
   { href: "/checkups", label: "점검", icon: "clipboard", group: "people", desc: "부장단 1:1 점검 — 매주 반복·점검 항목 체크 (부장 → 총교관·서무·과장, 총교관 → 과장)" },

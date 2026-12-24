@@ -1,8 +1,8 @@
 "use client";
 import { htmlMeta, MAX_DECK, MAX_PAGES, PART, withShim, type DeckPage } from "@/lib/deckShared";
+import { drawPdfPage, openPdf } from "@/lib/pdfjs";
 
 // 고른 파일 열기 — PDF는 이 기기에서 쪽마다 그림으로 바꾼다 (원본은 서버로 보내지 않는다)
-const PDFJS = "/pdfjs-4.10.38"; // pdf.js legacy 판 — 오래된 아이폰·텔레그램 안에서도 열리게. 한글 글꼴이 빠진 PDF를 위해 cmaps·standard_fonts도 함께 둔다
 
 export type Pages = { count: number; get: (i: number) => Promise<string> };
 export type Opened =
@@ -16,22 +16,10 @@ export async function openFile(f: File): Promise<Opened> {
   if (/\.(pptx?|ppsx?|key|odp)$/i.test(f.name)) throw new PptError();
   if (/\.html?$/i.test(f.name) || f.type === "text/html") return { kind: "html", title: nameOf(f), html: decode(await f.arrayBuffer()) };
   if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") throw new Error("PDF나 HTML 파일만 열 수 있어요.");
-  const lib = await import(/* webpackIgnore: true */ `${PDFJS}/pdf.min.mjs` as string).catch(() => { throw new Error("PDF를 여는 도구를 받지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요."); });
-  lib.GlobalWorkerOptions.workerSrc = `${PDFJS}/pdf.worker.min.mjs`;
-  const doc = await lib.getDocument({ data: await f.arrayBuffer(), cMapUrl: `${PDFJS}/cmaps/`, cMapPacked: true, standardFontDataUrl: `${PDFJS}/standard_fonts/`, isEvalSupported: false }).promise
-    .catch((e: Error) => { throw new Error(e?.name === "PasswordException" ? "비밀번호가 걸린 PDF예요. 비밀번호를 풀고 다시 골라 주세요." : "PDF를 열지 못했어요. 파일이 깨졌는지 확인해 주세요."); });
+  const doc = await openPdf(await f.arrayBuffer());
   return {
     kind: "pages", title: nameOf(f), count: doc.numPages, close: () => void doc.destroy(),
-    async draw(i, edge) {
-      const p = await doc.getPage(i + 1), one = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: edge / Math.max(one.width, one.height) });
-      const c = document.createElement("canvas"); c.width = Math.round(v.width); c.height = Math.round(v.height);
-      const g = c.getContext("2d");
-      if (!g) throw new Error("이 기기에서는 PDF를 그릴 수 없어요.");
-      g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
-      await p.render({ canvasContext: g, viewport: v }).promise;
-      p.cleanup();
-      return c;
-    },
+    draw: (i, edge) => drawPdfPage(doc, i, edge),
   };
 }
 
