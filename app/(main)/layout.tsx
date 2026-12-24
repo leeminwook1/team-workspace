@@ -16,6 +16,7 @@ import UserMenu from "@/components/UserMenu";
 import PageSubToggle from "@/components/PageSubToggle";
 import SessionTimer from "@/components/SessionTimer";
 import TgOpenWeb from "@/components/TgOpenWeb";
+import HubTabs from "@/components/HubTabs";
 import TgBroken from "@/components/TgBroken";
 import { failOf } from "@/lib/tgHealth";
 import NotificationBell from "@/components/NotificationBell";
@@ -23,7 +24,7 @@ import ErrorReporter from "@/components/ErrorReporter";
 import { InstallBanner } from "@/components/PwaSupport";
 import { pendingCollabCount } from "@/lib/collab";
 import { availableNav, canHideOwnMenu, hiddenNavOf } from "@/lib/navAccess";
-import { NAV_GROUP_LABEL } from "@/lib/nav";
+import { mergeNav, NAV_GROUP_LABEL } from "@/lib/nav";
 import { Icon } from "@/components/icons";
 import { getDeptById, APP_NAME } from "@/lib/dept";
 import { noticeFilter } from "@/lib/scope";
@@ -80,9 +81,9 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   // + 내가 숨긴 메뉴 (부장단·과장·부과장 — 설정 → 내 메뉴)
   const hiddenNav = [...deptHidden, ...(canHideOwnMenu(user) ? meNav?.myHiddenNav ?? [] : [])];
   const badges: Record<string, number> = { "/directives": todoBadge, "/notices": noticeBadge, "/collab": collabBadge };
-  const navItems: NavItem[] = navDefs
+  const navItems: NavItem[] = mergeNav(navDefs
     .filter((d) => d.fixed || !hiddenNav.includes(d.href))
-    .map((d) => ({ href: d.href, label: d.label, icon: d.icon, group: NAV_GROUP_LABEL[d.group], badge: badges[d.href], desc: d.desc, external: d.external }));
+    .map((d) => ({ href: d.href, label: d.label, icon: d.icon, group: NAV_GROUP_LABEL[d.group], badge: badges[d.href], desc: d.desc, external: d.external, foot: d.group === "foot" })));
 
   const tgFail = failOf(meNav);
   const roleLabel = ROLE_LABEL[user.role] ?? "과원";
@@ -104,7 +105,10 @@ export default async function MainLayout({ children }: { children: React.ReactNo
         <GlobalSearch />
         <NavLinks items={navItems} />
         <div className="side-foot">
-          <Link href="/help" className="side-help" data-tip="help-link">📖 사용 안내</Link>
+          <div className="side-help-row">
+            <Link href="/help" className="side-help" data-tip="help-link">📖 사용 안내</Link>
+            {navItems.some((i) => i.foot) && <Link href="/feedback" className="side-help">💡 피드백</Link>}
+          </div>
           <div className="side-user-row">
             <Link href="/settings" className="side-user" title="내 계정 · 설정">
               <span className="avatar avatar-set" aria-hidden>
@@ -142,6 +146,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
             🔑 임시 비밀번호로 로그인했어요. 내 계정에서 새 비밀번호로 바꿔 주세요 →
           </Link>
         )}
+        <HubTabs items={navItems} />
         {children}
       </main>
       <ErrorReporter />

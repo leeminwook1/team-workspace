@@ -3,9 +3,18 @@ import type { ReactNode } from "react";
 export type IconName =
   | "calendar" | "resources" | "admin" | "logout" | "plus" | "chevronL" | "chevronR"
   | "check" | "clock" | "mapPin" | "userLine" | "inbox" | "filter" | "board" | "home" | "search" | "bell" | "users" | "gear"
-  | "megaphone" | "chat" | "menu" | "book" | "camera" | "chart" | "trophy" | "link" | "grid" | "heart" | "slides";
+  | "megaphone" | "chat" | "menu" | "book" | "camera" | "chart" | "trophy" | "link" | "grid" | "heart" | "slides"
+  | "dateCheck" | "image" | "film" | "pencil" | "doc" | "clipboard" | "swap" | "bulb";
 
 const PATHS: Record<IconName, ReactNode> = {
+  dateCheck: <path d="M6.5 4.5h11A3.5 3.5 0 0 1 21 8v9.5a3.5 3.5 0 0 1-3.5 3.5h-11A3.5 3.5 0 0 1 3 17.5V8a3.5 3.5 0 0 1 3.5-3.5zM3 9.5h18M8 2.5v4M16 2.5v4M8.8 15.2l2.3 2.3 4.2-4.6" />,
+  image: <path d="M6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-11A2.5 2.5 0 0 1 6.5 4zM4.5 17l4.7-4.7 3.3 3.3 2.7-2.7 4.3 4.3M15.5 8.5h.01" />,
+  film: <path d="M5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5v-9A2.5 2.5 0 0 1 5.5 5zM10 9v6l5-3z" />,
+  pencil: <path d="M4 20l1.2-4.8L16.4 4a2 2 0 0 1 2.8 0l.8.8a2 2 0 0 1 0 2.8L8.8 18.8 4 20zM14 6.4l3.6 3.6" />,
+  doc: <path d="M7 3h7l5 5v10.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 18.5v-13A2.5 2.5 0 0 1 7 3zM14 3v5h5M8.5 13h7M8.5 16.5h5" />,
+  clipboard: <path d="M8.5 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1.5M9.5 3h5a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8.8 14l2.2 2.2 4.2-4.6" />,
+  swap: <path d="M4 8.5h15M15 4.5l4 4-4 4M20 15.5H5M9 11.5l-4 4 4 4" />,
+  bulb: <path d="M9 17.5h6M10 21h4M12 3a6.5 6.5 0 0 0-3.9 11.7c.6.5.9 1.1.9 1.8v1h6v-1c0-.7.3-1.3.9-1.8A6.5 6.5 0 0 0 12 3z" />,
   slides: <path d="M3.5 4.5h17M5 4.5v10a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-10M12 16v2.5M8.5 21l3.5-2.5 3.5 2.5M10.3 7.8v4.6l3.8-2.3z" />,
   heart: <path d="M12 20.3S3.8 15.4 3.8 9.4A4.5 4.5 0 0 1 12 6.8a4.5 4.5 0 0 1 8.2 2.6c0 6-8.2 10.9-8.2 10.9z" />,
   calendar: (

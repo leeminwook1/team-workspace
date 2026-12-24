@@ -45,7 +45,7 @@ export default function MenuSettings({ teamId = "", teamName = "", items, initia
     <section className="card settings-card menu-settings" data-fold-init={mine ? "closed" : undefined}>
       {mine ? (<>
         <h2 className="settings-h">내 메뉴</h2>
-        <p className="settings-desc">내가 안 쓰는 메뉴를 끄면 <b>내</b> 사이드바와 모바일 &lsquo;더보기&rsquo;에서만 숨겨져요. 다른 사람에게는 그대로 보이고, 숨겨도 알림 링크나 주소로 들어가면 그대로 열려요. 언제든 다시 켤 수 있어요.</p>
+        <p className="settings-desc">내가 안 쓰는 메뉴를 끄면 <b>내</b> 사이드바와 모바일 &lsquo;더보기&rsquo;에서만 숨겨져요. 다른 사람에게는 그대로 보이고, 숨겨도 알림 링크나 주소로 들어가면 그대로 열려요. TODO·확인 필요처럼 한 메뉴에 모인 화면도 하나씩 끌 수 있어요.</p>
       </>) : (<>
         <h2 className="settings-h">우리 과 메뉴 <span className="menu-team">{teamName}</span></h2>
         <p className="settings-desc">과에서 잘 안 쓰는 메뉴를 끄면 <b>{teamName} 사람 모두</b>의 사이드바와 모바일 &lsquo;더보기&rsquo;에서 숨겨져요. 숨겨도 주소로 들어가면 그대로 열려요.</p>

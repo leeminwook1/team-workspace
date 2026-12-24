@@ -945,6 +945,8 @@ a { color: inherit; text-decoration: none; }
   display: block; font-size: var(--fs-md); font-weight: 600; color: var(--ink-faint); text-decoration: none;
   padding: 8px 10px; border-radius: 9px; margin-bottom: 6px;
 }
+.side-help-row { display: flex; gap: 4px; }
+.side-help-row .side-help { flex: 1; min-width: 0; white-space: nowrap; }
 .side-help:hover { background: var(--surface-2); color: var(--ink-soft); }
 
 /* iCal 구독 */

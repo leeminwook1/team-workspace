@@ -1,0 +1,16 @@
+/* 한 메뉴에 모인 화면끼리 오가는 탭 */
+.hub-tabs { display: flex; gap: 4px; margin: 0 0 16px; padding: 4px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); width: fit-content; max-width: 100%; }
+.hub-tabs a { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 18px; border-radius: var(--r-sm); color: var(--ink-soft); font-size: var(--fs-base); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.hub-tabs a.on { background: var(--surface); color: var(--primary); box-shadow: var(--shadow); }
+.hub-tabs .nav-badge { position: static; margin: 0; }
+@media (max-width: 900px) {
+  .hub-tabs { width: auto; margin-bottom: 12px; }
+  .hub-tabs a { flex: 1; padding: 0 6px; }
+}
+/* 편집기 고르기 */
+.ed-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 14px; max-width: 760px; }
+.ed-pick a { display: flex; align-items: center; gap: 16px; padding: 22px 20px; color: var(--ink); text-decoration: none; }
+.ed-pick svg { color: var(--primary); }
+.ed-pick b { display: block; font-size: var(--fs-lg); }
+.ed-pick small { display: block; margin-top: 3px; color: var(--ink-faint); font-size: var(--fs-md); word-break: keep-all; }
+.ed-pick + .muted-note { padding: 0; }
