@@ -164,6 +164,7 @@ function MinutesEditor({ initial, draft, teams, seesAll, onClose, onSaved }: {
   const [pq, setPq] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [old, setOld] = useState<Section[]>([]); // 다른 사람이 고치기 전에 내가 적던 것
   const [restored, setRestored] = useState(false); // 임시 저장본을 불러왔는지
   const [tplLoaded, setTplLoaded] = useState(!!initial); // 양식(항목 칸) 불러왔는지
   const [mention, setMention] = useState<{ i: number; q: string } | null>(null); // @이름 자동완성 중인 칸
@@ -175,7 +176,7 @@ function MinutesEditor({ initial, draft, teams, seesAll, onClose, onSaved }: {
   useEffect(() => {
     if (!loadedRef.current) return;
     const t = setTimeout(() => {
-      try { localStorage.setItem(draftKey, JSON.stringify({ title, date, location, teamId, attendees, guests, sections, at: Date.now() })); } catch { /* 저장소 막힘 */ }
+      try { localStorage.setItem(draftKey, JSON.stringify({ title, date, location, teamId, attendees, guests, sections, rev: initial?.rev, at: Date.now() })); } catch { /* 저장소 막힘 */ }
     }, 600);
     return () => clearTimeout(t);
   }, [draftKey, title, date, location, teamId, attendees, guests, sections]);
@@ -185,6 +186,8 @@ function MinutesEditor({ initial, draft, teams, seesAll, onClose, onSaved }: {
       if (!raw) return false;
       const d = JSON.parse(raw);
       if (!d || Date.now() - (d.at ?? 0) > 7 * 86_400_000 || !(d.sections ?? []).some((x: Section) => x.body?.trim())) return false;
+      // 그사이 다른 사람이 고친 회의록 — 옛 내용으로 덮지 않고 따로 보여 준다
+      if (initial && (d.rev ?? 0) !== (initial.rev ?? 0)) { localStorage.setItem(`${draftKey}:old`, raw); localStorage.removeItem(draftKey); return false; }
       setTitle(d.title ?? ""); setDate(d.date ?? todayKst()); setLocation(d.location ?? ""); setTeamId(d.teamId ?? "");
       setAttendees(d.attendees ?? []); setGuests(d.guests ?? ""); setSections(d.sections ?? []);
       setRestored(true);
@@ -206,6 +209,7 @@ function MinutesEditor({ initial, draft, teams, seesAll, onClose, onSaved }: {
         else setSections([{ title: "내용", body: draft?.agenda ?? "", hint: "회의에서 나온 이야기·정한 것" }]);
       }
       restoreLocal();
+      try { const o = JSON.parse(localStorage.getItem(`${draftKey}:old`) ?? "null"); if (o?.sections) setOld(o.sections.filter((x: Section) => x.body?.trim())); } catch { /* 없음 */ }
       loadedRef.current = true;
       setTplLoaded(true);
     }).catch(() => {
@@ -238,7 +242,7 @@ function MinutesEditor({ initial, draft, teams, seesAll, onClose, onSaved }: {
       templateName: initial?.templateName ?? templates.find((t) => t.id === tplId)?.name ?? "",
       attendeeIds: attendees.map((a) => a.id),
       sections: sections.map((s) => ({ title: s.title, body: s.body })),
-      ...(initial ? { rev: initial.rev ?? 0 } : {}),
+      ...(initial ? { rev: initial.rev ?? 0, attendeesFrom: initial.attendees.map((a) => a.id) } : {}),
       ...(!initial && draft?.taskId ? { taskId: draft.taskId } : {}),
     };
     const res = await fetch(initial ? `/api/minutes/${initial.id}` : "/api/minutes", { method: initial ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -255,6 +259,12 @@ function MinutesEditor({ initial, draft, teams, seesAll, onClose, onSaved }: {
         <ModalClose onClose={onClose} />
         <h2>{initial ? "회의록 수정" : "회의록 쓰기"}</h2>
         {draft && !initial && <p className="mn-linked">📅 달력 일정에서 열었어요 — 제목·날짜·장소·참석자를 채워 뒀어요.</p>}
+        {old.length > 0 && (
+          <details className="mn-old"><summary>그사이 다른 분이 고쳤어요. 내가 적던 내용 보기</summary>
+            {old.map((s, i) => <div key={i}><b>{s.title}</b><p>{s.body}</p></div>)}
+            <button type="button" onClick={() => { try { localStorage.removeItem(`${draftKey}:old`); } catch { /* 무시 */ } setOld([]); }}>다 옮겼어요, 지우기</button>
+          </details>
+        )}
         {restored && (
           <p className="mn-restored">✏️ 저장하지 않고 닫았던 내용을 불러왔어요.
             <button type="button" onClick={() => { discardLocal(); setRestored(false); window.location.reload(); }}>처음부터 쓰기</button>

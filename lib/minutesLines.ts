@@ -74,6 +74,22 @@ export async function ensureMinutes(user: SessionUser, p: { taskId?: string | nu
   }
   return { error: "회의록을 만들지 못했어요. 잠시 뒤 다시 해 주세요.", status: 409 };
 }
+/** 같은 회의에 이미 회의록이 있을 때 — 양식으로 적은 칸을 버리지 않고 그 회의록에 덧붙인다 */
+export async function mergeSections(minutesId: string, sections: { title: string; body?: string }[], userId: string) {
+  const m: any = await Minutes.findById(minutesId).select("sections").lean();
+  const had = new Set((m?.sections ?? []).map((s: any) => `${s.title}\n${(s.body ?? "").trim()}`));
+  const add = sections.filter((s) => s.body?.trim() && !had.has(`${s.title}\n${s.body.trim()}`));
+  if (add.length) await Minutes.updateOne({ _id: minutesId }, { $push: { sections: { $each: add } }, $addToSet: { attendeeIds: userId }, $inc: { rev: 1 } });
+}
+
+/** 참석자 고치기 — 바뀐 사람만 더하고 뺀다 (그사이 줄을 적어 참석자가 된 사람이 빠지지 않게). from = 화면이 처음 본 참석자 */
+export async function applyAttendees(minutesId: any, next: string[], from?: string[]) {
+  const ok = (await User.find({ _id: { $in: next }, status: "active" }).select("_id").lean() as any[]).map((u) => u._id);
+  if (!from) { await Minutes.updateOne({ _id: minutesId }, { $set: { attendeeIds: ok } }); return; }
+  const add = ok.filter((x) => !from.includes(String(x))), drop = from.filter((x) => !next.includes(x));
+  if (add.length) await Minutes.updateOne({ _id: minutesId }, { $addToSet: { attendeeIds: { $each: add } } });
+  if (drop.length) await Minutes.updateOne({ _id: minutesId }, { $pull: { attendeeIds: { $in: drop } } });
+}
 export const newTitle = (at = new Date()) => { const k = new Date(at.getTime() + 9 * 3600_000); return `${k.getUTCMonth() + 1}월 ${k.getUTCDate()}일 회의`; };
 
 /** 줄에 적힌 "@이름 12/15"에서 담당·기한 읽기 — 같은 이름이 둘이면 고르지 않는다 */

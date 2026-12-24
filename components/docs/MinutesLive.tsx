@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { Icon } from "@/components/icons";
 import { useAutoRefresh } from "@/components/useAutoRefresh";
@@ -31,6 +32,7 @@ export default function MinutesLive({ id: id0 = "", task = "" }: { id?: string; 
   const [people, setPeople] = useState<Someone[]>([]), [view, setView] = useState<"time" | "kind" | "">(""), [edit, setEdit] = useState<Line | null>(null), [sheet, setSheet] = useState<"" | "info" | "finish">("");
   const [note, setNote] = useState(""), [more, setMore] = useState(false), [openCarry, setOpenCarry] = useState<boolean | null>(null), [follow, setFollow] = useState("");
   const now = useRef({ id: id0, wait: [] as Wait[], sending: false, seq: 0, startKey: "", later: {} as Record<string, Patch>, timer: 0, gone: false }).current;
+  const from = useRef<string[]>([]), composing = useRef(false); // 회의 정보를 열었을 때의 참석자 / 한글 조합 중
   const input = useRef<HTMLTextAreaElement>(null), bar = useRef<HTMLDivElement>(null);
   const store = () => (now.id ? `mnl:${now.id}` : task ? `mnl:t-${task}` : "mnl:new");
 
@@ -121,6 +123,15 @@ export default function MinutesLive({ id: id0 = "", task = "" }: { id?: string; 
   }, ["minutes"]);
   useEffect(() => { if (!note) return; const t = window.setTimeout(() => setNote(""), 7000); return () => window.clearTimeout(t); }, [note]);
 
+  // 휴대폰 자판 — 화면 높이는 그대로이고 보이는 부분만 줄어드는 휴대폰이 많다. 가려진 높이만큼 입력칸을 올린다
+  useEffect(() => {
+    const v = window.visualViewport, root = document.documentElement;
+    if (!v) return;
+    const fit = () => { const kb = v.scale > 1.05 ? 0 : Math.round(window.innerHeight - v.height - v.offsetTop); root.style.setProperty("--kb", `${kb > 80 ? kb : 0}px`); };
+    fit(); v.addEventListener("resize", fit); v.addEventListener("scroll", fit);
+    return () => { v.removeEventListener("resize", fit); v.removeEventListener("scroll", fit); root.style.removeProperty("--kb"); };
+  }, []);
+
   // 방금 적은 줄이 입력칸 뒤에 가려지지 않게 — 입력칸 바로 위까지 올린다
   useEffect(() => {
     if (!follow) return;
@@ -135,8 +146,11 @@ export default function MinutesLive({ id: id0 = "", task = "" }: { id?: string; 
   }, [follow]);
 
   function write(kind: LineKind) {
+    // 한글을 조합하는 중에 누르면 마지막 글자가 다음 줄에 남는 휴대폰이 있다 — 조합을 먼저 끝낸다
+    if (composing.current) { input.current?.blur(); composing.current = false; }
+    const typed = input.current?.value ?? text;
     input.current?.focus();
-    const rows = text.split(/\r?\n/).map((l) => l.replace(/^\s*[·•\-*]\s+/, "").trim()).filter(Boolean).slice(0, MAX_PASTE);
+    const rows = typed.split(/\r?\n/).map((l) => l.replace(/^\s*[·•\-*]\s+/, "").trim()).filter(Boolean).slice(0, MAX_PASTE);
     if (!rows.length) return;
     const l = rows.map((t) => ({ key: newKey(), kind, text: t.slice(0, MAX_TEXT) }));
     put([...now.wait, ...l]); setText(""); setAsk(kind === "todo" && l.length === 1 ? l[0].key : "");
@@ -172,7 +186,7 @@ export default function MinutesLive({ id: id0 = "", task = "" }: { id?: string; 
   }
   async function saveInfo(v: Info): Promise<string> {
     try {
-      const r = await fetch(`/api/minutes/${now.id}/meta`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: v.title, date: v.date, location: v.location, guests: v.guests, attendeeIds: v.attendees.map((a) => a.id) }) });
+      const r = await fetch(`/api/minutes/${now.id}/meta`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: v.title, date: v.date, location: v.location, guests: v.guests, attendeeIds: v.attendees.map((a) => a.id), attendeesFrom: from.current }) });
       if (!r.ok) return (await r.json().catch(() => ({}))).error ?? "저장하지 못했어요.";
       await load(); return "";
     } catch { return "인터넷 연결을 확인해 주세요."; }
@@ -261,7 +275,7 @@ export default function MinutesLive({ id: id0 = "", task = "" }: { id?: string; 
         {doc.canEdit && <button type="button" className="danger" onClick={del}>회의록 삭제</button>}
       </div>}
 
-      {canAdd && (done && !more ? <div className="mnl-bar slim"><button type="button" className="btn btn-line" onClick={() => { setMore(true); window.setTimeout(() => input.current?.focus(), 50); }}><Icon name="plus" size={16} /> 더 적기</button></div> : (
+      {canAdd && (done && !more ? <div className="mnl-bar slim"><button type="button" className="btn btn-line" onClick={() => { flushSync(() => setMore(true)); input.current?.focus(); /* 누른 그 순간에 잡아야 아이폰에서 자판이 열린다 */ }}><Icon name="plus" size={16} /> 더 적기</button></div> : (
         // 단추를 누를 때 글쓰기 칸에서 벗어나지 않게 — 휴대폰 자판이 닫히며 화면이 밀려 눌림이 빗나가지 않는다
         <div ref={bar} className="mnl-bar" onMouseDown={(e) => { if ((e.target as HTMLElement).closest("button")) e.preventDefault(); }}>
           {stuck && <p className="mnl-stuck" role="alert">{stuck}{stuck.startsWith("로그인") && <a href="/login">로그인</a>}</p>}
@@ -269,6 +283,7 @@ export default function MinutesLive({ id: id0 = "", task = "" }: { id?: string; 
             <WhoWhen key={ask} user={asked.user} due={asked.due} attendees={head.attendees} people={people} me={me} onChange={(p) => tell(ask, p)} /></div>}
           <textarea ref={input} value={text} rows={1} placeholder="회의 내용을 한 줄 적어 주세요" aria-label="회의 내용 한 줄"
             onChange={(e) => { setText(e.target.value); e.target.style.height = "auto"; e.target.style.height = `${Math.min(140, e.target.scrollHeight + 2)}px`; }}
+            onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); write("memo"); } }} />
           <div className="mnl-kinds">
             {KINDS.map((k) => <button type="button" key={k.key} className={`${k.key}${text.trim() ? " on" : ""}`} onClick={() => write(k.key)}>{k.icon} {k.label}</button>)}
@@ -279,8 +294,8 @@ export default function MinutesLive({ id: id0 = "", task = "" }: { id?: string; 
       {edit && <LineSheet key={edit.id} line={edit} attendees={head.attendees} people={people} me={me} onClose={() => setEdit(null)}
         onSave={async (p) => { const e = await patchLine(edit.id, p); if (!e) load(); return e; }}
         onDelete={async () => { try { const r = await fetch(`/api/minutes/${now.id}/lines/${edit.id}`, { method: "DELETE" }); if (!r.ok) return (await r.json().catch(() => ({}))).error ?? "지우지 못했어요."; load(); return ""; } catch { return "인터넷 연결을 확인해 주세요."; } }} />}
-      {sheet === "info" && doc && <InfoSheet info={{ title: doc.title, date: doc.date, location: doc.location, guests: doc.guests, attendees: doc.attendees }} people={people} onSave={saveInfo} onClose={() => setSheet("")} />}
-      {sheet === "finish" && doc && <FinishSheet lines={doc.lines} attendees={doc.attendees} me={me} canSend={doc.canSend} again={done} onRun={finish} onClose={() => setSheet("")} />}
+      {sheet === "info" && doc && <InfoSheet onOpen={() => { from.current = doc.attendees.map((a) => a.id); }} info={{ title: doc.title, date: doc.date, location: doc.location, guests: doc.guests, attendees: doc.attendees }} people={people} onSave={saveInfo} onClose={() => setSheet("")} />}
+      {sheet === "finish" && doc && <FinishSheet lines={doc.lines} attendees={doc.attendees} me={me} canSend={doc.canSend} again={!!doc.summaryAt} since={doc.since} onRun={finish} onClose={() => setSheet("")} />}
     </div>
   );
 }

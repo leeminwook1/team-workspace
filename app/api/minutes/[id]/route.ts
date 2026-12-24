@@ -5,7 +5,7 @@ import { Directive } from "@/models/Directive";
 import "@/models/Team";
 import { badId, json, requireActiveUser } from "@/lib/api";
 import { canEditMinutes, canSeeMinutes, minutesSchema, seesAllDocs, serializeMinutes } from "@/lib/docs";
-import { carryOver, lineState } from "@/lib/minutesLines";
+import { applyAttendees, carryOver, lineState } from "@/lib/minutesLines";
 import { getDeptById } from "@/lib/dept";
 import { touchChanged } from "@/lib/changes";
 
@@ -45,12 +45,12 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const m: any = await Minutes.findOne({ _id: params.id, deletedAt: null });
   if (!m || !canEditMinutes(user, m)) return json({ error: "고칠 수 없는 회의록이에요." }, 403);
   const d = parsed.data;
-  const valid = await User.find({ _id: { $in: d.attendeeIds }, status: "active" }).select("_id").lean();
-  const set: any = { title: d.title, date: new Date(d.date), location: d.location, guests: d.guests, sections: d.sections, attendeeIds: valid.map((v: any) => v._id) };
+  const set: any = { title: d.title, date: new Date(d.date), location: d.location, guests: d.guests, sections: d.sections };
   if (seesAllDocs(user) && d.teamId !== undefined) set.teamId = d.teamId && (await getDeptById(d.teamId)) ? d.teamId : null;
   // 다른 사람이 그사이 고쳤으면 덮어쓰지 않는다
   const r = await Minutes.updateOne({ _id: m._id, ...(d.rev !== undefined ? { rev: d.rev ? d.rev : { $in: [0, null] } } : {}) }, { $set: set, $inc: { rev: 1 } });
   if (!r.matchedCount) return json({ error: "그사이 다른 분이 이 회의록을 고쳤어요. 적은 내용은 이 기기에 남아 있으니, 새로 열어 확인한 뒤 옮겨 주세요." }, 409);
+  await applyAttendees(m._id, d.attendeeIds, d.attendeesFrom);
   await touchChanged("minutes");
   return json({ ok: true });
 }

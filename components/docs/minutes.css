@@ -18,6 +18,11 @@
 .mn-start > .btn { display: flex; justify-content: center; width: 100%; min-height: 48px; }
 .mn-form { display: block; width: 100%; min-height: 44px; margin-top: 6px; border: 0; background: none; color: var(--ink-soft); font: inherit; font-size: var(--fs-md); cursor: pointer; }
 
+.mn-old { margin: 0 0 12px; padding: 10px 14px; border-radius: var(--r-sm); background: var(--accent-soft); font-size: var(--fs-md); line-height: 1.55; }
+.mn-old summary { min-height: 32px; font-weight: 700; cursor: pointer; }
+.mn-old p { margin: 2px 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.mn-old button { min-height: 40px; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; }
+
 /* 회의하면서 적는 화면 (MinutesLive) */
 .mnl { max-width: 760px; margin: 0 auto; }
 .mnl-back { display: inline-flex; align-items: center; gap: 2px; min-height: 40px; margin: -8px 0 4px -6px; color: var(--ink-soft); font-size: var(--fs-md); font-weight: 600; }
@@ -111,6 +116,7 @@
   .mnl-ask .chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 -12px; padding: 0 12px 2px; scrollbar-width: none; }
   /* 적는 동안 — 자판 위 좁은 자리를 아래 메뉴가 차지하지 않게 */
   body:has(.mnl-bar:focus-within) .bottom-nav { display: none; }
-  .mnl-bar:focus-within { bottom: 6px; }
+  .mnl-bar:focus-within { bottom: calc(6px + var(--kb, 0px)); }
+  .mnl:has(.mnl-bar:focus-within) { padding-bottom: var(--kb, 0px); }
 }
 @media print { .mnl-back, .mnl-bar, .mnl-tools, .mnl-view, .mnl-toast, .mnl-again, .mnl-carry, .mnl-head button { display: none !important; } .mnl-lines li { break-inside: avoid; } }

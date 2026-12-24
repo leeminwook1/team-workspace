@@ -122,6 +122,7 @@ export const minutesSchema = z.object({
   teamId: z.string().regex(/^[0-9a-f]{24}$/i).nullable().optional(),
   templateName: z.string().max(60).optional().default(""),
   attendeeIds: z.array(z.string().regex(/^[0-9a-f]{24}$/i)).max(80).optional().default([]),
+  attendeesFrom: z.array(z.string().regex(/^[0-9a-f]{24}$/i)).max(200).optional(), // 고치기 — 화면이 처음 본 참석자
   guests: z.string().max(300).optional().default(""),
   sections: filledSectionsSchema,
   taskId: z.string().regex(/^[0-9a-f]{24}$/i).nullable().optional(), // 달력 일정에서 쓴 회의록

@@ -5,7 +5,7 @@ import { Task } from "@/models/Task";
 import "@/models/Team";
 import { json, limitWrites, requireActiveUser } from "@/lib/api";
 import { minutesSchema, seesAllDocs, serializeMinutes, canSeeTaskForMinutes, visibleMinutesForTask } from "@/lib/docs";
-import { openKeyOf } from "@/lib/minutesLines";
+import { mergeSections, openKeyOf } from "@/lib/minutesLines";
 import { getDeptById } from "@/lib/dept";
 import { logActivity } from "@/lib/activity";
 import { touchChanged } from "@/lib/changes";
@@ -50,17 +50,19 @@ export async function POST(req: Request) {
   if (d.taskId) {
     // 내가 볼 수 있는 회의록이 이미 있으면 그걸 열고, 볼 수 없는 일정이면 연결하지 않는다
     const dup: any = await visibleMinutesForTask(user, d.taskId);
-    if (dup) return json({ id: String(dup._id), existing: true }, 200);
+    if (dup) { await mergeSections(String(dup._id), d.sections, user.id); await touchChanged("minutes"); return json({ id: String(dup._id), existing: true }, 200); }
     const t: any = await Task.findOne({ _id: d.taskId, deletedAt: null }).select("teamIds assignees rsvp createdBy certainty").lean();
     if (t && canSeeTaskForMinutes(user, t)) taskId = d.taskId;
   }
-  const { rev: _rev, ...rest } = d;
+  const { rev: _rev, attendeesFrom: _from, ...rest } = d;
   let m: any;
   try {
     m = await Minutes.create({ ...rest, taskId, ...(taskId ? { openKey: openKeyOf(taskId, teamId) } : {}), date: new Date(d.date), teamId, attendeeIds: valid.map((v: any) => v._id), createdBy: user.id });
   } catch (e: any) {
     if (e?.code !== 11000) throw e;
-    // 쓰는 사이 다른 사람이 같은 일정에 먼저 만들었다 — 적은 내용을 버리지 않게 알려 준다
+    // 같은 순간 다른 사람이 같은 일정에 먼저 만들었다 — 볼 수 있으면 거기에 덧붙이고, 아니면 알려 준다
+    const now: any = await visibleMinutesForTask(user, taskId);
+    if (now) { await mergeSections(String(now._id), d.sections, user.id); await touchChanged("minutes"); return json({ id: String(now._id), existing: true }, 200); }
     return json({ error: "그사이 다른 분이 이 회의의 회의록을 만들었어요. 적은 내용은 이 기기에 남아 있으니, 달력에서 그 회의록을 열어 옮겨 주세요." }, 409);
   }
   await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetType: "minutes", targetTitle: m.title });

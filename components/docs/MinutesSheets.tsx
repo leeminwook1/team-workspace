@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DateField } from "@/components/DateTimePicker";
 import { ModalClose } from "@/components/ModalClose";
 import { dueName, KINDS, MAX_TEXT, type Line, type LineKind, type Person } from "@/lib/minutesShared";
@@ -59,8 +59,9 @@ export function LineSheet({ line, attendees, people, me, onSave, onDelete, onClo
 
 export type Info = { title: string; date: string; location: string; guests: string; attendees: Person[] };
 /** 제목·날짜·장소·참석자 */
-export function InfoSheet({ info, people, onSave, onClose }: { info: Info; people: Someone[]; onSave: (i: Info) => Promise<string>; onClose: () => void }) {
+export function InfoSheet({ info, people, onOpen, onSave, onClose }: { onOpen: () => void; info: Info; people: Someone[]; onSave: (i: Info) => Promise<string>; onClose: () => void }) {
   const [v, setV] = useState(info), [q, setQ] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  useEffect(onOpen, []); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (p: Partial<Info>) => setV({ ...v, ...p });
   const day = new Date(new Date(v.date).getTime() + 9 * 3600_000).toISOString().slice(0, 10);
   const found = q.trim() ? people.filter((p) => p.name.includes(q.trim()) && !v.attendees.some((a) => a.id === p.id)).slice(0, 8) : [];
@@ -89,15 +90,15 @@ export function InfoSheet({ info, people, onSave, onClose }: { info: Info; peopl
 }
 
 /** 회의 마치기 — 무엇이 누구에게 가는지 보여 주고 보낸다 */
-export function FinishSheet({ lines, attendees, me, canSend, again, onRun, onClose }: {
-  lines: Line[]; attendees: Person[]; me: string; canSend: boolean; again: boolean; onRun: (o: { todos: boolean; summary: boolean }) => Promise<string>; onClose: () => void;
+export function FinishSheet({ lines, attendees, me, canSend, again, since, onRun, onClose }: {
+  lines: Line[]; attendees: Person[]; me: string; canSend: boolean; again: boolean; since: number; onRun: (o: { todos: boolean; summary: boolean }) => Promise<string>; onClose: () => void;
 }) {
   const open = lines.filter((l) => l.kind === "todo" && !l.done && !l.sent), ready = open.filter((l) => l.user), none = open.length - ready.length;
   const to = new Map(attendees.map((a) => [a.id, a.name]));
   for (const l of lines) if (l.kind === "todo" && l.user && !l.done) to.set(l.user.id, l.user.name);
   to.delete(me);
   const names = Array.from(to.values());
-  const [todos, setTodos] = useState(true), [summary, setSummary] = useState(names.length > 0), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const [todos, setTodos] = useState(true), [summary, setSummary] = useState(names.length > 0 && (!again || since > 0)), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const dec = lines.filter((l) => l.kind === "decision").length;
   return (
     <div className="modal-overlay"><div className="modal" role="dialog" aria-label="회의 마치기">
