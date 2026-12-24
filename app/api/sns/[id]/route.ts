@@ -3,7 +3,7 @@ import { User } from "@/models/User";
 import { json } from "@/lib/api";
 import { touchChanged } from "@/lib/changes";
 import { notify } from "@/lib/notify";
-import { brandOf, canLeadSns, cleanShots, deleteFiles, detailOf, openPost, REMIND_HOUR, snsPeople } from "@/lib/sns";
+import { brandOf, canLeadSns, cleanShots, deleteFiles, detailOf, NO_PHOTOS, openPost, purgePosted, REMIND_HOUR, snsPeople } from "@/lib/sns";
 import { cleanLook, instaLink, isDay, kstDay, MAX_CAPTION } from "@/lib/snsShared";
 
 export const dynamic = "force-dynamic";
@@ -71,9 +71,8 @@ export async function PATCH(req: Request, { params }: P) {
       set = b.action === "ask" ? { askedAt: now } : { status: "ready", approvedBy: me, askedAt: null, logo: (await brandOf(String(post.teamId), user)).logo };
       break;
     case "reopen": from = "ready"; set = { status: "draft", approvedBy: null, logo: "" }; break;
-    case "unpost": // 잘못 누른 올림 되돌리기 — 사진 파일이 남아 있을 때만
-      if (post.purgedAt) return json({ error: "사진 파일이 정리돼서 되돌릴 수 없어요." }, 400);
-      from = "posted"; set = { status: "ready", postedAt: null, markedAt: null, postedBy: null }; break;
+    case "unpost": // 잘못 누른 올림 되돌리기 — 사진은 이미 지웠으므로 글만 살려 '만드는 중'으로
+      from = "posted"; set = { ...NO_PHOTOS, purgedAt: null, postedAt: null, markedAt: null, postedBy: null, link: "" }; break;
     case "posted": {
       const url = b.link ? instaLink(b.link) : "";
       if (url === null) return json({ error: "인스타그램 게시물 주소(https://www.instagram.com/…)를 넣어 주세요." }, 400);
@@ -86,8 +85,9 @@ export async function PATCH(req: Request, { params }: P) {
     }
     default: return json({ error: "잘못된 요청입니다." }, 400);
   }
-  const d: any = await SnsPost.findOneAndUpdate({ _id: post._id, status: from, rev: b.rev, ...(b.action === "unpost" ? { purgedAt: null } : {}), ...(b.action === "ask" || b.action === "approve" ? { consent: { $ne: null } } : {}) }, { $set: set, $inc: { rev: 1 } }, { new: true }).populate("createdBy", "name").lean();
+  let d: any = await SnsPost.findOneAndUpdate({ _id: post._id, status: from, rev: b.rev, ...(b.action === "ask" || b.action === "approve" ? { consent: { $ne: null } } : {}) }, { $set: set, $inc: { rev: 1 } }, { new: true }).populate("createdBy", "name").lean();
   if (!d) return json({ error: STALE }, 409);
+  if (b.action === "posted" && from === "ready" && (await purgePosted(d))) d = { ...d, purgedAt: now, files: [] }; // 올렸으면 사진은 더 두지 않는다
   await touchChanged("sns");
   if (b.action === "ask") {
     const leads: any[] = await User.find({ teamId: post.teamId, status: "active", role: { $in: ["leader", "vice_leader"] }, _id: { $ne: user.id } }).select("_id").lean();

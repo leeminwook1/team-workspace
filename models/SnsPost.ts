@@ -20,12 +20,12 @@ const SnsPostSchema = new Schema(
     logo: { type: String, default: "" }, // 확정할 때의 로고 — 나중에 과 로고를 바꿔도 그대로
     link: { type: String, default: "", maxlength: 300 },
     postedAt: { type: Date, default: null }, // 올린 날 — 지난 날짜로 고칠 수 있다
-    markedAt: { type: Date, default: null }, // 올렸다고 누른 때 — 30일 뒤 파일 정리는 이때부터 센다 (지난 날짜를 골라도 바로 지워지지 않게)
+    markedAt: { type: Date, default: null }, // 올렸다고 누른 때
     postedBy: { type: { _id: false, by: Schema.Types.ObjectId, name: String }, default: null },
     planOn: { type: String, default: "" }, // 올릴 날 (KST YYYY-MM-DD)
     owner: { type: { _id: false, by: Schema.Types.ObjectId, name: String }, default: null }, // 올릴 사람 — 없으면 만든 사람
     remindedOn: { type: String, default: "" }, // 예정일 아침 알림을 보낸 날
-    purgedAt: { type: Date, default: null }, // 올리고 30일 뒤 사진 파일을 지운 때 (작은 표지와 글은 남는다)
+    purgedAt: { type: Date, default: null }, // 올린 뒤 사진 파일을 지운 때 (작은 표지와 글은 남는다)
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
   },
   { timestamps: true, minimize: false }

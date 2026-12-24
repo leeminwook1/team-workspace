@@ -8,7 +8,7 @@ import { useAutoRefresh } from "@/components/useAutoRefresh";
 import { photoUrl, PHOTO_EDGE, resizeImage } from "@/lib/imageResize";
 import { saveFile, saveFiles } from "@/lib/saveFile";
 import { drawShot, fitsAll, getBitmap, loadLogo, newCanvas, photoRect, toJpg, type Logo } from "@/lib/snsDraw";
-import { captionIdea, dayName, isDay, KEEP_POSTED, kstDay, MAX_CAPTION, MAX_SHOTS, snsPhoto, type Brand, type Idea, type Look, type Person, type Shot, type SnsDetail } from "@/lib/snsShared";
+import { captionIdea, dayName, isDay, KEEP_IDLE, kstDay, MAX_CAPTION, MAX_SHOTS, snsPhoto, type Brand, type Idea, type Look, type Person, type Shot, type SnsDetail } from "@/lib/snsShared";
 import { zip } from "@/lib/zip";
 import LookFields, { Chips } from "./LookFields";
 import PhotoPicker from "./PhotoPicker";
@@ -188,8 +188,8 @@ export default function SnsEditor({ id, from }: { id: string; from: string }) {
 
       <div className="sns-cols">
         <section className="card sns-view" aria-label="미리보기">
-          {gone ? <div className="sns-empty">{post.cover && /* eslint-disable-next-line @next/next/no-img-element */ <img src={post.cover} alt="" />}<p>올린 지 {KEEP_POSTED}일이 지나 사진 파일은 정리했어요. 글과 링크는 남아 있어요.</p></div>
-            : !n ? <div className="sns-empty"><Icon name="image" size={34} /><p>올릴 사진을 넣어 주세요.</p></div>
+          {gone ? <div className="sns-empty">{post.cover && /* eslint-disable-next-line @next/next/no-img-element */ <img src={post.cover} alt="" />}<p>올린 게시물이라 사진 파일은 지웠어요. 글과 링크는 남아 있어요.</p></div>
+            : !n ? <div className="sns-empty"><Icon name="image" size={34} /><p>{post.cover ? "사진 파일은 지워졌어요. 올리려면 사진을 다시 넣어 주세요." : "올릴 사진을 넣어 주세요."}</p></div>
             : <div ref={host} className={`sns-canvas${adjust && !whole && !locked ? " adjust" : ""}`} onPointerDown={(e) => { if (adjust && !whole && !locked) { drag.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId); } }} onPointerMove={onMove} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />}
           {n > 0 && !gone && <ul className="sns-strip">{edit.photos.map((p, i) => <li key={p.pathname}><button type="button" aria-label={`${i + 1}번째 사진`} aria-pressed={i === at} onClick={() => { setSel(i); setAdjust(false); }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -212,6 +212,7 @@ export default function SnsEditor({ id, from }: { id: string; from: string }) {
             </div>
           </>}
           {say && <p className="sns-hint" role="status">{say}</p>}
+          {post.status !== "posted" && <p className="sns-hint">사진은 잠깐만 보관해요. 인스타에 올리면 바로, 올리지 않으면 {KEEP_IDLE}일 뒤 지워져요{post.planOn && " (올릴 날부터)"}.</p>}
         </section>
 
         <div className="sns-side">
@@ -267,8 +268,8 @@ export default function SnsEditor({ id, from }: { id: string; from: string }) {
             {post.postedAt && <p className="sns-hint">{md(post.postedAt)} 올림{post.postedBy && ` · ${post.postedBy}`}</p>}
             <div className="field"><label htmlFor="sns-on">올린 날</label><input id="sns-on" type="date" max={kstDay()} value={day} onChange={(e) => setOn(e.target.value)} /></div>
             <div className="field"><label htmlFor="sns-link">인스타 게시물 주소 (선택)</label><input id="sns-link" inputMode="url" value={url || post.link} placeholder="https://www.instagram.com/p/…" onChange={(e) => setUrl(e.target.value)} /></div>
-            <button type="button" className="btn btn-line sns-wide" disabled={post.status === "posted" && (!url || url === post.link) && day === kstDay(post.postedAt!)} onClick={async () => { if (post.status === "ready" && !(await confirm({ title: "올린 게시물로 옮기기", message: `${dayName(day)}에 올린 것으로 기록해요. 사진 파일은 ${KEEP_POSTED}일 뒤 저절로 지워져요. 필요한 사진은 먼저 저장해 두세요.`, confirmText: "올렸어요" }))) return; act({ action: "posted", link: url || post.link, on: day }, post.status === "posted" ? "고쳤어요." : `올린 게시물로 옮겼어요. 사진 파일은 ${KEEP_POSTED}일 뒤 정리돼요.`); }}>{post.status === "posted" ? "날짜·주소 저장" : "인스타에 올렸어요"}</button>
-            {post.status === "posted" && !gone && <button type="button" className="btn btn-ghost sns-wide" onClick={() => act({ action: "unpost" }, "올릴 준비 됨으로 되돌렸어요.")}>아직 안 올렸어요</button>}
+            <button type="button" className="btn btn-line sns-wide" disabled={post.status === "posted" && (!url || url === post.link) && day === kstDay(post.postedAt!)} onClick={async () => { if (post.status === "ready" && !(await confirm({ title: "올린 게시물로 옮기기", message: `${dayName(day)}에 올린 것으로 기록해요. 사진 파일은 바로 지워지니, 필요한 사진은 먼저 저장해 두세요.`, confirmText: "올렸어요" }))) return; act({ action: "posted", link: url || post.link, on: day }, post.status === "posted" ? "고쳤어요." : `올린 게시물로 옮겼어요. 사진 파일은 지웠어요.`); }}>{post.status === "posted" ? "날짜·주소 저장" : "인스타에 올렸어요"}</button>
+            {post.status === "posted" && <button type="button" className="btn btn-ghost sns-wide" onClick={async () => { if (await confirm({ title: "아직 안 올렸어요", message: "‘만드는 중’으로 돌아가요. 글은 그대로 있고, 사진은 지워져서 다시 넣고 확정도 다시 받아야 해요.", confirmText: "되돌리기" })) act({ action: "unpost" }, "만드는 중으로 되돌렸어요. 사진을 다시 넣어 주세요."); }}>아직 안 올렸어요</button>}
             {post.status === "ready" && <button type="button" className="btn btn-ghost sns-wide" onClick={async () => { if (await confirm({ title: "다시 고치기", message: "확정이 풀려서 고친 뒤 다시 확정해야 해요.", confirmText: "고치기" })) act({ action: "reopen" }); }}>고치기</button>}
           </section>}
 

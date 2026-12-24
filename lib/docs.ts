@@ -114,7 +114,7 @@ export const sectionsSchema = z.array(z.object({ title: z.string().trim().min(1,
 export const serializeTemplate = (t: any) => ({ id: String(t._id), kind: t.kind, name: t.name, isDefault: !!t.isDefault, sections: (t.sections ?? []).map((s: any) => ({ title: s.title, hint: s.hint ?? "" })), updatedAt: t.updatedAt });
 
 /* ── 회의록·보고 입력 ── */
-export const filledSectionsSchema = z.array(z.object({ title: z.string().trim().min(1).max(60), body: z.string().max(8000).optional().default("") })).max(20);
+export const filledSectionsSchema = z.array(z.object({ title: z.string().trim().min(1).max(60), body: z.string().max(8000).optional().default("") }));
 export const minutesSchema = z.object({
   title: z.string().trim().min(1, "회의 제목을 적어 주세요").max(120),
   date: z.string().refine((v) => !isNaN(Date.parse(v)), "회의 날짜를 골라 주세요"),
@@ -124,7 +124,7 @@ export const minutesSchema = z.object({
   attendeeIds: z.array(z.string().regex(/^[0-9a-f]{24}$/i)).max(80).optional().default([]),
   attendeesFrom: z.array(z.string().regex(/^[0-9a-f]{24}$/i)).max(200).optional(), // 고치기 — 화면이 처음 본 참석자
   guests: z.string().max(300).optional().default(""),
-  sections: filledSectionsSchema,
+  sections: filledSectionsSchema.max(100), // 여럿이 양식으로 적으면 한 회의록에 덧붙는다 (lib/minutesLines.ts mergeSections)
   taskId: z.string().regex(/^[0-9a-f]{24}$/i).nullable().optional(), // 달력 일정에서 쓴 회의록
   rev: z.number().int().min(0).optional(), // 고치기 — 화면이 본 번호 (그사이 바뀌었으면 거절)
 });

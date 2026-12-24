@@ -49,6 +49,6 @@ export async function GET(req: Request) {
   const announce = await sendAnnouncements().catch((e) => ({ error: String(e?.message ?? e) })); // 새 기능 안내 — 사람마다 한 번
   const decks = await purgeDecks().catch((e) => ({ error: String(e?.message ?? e) })); // 기한 지난 발표 자료 지우기
   const snsToday = await sendSnsReminders().catch((e) => ({ error: String(e?.message ?? e) })); // 오늘 올리기로 한 SNS 게시물 — 올릴 사람에게
-  const sns = await purgeSns().catch((e) => ({ error: String(e?.message ?? e) })); // 올린 지 30일 지난 SNS 사진 파일 지우기
+  const sns = await purgeSns().catch((e) => ({ error: String(e?.message ?? e) })); // 올렸거나 7일 동안 두기만 한 SNS 사진 파일 지우기
   return json({ ok: true, announce, decks, sns, snsToday, teamBriefings: morning, daily, autoDone, eveningBriefs: eve, wrapPrompts: wrap, meetingReminders: meet, checkupReminders: checkups, weeklyChecks: week, minutesPrompts: minutesAsk, minutesGuides: minutesGuide });
 }

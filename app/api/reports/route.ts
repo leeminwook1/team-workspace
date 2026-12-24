@@ -10,7 +10,7 @@ import { touchChanged } from "@/lib/changes";
 import { testDeptIds } from "@/lib/dept";
 
 const KINDS = ["daily", "weekly", "monthly"] as const;
-const saveSchema = z.object({ kind: z.enum(KINDS), period: z.string(), sections: filledSectionsSchema.min(1) });
+const saveSchema = z.object({ kind: z.enum(KINDS), period: z.string(), sections: filledSectionsSchema.min(1).max(20) });
 
 const ser = (r: any) => ({
   id: String(r._id), kind: r.kind, period: r.period, role: r.role ?? "",

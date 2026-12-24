@@ -1,7 +1,7 @@
 // SNS 관리 — 서버와 화면이 함께 쓰는 값
 export const MAX_SHOTS = 20; // 인스타 게시물 한 개 최대 장수
 export const MAX_CAPTION = 2200;
-export const KEEP_POSTED = 30; // 올린 뒤 사진 파일을 두는 날
+export const KEEP_IDLE = 7; // 올리지 않은 게시물의 사진 파일을 두는 날 (마지막으로 고친 날·올릴 날부터). 올린 것은 바로 지운다
 
 export const RATIOS = [
   { id: "4:5", label: "세로 4:5", w: 1080, h: 1350 },

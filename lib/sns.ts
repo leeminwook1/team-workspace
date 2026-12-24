@@ -9,7 +9,7 @@ import { getDepts } from "./dept";
 import { notify } from "./notify";
 import { User } from "@/models/User";
 import { BOARD_ROLES, inTeam, isActive, isDeptLead, type SessionUser } from "./permissions";
-import { cleanLook, KEEP_POSTED, MAX_SHOTS, kstDay, type Brand, type Person, type Shot, type SnsCard, type SnsDetail } from "./snsShared";
+import { cleanLook, KEEP_IDLE, MAX_SHOTS, kstDay, type Brand, type Person, type Shot, type SnsCard, type SnsDetail } from "./snsShared";
 
 // SNS 관리 — 그 과 사람만 본다 (시스템 관리자는 전체). 만들기·고치기는 과원 누구나, 확정·로고는 과장·부과장
 export const canSeeSns = (u: SessionUser, teamId: unknown) => isActive(u) && (u.role === "admin" || inTeam(u, String(teamId)));
@@ -71,16 +71,32 @@ export async function deleteFiles(paths: string[]) {
   await del([...paths, ...paths.map(thumbPath)]);
 }
 
-/** 올린 지 30일 지난 게시물의 사진 파일 정리 — 작은 표지·글·링크는 남긴다 (30분 크론) */
-export async function purgeSns() {
-  const cut = new Date(Date.now() - KEEP_POSTED * 86_400_000);
-  const list: any[] = await SnsPost.find({ status: "posted", purgedAt: null, $or: [{ markedAt: { $ne: null, $lte: cut } }, { markedAt: null, postedAt: { $lte: cut } }] }).select("files").limit(20).lean();
+/** 올린 게시물의 사진 파일 지우기 — 작은 표지·글·링크는 남긴다. 실패하면 30분 크론이 다시 한다 */
+export async function purgePosted(d: any) {
+  try {
+    await deleteFiles(d.files ?? []);
+    await SnsPost.updateOne({ _id: d._id, status: "posted" }, { $set: { purgedAt: new Date(), files: [] } }, { timestamps: false });
+    return true;
+  } catch (e) { console.error("[sns] 사진 정리 실패:", e); return false; }
+}
+
+/** 사진 파일 정리 (30분 크론) — 올렸는데 못 지운 것, 그리고 7일 동안 고치지 않았고 올릴 날도 7일 지난 것.
+ *  올리지 않은 것은 글을 남기고 '만드는 중'으로 돌린다 (사진만 다시 넣으면 된다) */
+export async function purgeSns(now = new Date()) {
+  const cut = new Date(+now - KEEP_IDLE * 86_400_000);
   let n = 0;
-  for (const d of list) {
-    try { await deleteFiles(d.files ?? []); await SnsPost.updateOne({ _id: d._id }, { $set: { purgedAt: new Date(), files: [] } }, { timestamps: false }); n++; } catch (e) { console.error("[sns] 사진 정리 실패:", e); }
+  for (const d of (await SnsPost.find({ status: "posted", purgedAt: null }).select("files").limit(20).lean()) as any[]) if (await purgePosted(d)) n++;
+  const idle = { status: { $ne: "posted" }, "files.0": { $exists: true }, updatedAt: { $lte: cut }, planOn: { $lte: kstDay(cut) } }; // planOn이 비면 "" — 늘 앞선다
+  for (const d of (await SnsPost.find(idle).select("files").limit(20).lean()) as any[]) {
+    // 게시물에서 먼저 빼고 파일을 지운다 — 그 사이 누가 고쳤으면 그대로 둔다
+    const r = await SnsPost.updateOne({ _id: d._id, ...idle }, { $set: { ...NO_PHOTOS }, $inc: { rev: 1 } }, { timestamps: false });
+    if (!r.matchedCount) continue;
+    try { await deleteFiles(d.files); await SnsPost.updateOne({ _id: d._id }, { $pull: { files: { $in: d.files } } }, { timestamps: false }); n++; } catch (e) { console.error("[sns] 사진 정리 실패:", e); }
   }
   return n;
 }
+/** 사진이 없어진 게시물 — 사진을 다시 넣고 확인·확정도 다시 받는다 */
+export const NO_PHOTOS = { status: "draft", photos: [], consent: null, askedAt: null, approvedBy: null, logo: "" };
 
 /** 올릴 사람으로 고를 수 있는 사람 — 그 과의 활동 중인 사람 */
 export async function snsPeople(teamId: unknown): Promise<Person[]> {
