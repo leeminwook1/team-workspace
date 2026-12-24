@@ -11,8 +11,7 @@ export async function availableNav(user: SessionUser): Promise<NavDef[]> {
     "/pipeline": features.pipeline,
     "/shoots": features.pipeline, // 촬영 진행을 쓰는 과(사진과)만
     "/assignments": features.assignments,
-    "/editor": features.pipeline || features.assignments, // 사진 편집(PixelForge) — 촬영·과제를 쓰는 과
-    "/video": features.pipeline || features.assignments, // 영상 편집(편집대) — 촬영·과제를 쓰는 과
+    // 사진 편집(/editor)·영상 편집(/video)은 모든 과에 보인다
     "/stats": lead, // 모든 과 (촬영 항목은 촬영 쓰는 과만 화면 안에서)
     "/team": lead,
     "/handover": lead, // 인수인계 — 과장·부과장·부장단·관리자 (lib/handover.ts canHandover)
@@ -45,7 +44,6 @@ export async function deptNavChoices(teamId: string): Promise<NavDef[]> {
     "/pipeline": !!f?.pipeline,
     "/shoots": !!f?.pipeline,
     "/assignments": !!f?.assignments,
-    "/editor": !!f?.pipeline || !!f?.assignments,
     "/contests": !!f?.contests,
     "/birthdays": false, // 과원에게는 없는 메뉴라 과 메뉴 설정에도 이름을 보이지 않는다
   };
