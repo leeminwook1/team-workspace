@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     return json({ error: "이메일 또는 비밀번호가 맞지 않아요." }, 401);
   }
   await clearFailures(key);
-  await User.updateOne({ _id: u._id }, { $set: { telegramChatId: String(tgUser.id) } });
+  await User.updateOne({ _id: u._id }, { $set: { telegramChatId: String(tgUser.id) }, $unset: { tgFail: 1 } });
   if (u.status === "active") await enableChatMenu(String(tgUser.id)); // 명령 메뉴·☰ 버튼은 연동한 대화방에만
   if (u.status !== "active") return json({ linked: true, pending: true, message: "텔레그램을 연동했어요. 승인되면 바로 열려요." });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { TG_KIND, type TgKind } from "@/lib/tgHealthText";
 import FoldSections from "@/components/FoldSections";
 import { useState } from "react";
 import { useSession } from "next-auth/react";
@@ -20,9 +21,10 @@ const PREF_ITEMS: { key: keyof NotifyPrefs; label: string; desc: string; leaderO
 ];
 
 export default function AccountSettings({
-  initialName, email, roleLabel, teamName, initialTelegramChatId, initialNotifyPrefs, initialIcalToken, isLeader, hasContests, hasPipeline, seesBirthdays, menuSection,
+  initialName, email, roleLabel, teamName, initialTelegramChatId, tgFail, initialNotifyPrefs, initialIcalToken, isLeader, hasContests, hasPipeline, seesBirthdays, menuSection,
 }: {
   initialName: string; email: string; roleLabel: string; teamName: string | null; initialTelegramChatId?: string;
+  tgFail?: TgKind; // 연결했지만 알림이 안 가는 이유
   initialNotifyPrefs?: NotifyPrefs;
   initialIcalToken?: string;
   isLeader?: boolean; // 과장·부과장 — 주간 촬영 보고 항목 표시
@@ -255,7 +257,7 @@ export default function AccountSettings({
           <div className="field">
             <label>연동 상태</label>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span>{tgId.trim() ? "✅ 연결됨" : "연결 안 됨 — 위 연동 코드로 연결하세요"}</span>
+              <span>{tgId.trim() ? (tgFail ? `⚠️ 연결했지만 알림이 안 가요 — ${TG_KIND[tgFail].why}` : "✅ 연결됨") : "연결 안 됨 — 위 연동 코드로 연결하세요"}</span>
               {tgId.trim() && (
                 <button type="button" className="btn btn-ghost btn-sm" disabled={tgBusy}
                   onClick={() => { if (window.confirm("텔레그램 연동을 해제할까요? 알림이 더 이상 오지 않아요.")) saveTelegram(null, true); }}>연동 해제</button>

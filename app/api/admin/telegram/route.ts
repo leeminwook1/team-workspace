@@ -5,6 +5,7 @@ import { requireActiveUser, json } from "@/lib/api";
 import { canManageTeams } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity";
 import { Team } from "@/models/Team";
+import { failOf } from "@/lib/tgHealth";
 import { getJoinCode, setJoinCode } from "@/lib/tgJoin";
 import { setBotProfile, setBotDefaults, enableChatMenu, disableChatMenu, telegramEnabled, BOT_COMMANDS } from "@/lib/telegram";
 
@@ -46,11 +47,14 @@ export async function GET() {
   await connectDB();
   const users = await User.find({ status: "active" })
     .populate("teamId", "name color")
-    .select("name email role teamId telegramChatId updatedAt")
+    .select("name email role teamId telegramChatId tgFail updatedAt")
     .sort({ name: 1 })
     .lean();
 
+  const groups: any[] = await Team.find({ isActive: true, telegramChatId: { $nin: ["", null] } }).select("name telegramChatId tgFail").sort({ order: 1 }).lean();
+
   return json({
+    groups: groups.map((g) => ({ id: String(g._id), name: g.name, fail: failOf(g) })), // 과 그룹방
     joinCode: await getJoinCode(), // 봇 입장 암호 (비면 꺼짐)
     users: users.map((u: any) => ({
       id: String(u._id),
@@ -61,6 +65,7 @@ export async function GET() {
         ? { id: String(u.teamId._id ?? u.teamId), name: u.teamId.name ?? "", color: u.teamId.color ?? "#8b95a1" }
         : null,
       linked: !!u.telegramChatId,
+      fail: failOf(u), // 알림이 안 가는 이유
       // 챗 ID는 식별용으로 끝 4자리만 노출
       chatIdTail: u.telegramChatId ? `…${String(u.telegramChatId).slice(-4)}` : null,
     })),

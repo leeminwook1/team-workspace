@@ -9,6 +9,7 @@ import AccountSettings from "@/components/AccountSettings";
 import { featuresFor } from "@/lib/dept";
 import { availableNav, canHideOwnMenu, hiddenNavOf } from "@/lib/navAccess";
 import { NAV_GROUP_LABEL } from "@/lib/nav";
+import { failOf } from "@/lib/tgHealth";
 import MenuSettings from "@/components/MenuSettings";
 import { MyBirthday } from "@/components/birthdays/BirthFields";
 import { MemberProfile } from "@/models/MemberProfile";
@@ -38,6 +39,7 @@ export default async function SettingsPage() {
       roleLabel={ROLE_LABEL[(me.role ?? "member") as Role] ?? "과원"}
       teamName={me.teamId?.name ?? null}
       initialTelegramChatId={me.telegramChatId ?? ""}
+      tgFail={failOf(me)?.kind}
       initialIcalToken={me.icalToken ?? ""}
       initialNotifyPrefs={{
         assign: me.notifyPrefs?.assign !== false,

@@ -10,6 +10,7 @@ const TeamSchema = new Schema(
     description: { type: String, default: "" },
     // 팀 텔레그램 그룹방 챗 ID — 등록하면 매일 아침 팀 브리핑 발송 (봇을 그룹에 초대 후 /챗아이디로 확인)
     telegramChatId: { type: String, default: "" },
+    tgFail: { type: { _id: false, chat: String, kind: String, at: Date }, default: undefined }, // 알림이 안 가는 이유 (lib/tgHealth.ts) — 다시 가면 지워진다
     briefedOn: { type: String, default: "" }, // 그룹방 아침 브리핑을 보낸 날 (KST YYYY-MM-DD) — 여러 크론이 불러도 하루 한 번만
     isActive: { type: Boolean, default: true },
     // 테스트과 — 직급별 화면 점검용. 관리자·그 과 사람에게만 목록에 보인다 (lib/dept.ts visibleDepts)

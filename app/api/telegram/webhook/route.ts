@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { routeMessage, routeCallback } from "@/lib/tgRouter";
+import { markChat } from "@/lib/tgHealth";
 
 // POST /api/telegram/webhook — 텔레그램 봇이 받은 메시지·버튼 콜백 수신 (setWebhook으로 등록)
 // 보안: setWebhook 시 지정한 secret_token이 X-Telegram-Bot-Api-Secret-Token 헤더로 와야 처리.
@@ -30,6 +31,14 @@ export async function POST(req: Request) {
     } catch (e) {
       console.error("[telegram webhook] 콜백 처리 오류:", (e as Error)?.message);
     }
+    return NextResponse.json({ ok: true });
+  }
+
+  // 봇 차단·해제, 그룹방에서 내보냄·초대 — 알림이 실패하기 전에 바로 안다
+  const mc = update?.my_chat_member;
+  if (mc?.chat?.id && mc.new_chat_member?.status) {
+    const out = mc.new_chat_member.status === "kicked" || mc.new_chat_member.status === "left";
+    await markChat(String(mc.chat.id), out ? (mc.chat.type === "private" ? "blocked" : "kicked") : null);
     return NextResponse.json({ ok: true });
   }
 

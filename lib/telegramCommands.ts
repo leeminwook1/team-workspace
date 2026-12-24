@@ -367,6 +367,7 @@ async function linkAccount(chatId: string, code: string): Promise<string> {
   // 한 텔레그램 = 한 계정 — 같은 챗이 다른 계정에 남아 있으면 해제 (등록자 오인 방지)
   await User.updateMany({ _id: { $ne: u._id }, telegramChatId: chatId }, { $set: { telegramChatId: "" } });
   u.telegramChatId = chatId;
+  u.tgFail = undefined;
   u.tgLinkCode = "";
   u.tgLinkCodeExp = null;
   await u.save();

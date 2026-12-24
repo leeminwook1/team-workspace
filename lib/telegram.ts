@@ -1,7 +1,18 @@
 // 텔레그램 봇 전송 유틸 — TELEGRAM_BOT_TOKEN 환경변수가 있어야 동작 (없으면 조용히 no-op).
 // 알림 전송 실패가 원래 작업(승인·업무 등록 등)을 막지 않도록 절대 throw하지 않는다.
 
+import { brokenKind, markChat } from "./tgHealth";
+import type { TgState } from "./tgHealthText";
+
 const API = "https://api.telegram.org";
+
+/** 보낸 결과로 그 대화방의 연결 상태를 적는다 */
+async function note(chatId: unknown, ok: boolean, status: number, body: string): Promise<TgState> {
+  const kind = ok ? null : brokenKind(status, body);
+  if (!ok && !kind) return "unknown";
+  await markChat(String(chatId), kind);
+  return ok ? "ok" : "broken";
+}
 
 export function telegramEnabled() {
   return !!process.env.TELEGRAM_BOT_TOKEN;
@@ -28,8 +39,12 @@ function replyMarkup(buttons?: TgButton[][]) {
 
 /** 공통 API 호출 — 5초 타임아웃, 실패 시 false (throw하지 않음) */
 async function tgCall(method: string, payload: Record<string, unknown>): Promise<boolean> {
+  return (await tgState(method, payload)) === "ok";
+}
+const REACH = new Set(["sendMessage", "sendChatAction"]); // 그 대화방에 닿았는지 알 수 있는 호출
+async function tgState(method: string, payload: Record<string, unknown>): Promise<TgState> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token) return false;
+  if (!token) return "unknown";
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
@@ -43,14 +58,17 @@ async function tgCall(method: string, payload: Record<string, unknown>): Promise
     if (!res.ok) {
       const body = await res.text().catch(() => "");
       console.error(`[telegram] ${method} 실패 (${res.status}):`, body.slice(0, 200));
-      return false;
+      return REACH.has(method) ? note(payload.chat_id, false, res.status, body) : "unknown";
     }
-    return true;
+    return REACH.has(method) ? note(payload.chat_id, true, 200, "") : "ok";
   } catch (e) {
     console.error(`[telegram] ${method} 오류:`, e);
-    return false;
+    return "unknown";
   }
 }
+
+/** 지금 닿는 대화방인지 — 메시지 없이 "입력 중" 표시만 잠깐 보낸다 */
+export const checkChat = (chatId: string) => tgState("sendChatAction", { chat_id: chatId, action: "typing" });
 
 /** 전송 후 message_id 반환 (나중에 메시지를 고쳐 쓸 때 — 참석 확인 현황 등). 실패 시 null */
 export async function sendTelegramWithId(chatId: string, text: string, opts?: TgSendOpts): Promise<number | null> {
@@ -75,8 +93,10 @@ export async function sendTelegramWithId(chatId: string, text: string, opts?: Tg
     const data: any = await res.json().catch(() => null);
     if (!res.ok || !data?.ok) {
       console.error("[telegram] sendMessage 실패:", JSON.stringify(data ?? {}).slice(0, 200));
+      await note(chatId, false, res.status, String(data?.description ?? ""));
       return null;
     }
+    await note(chatId, true, 200, "");
     return data.result?.message_id ?? null;
   } catch (e) {
     console.error("[telegram] sendMessage 오류:", e);
@@ -113,7 +133,8 @@ export async function sendTelegramPhoto(chatId: string, png: Buffer, caption?: s
     const timer = setTimeout(() => ctrl.abort(), 15000);
     const res = await fetch(`${API}/bot${token}/sendPhoto`, { method: "POST", body: fd, signal: ctrl.signal });
     clearTimeout(timer);
-    if (!res.ok) { console.error("[telegram] sendPhoto 실패", res.status, (await res.text().catch(() => "")).slice(0, 200)); return false; }
+    if (!res.ok) { const body = await res.text().catch(() => ""); console.error("[telegram] sendPhoto 실패", res.status, body.slice(0, 200)); await note(chatId, false, res.status, body); return false; }
+    await note(chatId, true, 200, "");
     return true;
   } catch (e) {
     console.error("[telegram] sendPhoto 오류:", e);

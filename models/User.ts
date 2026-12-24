@@ -45,6 +45,7 @@ const UserSchema = new Schema(
     lastNoticeReadAt: { type: Date, default: null },
     // 텔레그램 알림 — 봇과 대화하는 챗 ID (빈 문자열 = 미연동)
     telegramChatId: { type: String, default: "" },
+    tgFail: { type: { _id: false, chat: String, kind: String, at: Date }, default: undefined }, // 알림이 안 가는 이유 (lib/tgHealth.ts) — 다시 가면 지워진다
     // 텔레그램 알림 수신 설정 — false인 항목은 텔레그램 발송 생략 (앱 내 알림은 항상 생성)
     notifyPrefs: {
       assign: { type: Boolean, default: true }, // 담당자 배정 (업무·행사)

@@ -4,6 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { Icon } from "@/components/icons";
 import { useAutoRefresh } from "@/components/useAutoRefresh";
+import { BOT_URL, reopenFixes, TG_KIND, type TgKind } from "@/lib/tgHealthText";
+import "@/components/tgBroken.css";
+
+type Fail = { kind: TgKind; at: string } | null;
+const day = (iso: string) => new Date(iso).toLocaleDateString("ko-KR", { month: "long", day: "numeric", timeZone: "Asia/Seoul" });
 
 type Row = {
   id: string;
@@ -13,6 +18,7 @@ type Row = {
   team: { id: string; name: string; color: string } | null;
   linked: boolean;
   chatIdTail: string | null;
+  fail: Fail;
 };
 
 const ROLE_LABEL: Record<string, string> = {
@@ -23,6 +29,8 @@ const ROLE_LABEL: Record<string, string> = {
 export default function TelegramManager() {
   const confirm = useConfirm();
   const [rows, setRows] = useState<Row[]>([]);
+  const [groups, setGroups] = useState<{ id: string; name: string; fail: Fail }[]>([]);
+  const [checking, setChecking] = useState(false), [checkMsg, setCheckMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,11 +68,26 @@ export default function TelegramManager() {
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/telegram");
-    if (res.ok) { const d = await res.json(); setRows(d.users ?? []); setJoinCodeState(d.joinCode ?? ""); }
+    if (res.ok) { const d = await res.json(); setRows(d.users ?? []); setGroups(d.groups ?? []); setJoinCodeState(d.joinCode ?? ""); }
     setLoaded(true);
   }, []);
   useEffect(() => { load(); }, [load]);
   useAutoRefresh(load, ["user"]); // 자동 반영
+
+  // 모두에게 닿는지 확인 — 메시지는 가지 않는다
+  async function checkAll() {
+    setChecking(true); setCheckMsg(null);
+    const r = await fetch("/api/admin/telegram/check", { method: "POST" }).catch(() => null), d = await r?.json().catch(() => null);
+    if (r?.ok) setCheckMsg({ ok: true, text: `${d.total}곳을 확인했어요. 잘 가는 곳 ${d.ok} · 안 가는 곳 ${d.broken}${d.unknown ? ` · 확인 못 한 곳 ${d.unknown} (잠시 뒤 다시 눌러 주세요)` : ""}` });
+    else setCheckMsg({ ok: false, text: d?.error ?? "확인하지 못했어요. 잠시 뒤 다시 눌러 주세요." });
+    await load(); setChecking(false);
+  }
+  async function copyHelp(u: Row) {
+    const text = u.fail && reopenFixes(u.fail.kind)
+      ? `${u.name} 님, 허브 텔레그램 알림이 안 가고 있어요.\n${BOT_URL} 을 열고 아래쪽 차단 해제(또는 시작)를 눌러 주세요.`
+      : `${u.name} 님, 허브 텔레그램 알림이 안 가고 있어요.\n${location.origin}/settings 에서 [연동 코드 발급]을 누르고, 나온 코드를 ${BOT_URL} 에 보내 다시 연결해 주세요.`;
+    try { await navigator.clipboard.writeText(text); setCheckMsg({ ok: true, text: `${u.name} 님에게 보낼 안내를 복사했어요. 카카오톡 등에 붙여 보내세요.` }); } catch { await confirm({ title: "보낼 안내", message: text, alert: true }); }
+  }
 
   async function unlink(u: Row) {
     const ok = await confirm({
@@ -93,11 +116,32 @@ export default function TelegramManager() {
 
   const linked = rows.filter((r) => r.linked);
   const unlinked = rows.filter((r) => !r.linked);
+  const broken = linked.filter((r) => r.fail), brokenGroups = groups.filter((g) => g.fail);
   const pct = rows.length ? Math.round((linked.length / rows.length) * 100) : 0;
 
   return (
     <div style={{ maxWidth: 720 }}>
       {err && <p className="err-msg">{err}</p>}
+
+      {/* 알림이 안 가는 사람 — 연결했지만 끊긴 곳 */}
+      <section className="card tgx">
+        <div className="tgx-head">
+          <h2>{broken.length + brokenGroups.length ? <>알림이 안 가는 곳 <em>{broken.length + brokenGroups.length}</em></> : "아직 실패한 알림이 없어요"}</h2>
+          <button className="btn btn-line btn-sm" disabled={checking || busy} onClick={checkAll}>{checking ? "확인 중…" : "지금 모두 확인"}</button>
+        </div>
+        <p className="muted-note">알림을 보내다 실패하면 여기에 나오고, 다시 가면 저절로 사라져요. [지금 모두 확인]은 메시지를 보내지 않아요.</p>
+        {checkMsg && <p className={checkMsg.ok ? "ok-msg" : "err-msg"} role="status">{checkMsg.text}</p>}
+        <ul>
+          {brokenGroups.map((g) => <li key={g.id}><b>{g.name} 그룹방</b><span>{day(g.fail!.at)}부터</span><p>{TG_KIND[g.fail!.kind].why}. {TG_KIND[g.fail!.kind].fix}.</p></li>)}
+          {broken.map((u) => (
+            <li key={u.id}>
+              <b>{u.name}</b><span>{u.team ? `${u.team.name} · ` : ""}{ROLE_LABEL[u.role] ?? u.role} · {day(u.fail!.at)}부터</span>
+              <p>{TG_KIND[u.fail!.kind].why}. {TG_KIND[u.fail!.kind].fix}.</p>
+              <div className="tgx-foot"><button className="btn btn-line btn-sm" onClick={() => copyHelp(u)}>보낼 안내 복사</button></div>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {/* 요약 */}
       <div className="tg-summary">
@@ -139,7 +183,7 @@ export default function TelegramManager() {
               </div>
               <span className="chip">{ROLE_LABEL[u.role] ?? u.role}</span>
               {u.team && <span className="chip"><span className="dot" style={{ background: u.team.color }} />{u.team.name}</span>}
-              <span className="tg-linked-badge"><Icon name="check" size={12} strokeWidth={2.8} /> 연동됨 {u.chatIdTail}</span>
+              {u.fail ? <span className="chip">⚠️ 알림 안 감</span> : <span className="tg-linked-badge"><Icon name="check" size={12} strokeWidth={2.8} /> 연동됨 {u.chatIdTail}</span>}
             </div>
             <div className="admin-item-actions">
               <button className="btn btn-danger btn-sm" disabled={busy} onClick={() => unlink(u)}>해제</button>
