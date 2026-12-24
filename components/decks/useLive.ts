@@ -4,8 +4,8 @@ import type { DeckHost, DeckLive, DeckPoint } from "@/lib/deckShared";
 
 const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
-/** 같이 보기 — 발표자는 쪽 번호를 보내고, 보는 사람은 1.5초마다 확인한다 (화면이 꺼져 있으면 쉰다) */
-export function useLive(id: string | null, first: DeckLive, firstHost: DeckHost, me: string, page: number) {
+/** 같이 보기 — 발표자는 쪽 번호를 보내고, 보는 사람은 tick(0.7~1.5초, livePace)마다 확인한다 (화면이 꺼져 있으면 쉰다) */
+export function useLive(id: string | null, first: DeckLive, firstHost: DeckHost, me: string, page: number, tick = 1500) {
   const [live, setLive] = useState<DeckLive>(first);
   const [presenting, setPresenting] = useState(!!first && first.by === me);
   const [host, setHost] = useState<DeckHost>(firstHost); // 정해 둔 발표자
@@ -60,7 +60,7 @@ export function useLive(id: string | null, first: DeckLive, firstHost: DeckHost,
   const aim = useCallback((p: DeckPoint) => { spot.current = p; push(); }, [push]);
 
   // 보는 사람
-  const pace = live && point ? 700 : live ? 1500 : host ? 2500 : 5000;
+  const pace = live && point ? 700 : live ? tick : host ? 2500 : 5000;
   useEffect(() => {
     if (!id || presenting || gone) return;
     let stop = false, t = 0;

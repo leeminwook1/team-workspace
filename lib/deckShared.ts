@@ -12,6 +12,8 @@ export type DeckPage = { w: number; h: number; size: number };
 /** 같이 보기의 page — PDF는 쪽 번호, HTML은 장 번호 × STEP + 그 장 안에서 펼친 단계 */
 export const STEP = 1000, MAX_HTML = 500;
 export type DeckLive = { by: string; name: string; page: number } | null;
+/** 같이 보기에서 보는 사람이 쪽을 확인하는 간격(ms) — 과 인원이 많을수록 천천히. 어느 과든 1시간 요청이 30명·1.5초(약 7만 번)를 크게 넘지 않게 (무료 한도 한 달 100만 번) */
+export const livePace = (people: number) => (people <= 10 ? 700 : people <= 20 ? 1000 : 1500);
 /** 발표자가 가리키는 곳 — 쪽 그림 안의 0~1 자리 */
 export type DeckPoint = [number, number] | null;
 /** 정해 둔 발표자 — 있으면 이 사람만 같이 보기를 할 수 있다 */

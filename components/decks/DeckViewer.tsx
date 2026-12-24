@@ -12,7 +12,7 @@ type Props = {
   title: string; onClose: () => void;
   html?: string; // HTML 자료의 주소
   pages?: Pages;
-  live?: { id: string; me: string; first: DeckLive; host: DeckHost; canManage: boolean }; // 올린 자료일 때만
+  live?: { id: string; me: string; tick?: number; first: DeckLive; host: DeckHost; canManage: boolean }; // 올린 자료일 때만
 };
 const WIDE = 1280; // 휴대폰에서 'PC 화면으로' 볼 때의 폭
 
@@ -36,7 +36,7 @@ export default function DeckViewer({ title, onClose, html, pages, live: L }: Pro
   const [big, setBig] = useState(false); // 전체 화면
   const [note, setNote] = useState("");
   const [pick, setPick] = useState(false); // 발표자 정하기 창
-  const { live, presenting, host, turn, lost, gone, start, end, applyHost, aim, point } = useLive(L && (pages || nav) ? L.id : null, L?.first ?? null, L?.host ?? null, L?.me ?? "", pos);
+  const { live, presenting, host, turn, lost, gone, start, end, applyHost, aim, point } = useLive(L && (pages || nav) ? L.id : null, L?.first ?? null, L?.host ?? null, L?.me ?? "", pos, L?.tick);
   const following = !!live && follow, notMe = !!host && host.by !== L?.me;
   const followRef = useRef(following), liveRef = useRef(live); followRef.current = following; liveRef.current = live;
 

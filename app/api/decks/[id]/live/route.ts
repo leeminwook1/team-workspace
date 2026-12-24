@@ -6,7 +6,7 @@ import { MAX_HTML, STEP } from "@/lib/deckShared";
 export const dynamic = "force-dynamic";
 type P = { params: { id: string } };
 
-// GET — 지금 누가 몇 쪽을 보여주는지, 발표자를 정해 두었는지 (보는 사람이 1.5초마다)
+// GET — 지금 누가 몇 쪽을 보여주는지, 발표자를 정해 두었는지 (보는 사람이 0.7~1.5초마다, lib/deckShared.ts livePace)
 export async function GET(_req: Request, { params }: P) {
   const { deck, error } = await openDeck(params.id, "teamId live host");
   if (error) return error;
