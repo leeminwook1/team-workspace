@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSession } from "next-auth/react";
-import { parseTodoLines, isTodoSection, type ParsedTodo } from "@/lib/minutesTodos";
+import { useRouter } from "next/navigation";
+import { isTodoSection } from "@/lib/minutesTodos";
 import { ModalClose } from "@/components/ModalClose";
+import Link from "next/link";
 import { DateField } from "@/components/DateTimePicker";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { LoadError } from "@/components/LoadError";
@@ -17,15 +18,13 @@ type Team = { id: string; name: string; color: string };
 type Person = { id: string; name: string };
 type Section = { title: string; body: string };
 type Template = { id: string; name: string; isDefault: boolean; sections: { title: string; hint: string }[] };
-type Todo = { title: string; userName: string; directiveId: string; done: boolean; gone: boolean };
 type Item = {
   id: string; title: string; date: string; location: string; team: Team | null; templateName: string;
   attendees: Person[]; guests: string; author: Person | null; sections?: Section[]; preview?: string; canEdit: boolean;
-  taskId?: string | null; todos?: Todo[];
+  taskId?: string | null; rev?: number; finished?: boolean; count?: { decision: number; todo: number; all: number };
 };
 // 달력 일정에서 쓸 때 채워 넣는 값
 type Draft = { title: string; date: string; location: string; teamId: string | null; attendees: Person[]; taskId: string ; agenda?: string };
-const SENDERS = ["admin", "manager", "deputy", "secretary", "leader", "vice_leader"]; // TODO를 보낼 수 있는 직급
 
 const fmt = (iso: string) => new Date(iso).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
 const todayKst = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
@@ -36,19 +35,22 @@ export default function MinutesBoard({ teams, seesAll }: { teams: Team[]; seesAl
   const [loadErr, setLoadErr] = useState(false);
   const [team, setTeam] = useState(""); // 부장단: "" 전체 / id / "none" 과 밖 회의
   const [q, setQ] = useState("");
-  const [open, setOpen] = useState<Item | null>(null);
+  const [start, setStart] = useState(false); // 회의록 쓰기 — 어느 회의인지 고르기
+  const router = useRouter();
   const [edit, setEdit] = useState<Item | "new" | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null); // 달력 일정에서 열었을 때
 
-  // /minutes?task=… — 달력 일정에서 왔으면 그 일정의 회의록(있으면) 열기, 없으면 채운 초안으로 쓰기
+  // ?edit= 양식 칸 고치기 · ?form=new|일정 양식으로 쓰기 (달력에서 오는 ?task=는 서버에서 /minutes/live로 보낸다)
   useEffect(() => {
-    const task = new URLSearchParams(window.location.search).get("task");
-    if (!task) return;
-    fetch(`/api/minutes/prefill?task=${task}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
-      if (d?.existing) openItem(d.existing);
+    const sp = new URLSearchParams(window.location.search), id = sp.get("edit"), form = sp.get("form");
+    if (!id && !form) return;
+    window.history.replaceState(null, "", "/minutes");
+    if (id) fetch(`/api/minutes/${id}`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d?.minutes?.canEdit) setEdit(d.minutes); }).catch(() => {});
+    else if (form === "new") setEdit("new");
+    else fetch(`/api/minutes/prefill?task=${form}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (d?.existing) router.replace(`/minutes/${d.existing}`);
       else if (d?.draft) { setDraft(d.draft); setEdit("new"); }
     }).catch(() => {});
-    window.history.replaceState(null, "", "/minutes");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -66,19 +68,14 @@ export default function MinutesBoard({ teams, seesAll }: { teams: Team[]; seesAl
   useEffect(() => { const t = setTimeout(load, q ? 300 : 0); return () => clearTimeout(t); }, [load, q]);
   useAutoRefresh(load, ["minutes"]);
 
-  async function openItem(id: string) {
-    const res = await fetch(`/api/minutes/${id}`);
-    if (res.ok) setOpen((await res.json()).minutes);
-  }
-
   return (
     <div>
       <div className="page-head">
         <div>
           <h1 className="page-title">회의록</h1>
-          <p className="page-sub">양식에 맞춰 회의 내용을 남겨요. {seesAll ? "모든 과 회의록과 부장단 회의록을 볼 수 있어요." : "우리 과 회의록과 내가 참석한 회의록이 보여요."}</p>
+          <p className="page-sub">회의하면서 한 줄씩 적어 두면, 정한 것과 할 일이 정리돼요. {seesAll ? "모든 과 회의록과 부장단 회의록을 볼 수 있어요." : "우리 과 회의록과 내가 참석한 회의록이 보여요."}</p>
         </div>
-        <button className="btn btn-primary btn-sm" onClick={() => setEdit("new")}><Icon name="plus" size={16} strokeWidth={2.4} /> 회의록 쓰기</button>
+        <button className="btn btn-primary btn-sm" onClick={() => setStart(true)}><Icon name="plus" size={16} strokeWidth={2.4} /> 회의록 쓰기</button>
       </div>
 
       <div className="mn-filters">
@@ -100,19 +97,19 @@ export default function MinutesBoard({ teams, seesAll }: { teams: Team[]; seesAl
         q || team ? <p className="muted-note">{q ? `‘${q}’에 맞는 회의록이 없어요.` : "이 회의 회의록이 아직 없어요."}</p> : (
           <div className="card mn-intro">
             <b>아직 회의록이 없어요</b>
-            <p>회의에서 나온 이야기·정한 것·할 일을 양식에 맞춰 남겨 두는 곳이에요. 우리 과 사람과 참석자가 나중에 다시 찾아볼 수 있어요.</p>
+            <p>회의에서 정한 것과 할 일을 남겨 두는 곳이에요. 우리 과 사람과 참석자가 나중에 다시 찾아볼 수 있어요.</p>
             <ul>
-              <li>📅 달력의 회의·모임 일정에서 <b>📝 회의록</b>을 누르면 제목·날짜·참석자·안건이 채워져서 열려요.</li>
-              <li>✅ <b>할 일</b> 칸에 <code>· 포스터 시안 · 홍길동 · 12/20</code>처럼 적으면 저장한 뒤 담당자에게 TODO로 보낼 수 있어요.</li>
-              <li>💾 쓰다가 창을 닫아도 이 기기에 임시 저장돼요.</li>
+              <li>✍️ 한 줄 적고 <b>정한 것 · 할 일 · 메모</b> 가운데 하나를 누르면 끝이에요. 여럿이 같이 적을 수 있어요.</li>
+              <li>📨 회의를 마치면 참석한 분께 정한 것과 각자 맡은 일이 텔레그램으로 가요.</li>
+              <li>💬 텔레그램 회의 안내에 <b>답장</b>으로 적어 보내도 돼요.</li>
             </ul>
-            <button className="btn btn-primary btn-sm" onClick={() => setEdit("new")}><Icon name="plus" size={15} strokeWidth={2.4} /> 첫 회의록 쓰기</button>
+            <button className="btn btn-primary btn-sm" onClick={() => setStart(true)}><Icon name="plus" size={15} strokeWidth={2.4} /> 첫 회의록 쓰기</button>
           </div>
         )
       ) : (
         <div className="mn-list">
           {list.map((m) => (
-            <button key={m.id} className="card mn-item" onClick={() => openItem(m.id)}>
+            <button key={m.id} className="card mn-item" onClick={() => router.push(`/minutes/${m.id}`)}>
               <div className="mn-item-top">
                 <span className="mn-date">{fmt(m.date)}</span>
                 {m.team ? <span className="dept-badge"><span className="dot" style={{ background: m.team.color }} />{m.team.name}</span> : <span className="dept-badge">부장단·과 밖</span>}
@@ -120,52 +117,33 @@ export default function MinutesBoard({ teams, seesAll }: { teams: Team[]; seesAl
               </div>
               <b className="mn-title">{m.title}</b>
               {m.preview && <p className="mn-preview">{m.preview}</p>}
+              {!!m.count?.all && <span className="mn-count">{m.count.decision > 0 && <b>정한 것 {m.count.decision}</b>}{m.count.todo > 0 && <b>할 일 {m.count.todo}</b>}{!m.finished && <b className="on">적는 중</b>}</span>}
               <span className="mn-meta">{m.author?.name ?? ""} 작성{m.attendees.length ? ` · 참석 ${m.attendees.length}명` : ""}</span>
             </button>
           ))}
         </div>
       )}
 
-      {open && <MinutesView m={open} onClose={() => setOpen(null)} onEdit={() => { setEdit(open); setOpen(null); }} onDeleted={() => { setOpen(null); load(); }} onReload={() => openItem(open.id)} />}
-      {edit && <MinutesEditor initial={edit === "new" ? null : edit} draft={edit === "new" ? draft : null} teams={teams} seesAll={seesAll} onClose={() => { setEdit(null); setDraft(null); }} onSaved={(id) => { setEdit(null); setDraft(null); load(); openItem(id); }} />}
+      {start && <StartSheet onClose={() => setStart(false)} onForm={() => { setStart(false); setEdit("new"); }} />}
+      {edit && <MinutesEditor initial={edit === "new" ? null : edit} draft={edit === "new" ? draft : null} teams={teams} seesAll={seesAll} onClose={() => { setEdit(null); setDraft(null); }} onSaved={(id) => { setEdit(null); setDraft(null); router.push(`/minutes/${id}`); }} />}
     </div>
   );
 }
 
-function MinutesView({ m, onClose, onEdit, onDeleted, onReload }: { m: Item; onClose: () => void; onEdit: () => void; onDeleted: () => void; onReload: () => void }) {
-  const confirm = useConfirm();
-  async function del() {
-    if (!(await confirm({ title: "회의록 삭제", message: `「${m.title}」 회의록을 지울까요?`, confirmText: "삭제", danger: true }))) return;
-    const res = await fetch(`/api/minutes/${m.id}`, { method: "DELETE" });
-    if (res.ok) onDeleted();
-  }
+/** 회의록 쓰기 — 가까운 회의를 고르거나 일정 없이 바로 */
+function StartSheet({ onClose, onForm }: { onClose: () => void; onForm: () => void }) {
+  const [list, setList] = useState<{ id: string; title: string; date: string; allDay: boolean; location: string; minutesId: string | null; finished: boolean }[] | null>(null);
+  useEffect(() => { fetch("/api/minutes/start").then((r) => r.json()).then((d) => setList(d.meetings ?? [])).catch(() => setList([])); }, []);
+  const when = (iso: string, all: boolean) => new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short", ...(all ? {} : { hour: "numeric", minute: "2-digit" }) });
   return (
-    <div className="modal-overlay">
-      <div className="modal modal-wide mn-view" onClick={(e) => e.stopPropagation()}>
-        <ModalClose onClose={onClose} />
-        <p className="mn-date">{fmt(m.date)}{m.location ? ` · ${m.location}` : ""}{m.team ? ` · ${m.team.name}` : " · 부장단·과 밖"}</p>
-        <h2 style={{ marginTop: 2 }}>{m.title}</h2>
-        <dl className="mn-dl">
-          <dt>참석</dt>
-          <dd>{[...m.attendees.map((a) => a.name), m.guests].filter(Boolean).join(", ") || "—"}</dd>
-          <dt>작성</dt>
-          <dd>{m.author?.name ?? "—"}{m.templateName ? ` · ${m.templateName} 양식` : ""}</dd>
-        </dl>
-        {m.taskId && <p className="mn-linked">📅 달력 일정과 연결된 회의록 · <a href={`/calendar?task=${m.taskId}`}>일정 보기</a></p>}
-        {(m.sections ?? []).map((s, i) => (
-          <section key={i} className="mn-sec">
-            <h3>{s.title}</h3>
-            {s.body.trim() ? <p>{s.body}</p> : <p className="mn-empty">—</p>}
-          </section>
-        ))}
-        <MinutesTodos m={m} onDone={onReload} />
-        <div className="modal-actions">
-          <button className="btn btn-line" onClick={() => window.print()}>인쇄</button>
-          {m.canEdit && <button className="btn btn-danger" onClick={del}>삭제</button>}
-          {m.canEdit && <button className="btn btn-primary" onClick={onEdit}>수정</button>}
-        </div>
-      </div>
-    </div>
+    <div className="modal-overlay"><div className="modal mn-start" role="dialog" aria-label="회의록 쓰기">
+      <ModalClose onClose={onClose} />
+      <h2>어떤 회의인가요?</h2>
+      {list === null ? <p className="muted-note">가까운 회의를 찾는 중…</p> : list.length > 0 && <><h3>달력에 있는 회의</h3><ul>{list.map((m) => (
+        <li key={m.id}><Link href={m.minutesId ? `/minutes/${m.minutesId}` : `/minutes/live?task=${m.id}`}><span><b>{m.title}</b><em>{when(m.date, m.allDay)}{m.location && ` · ${m.location}`}</em></span>{m.minutesId ? <i>{m.finished ? "마친 회의" : "이어 적기"}</i> : <Icon name="chevronR" size={16} />}</Link></li>))}</ul></>}
+      <Link href="/minutes/live" className="btn btn-primary btn-block">{list?.length ? "다른 회의 바로 시작" : "바로 시작"}</Link>
+      <button type="button" className="mn-form" onClick={onForm}>양식 칸을 채워서 쓰기</button>
+    </div></div>
   );
 }
 
@@ -260,6 +238,7 @@ function MinutesEditor({ initial, draft, teams, seesAll, onClose, onSaved }: {
       templateName: initial?.templateName ?? templates.find((t) => t.id === tplId)?.name ?? "",
       attendeeIds: attendees.map((a) => a.id),
       sections: sections.map((s) => ({ title: s.title, body: s.body })),
+      ...(initial ? { rev: initial.rev ?? 0 } : {}),
       ...(!initial && draft?.taskId ? { taskId: draft.taskId } : {}),
     };
     const res = await fetch(initial ? `/api/minutes/${initial.id}` : "/api/minutes", { method: initial ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -385,83 +364,5 @@ function MinutesEditor({ initial, draft, teams, seesAll, onClose, onSaved }: {
         </form>
       </div>
     </div>
-  );
-}
-
-/* ── 할 일 → TODO — 할 일 칸에서 담당자가 있는 줄을 골라 보내고, 보낸 것은 완료 여부를 보여준다 ── */
-function MinutesTodos({ m, onDone }: { m: Item; onDone: () => void }) {
-  const { data: session } = useSession();
-  const role = (session?.user as any)?.role ?? "";
-  const [people, setPeople] = useState<Person[]>([]);
-  const [pick, setPick] = useState<Set<number>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
-  useEffect(() => { fetch("/api/users").then((r) => r.json()).then((d) => setPeople(d.users ?? [])).catch(() => {}); }, []);
-  const sent = m.todos ?? [];
-  const found: ParsedTodo[] = useMemo(() => {
-    const txt = (m.sections ?? []).filter((s) => isTodoSection(s.title)).map((s) => s.body).join("\n");
-    // 이미 보낸 것(같은 제목·담당)은 빼고
-    return parseTodoLines(txt, people).filter((t) => !sent.some((x) => x.title === t.title && x.userName === t.userName));
-  }, [m.sections, people, sent]);
-  useEffect(() => { setPick(new Set(found.map((_, i) => i))); }, [found.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const canSend = m.canEdit && SENDERS.includes(role);
-  if (sent.length === 0 && (found.length === 0 || !canSend)) return null;
-
-  async function send() {
-    setBusy(true); setMsg("");
-    const made: { title: string; userId: string; directiveId: string }[] = [];
-    const fails: string[] = [];
-    const dl = new Date(new Date(m.date).getTime() + 9 * 3600_000);
-    for (let i = 0; i < found.length; i++) {
-      const t = found[i];
-      if (!pick.has(i)) continue;
-      const res = await fetch("/api/directives", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: t.title, body: `「${m.title}」 회의록(${dl.getUTCMonth() + 1}/${dl.getUTCDate()})에서 정한 할 일`,
-          dueDate: t.due ? `${t.due}T23:59:00+09:00` : null, priority: "normal",
-          assignments: [{ userId: t.userId, note: "" }], ...(m.team ? { teamId: m.team.id } : {}),
-        }),
-      }).catch(() => null);
-      const d = await res?.json().catch(() => ({}));
-      if (res?.ok && d?.id) made.push({ title: t.title, userId: t.userId, directiveId: d.id });
-      else fails.push(`${t.title}(${t.userName}): ${d?.error ?? "실패"}`);
-    }
-    if (made.length) await fetch(`/api/minutes/${m.id}/todos`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ todos: made }) }).catch(() => null);
-    setBusy(false);
-    setMsg(`${made.length}개를 TODO로 보냈어요.${fails.length ? ` 못 보낸 것: ${fails.join(", ")}` : ""}`);
-    if (made.length) onDone();
-  }
-
-  return (
-    <section className="mn-sec mn-todos">
-      <h3>✅ 할 일 → TODO</h3>
-      {sent.length > 0 && (
-        <ul className="mn-todo-list">
-          {sent.map((t) => (
-            <li key={t.directiveId} className={t.done ? "done" : ""}>
-              <span>{t.gone ? "🗑" : t.done ? "✅" : "⏳"}</span> {t.title} <em>· {t.userName}</em>{t.gone && <em> (TODO 삭제됨)</em>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {canSend && found.length > 0 && (
-        <>
-          <p className="mn-todo-hint">할 일 칸에서 담당자가 적힌 줄 {found.length}개를 찾았어요. 보내면 담당자에게 알림이 가고, 마감일 아침에 리마인더가 가요.</p>
-          <ul className="mn-todo-list">
-            {found.map((t, i) => (
-              <li key={i}>
-                <label>
-                  <input type="checkbox" checked={pick.has(i)} onChange={() => setPick((p) => { const n = new Set(p); if (n.has(i)) n.delete(i); else n.add(i); return n; })} />
-                  {t.title} <em>· {t.userName}{t.due ? ` · ${Number(t.due.slice(5, 7))}/${Number(t.due.slice(8))}까지` : ""}</em>
-                </label>
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="btn btn-primary btn-sm" disabled={busy || pick.size === 0} onClick={send}>{busy ? "보내는 중…" : `선택한 ${pick.size}개 TODO로 보내기`}</button>
-        </>
-      )}
-      {msg && <p className="rsvp-msg">{msg}</p>}
-    </section>
   );
 }

@@ -14,6 +14,7 @@ import { handleMeetingCallback } from "./tgMeeting";
 import { handlePollCallback } from "./tgPoll";
 import { handleWeeklyCallback } from "./tgWeekly";
 import { handleReviewCallback } from "./directiveReview";
+import { handleMinutesCallback, handleMinutesReply, handleMinutesText } from "./tgMinutes";
 import { handleTodoCallback, handleMemoCallback, handleMemoAnswerText } from "./tgMore";
 
 // 텔레그램 업데이트 분배 — 웹훅은 여기만 부른다.
@@ -66,14 +67,17 @@ export async function routeMessage(msg: any) {
   const user = linked.user;
 
   if (hasPhoto) { await sendReply(chatId, await handlePhoto(user, msg)); return; }
+  // 회의록 안내에 답장한 글 → 그 회의록에 (다른 입력을 기다리는 중이어도 답장이 먼저)
+  if (msg.reply_to_message?.message_id && (await handleMinutesReply(user, chatId, msg))) return;
   const draft = await getDraft(user.id);
+  if (draft?.kind === "minutes") { await handleMinutesText(user, chatId, draft, msg); return; }
   if (draft?.kind === "issue") { await sendReply(chatId, await handleIssueText(user, draft, text!)); return; }
   if (draft?.kind === "rsvpReason") { await sendReply(chatId, await handleRsvpReasonText(user, draft, text!)); return; }
   if (draft?.kind === "memoAnswer") { await sendReply(chatId, await handleMemoAnswerText(user, draft, text!)); return; }
   await sendReply(chatId, await handleQuickText(user, text!));
 }
 
-const NEW_PREFIX = new Set(["pl", "rc", "rf", "ri", "rx", "ret", "qa", "bks", "asg", "mt", "dp", "wb", "rr", "dr", "td", "mm", "cd", "cm", "wa", "wab"]);
+const NEW_PREFIX = new Set(["pl", "rc", "rf", "ri", "rx", "ret", "qa", "bks", "asg", "mt", "dp", "wb", "rr", "dr", "td", "mm", "cd", "cm", "wa", "wab", "mn"]);
 
 export async function routeCallback(p: { fromId: string; chatId: string; messageId: number; messageText: string; data: string; callbackId: string }) {
   const prefix = p.data.split(":")[0];
@@ -92,6 +96,7 @@ export async function routeCallback(p: { fromId: string; chatId: string; message
     if (prefix === "wb") return await handleWeeklyCallback(ctx);
     if (prefix === "rr") return await handleRsvpReasonSkip(ctx);
     if (prefix === "dr") return await handleReviewCallback(ctx);
+    if (prefix === "mn") return await handleMinutesCallback(ctx);
     if (prefix === "td") return await handleTodoCallback(ctx);
     if (prefix === "mm") return await handleMemoCallback(ctx);
     if (prefix === "cd") return await (await import("./tgMonth")).handleCalDayCallback(ctx); // /달력 넘친 날

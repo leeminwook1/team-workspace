@@ -45,7 +45,7 @@ export const NAV_DEFS: NavDef[] = [
   { href: "/directives", label: "TODO", icon: "inbox", group: "work", desc: "과장이 과원에게 보낸 할 일 — 완료 체크" },
   { href: "/memos", label: "확인 필요", icon: "chat", group: "work", desc: "누구에게 확인·논의·결정할 것 — 사람별로 모아 보기" },
   { href: "/collab", label: "협업 요청", icon: "link", group: "work", desc: "다른 과와 주고받는 요청" },
-  { href: "/minutes", label: "회의록", icon: "book", group: "work", desc: "양식에 맞춰 회의 내용 남기기" },
+  { href: "/minutes", label: "회의록", icon: "book", group: "work", desc: "회의하며 같이 적고, 정한 것·할 일 정리하기" },
   { href: "/decks", label: "발표 자료", icon: "slides", group: "work", desc: "모임 때 PDF·HTML 자료를 올려 과원과 같이 보기 (7일 뒤 자동 삭제)" },
   { href: "/reports", label: "업무 보고", icon: "doc", group: "work", desc: "일간·주간·월간 업무 보고 (부장단·과장이 모아 봄)" },
   { href: "/meetings", label: "면담", icon: "chat", group: "people", desc: "면담 일정·기록 (받은 면담 시간 고르기도 여기서)" },

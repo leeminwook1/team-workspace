@@ -58,6 +58,7 @@ function onWake() {
 function ensureLoop() {
   if (timer) return;
   timer = setInterval(check, 5_000);
+  if (!lastSeen) check(); // 기준점을 바로 잡는다 — 화면을 연 직후 5초 사이에 바뀐 것을 놓치지 않게
   window.addEventListener("focus", onWake);
   document.addEventListener("visibilitychange", onWake);
 }

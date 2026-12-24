@@ -5,6 +5,7 @@ import { Task } from "@/models/Task";
 import "@/models/Team";
 import { json, limitWrites, requireActiveUser } from "@/lib/api";
 import { minutesSchema, seesAllDocs, serializeMinutes, canSeeTaskForMinutes, visibleMinutesForTask } from "@/lib/docs";
+import { openKeyOf } from "@/lib/minutesLines";
 import { getDeptById } from "@/lib/dept";
 import { logActivity } from "@/lib/activity";
 import { touchChanged } from "@/lib/changes";
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
   const q = (sp.get("q") ?? "").trim().slice(0, 40);
   if (q) {
     const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-    and.push({ $or: [{ title: rx }, { "sections.body": rx }] });
+    and.push({ $or: [{ title: rx }, { "sections.body": rx }, { "lines.text": rx }] });
   }
   const list = await Minutes.find({ $and: and }).populate("teamId", "name color").populate("attendeeIds", "name").populate("createdBy", "name").sort({ date: -1, createdAt: -1 }).limit(200).lean();
   return json({ minutes: list.map((m) => serializeMinutes(m, user, true)) });
@@ -53,7 +54,15 @@ export async function POST(req: Request) {
     const t: any = await Task.findOne({ _id: d.taskId, deletedAt: null }).select("teamIds assignees rsvp createdBy certainty").lean();
     if (t && canSeeTaskForMinutes(user, t)) taskId = d.taskId;
   }
-  const m = await Minutes.create({ ...d, taskId, date: new Date(d.date), teamId, attendeeIds: valid.map((v: any) => v._id), createdBy: user.id });
+  const { rev: _rev, ...rest } = d;
+  let m: any;
+  try {
+    m = await Minutes.create({ ...rest, taskId, ...(taskId ? { openKey: openKeyOf(taskId, teamId) } : {}), date: new Date(d.date), teamId, attendeeIds: valid.map((v: any) => v._id), createdBy: user.id });
+  } catch (e: any) {
+    if (e?.code !== 11000) throw e;
+    // 쓰는 사이 다른 사람이 같은 일정에 먼저 만들었다 — 적은 내용을 버리지 않게 알려 준다
+    return json({ error: "그사이 다른 분이 이 회의의 회의록을 만들었어요. 적은 내용은 이 기기에 남아 있으니, 달력에서 그 회의록을 열어 옮겨 주세요." }, 409);
+  }
   await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetType: "minutes", targetTitle: m.title });
   await touchChanged("minutes");
   return json({ id: String(m._id) }, 201);

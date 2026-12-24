@@ -2458,7 +2458,7 @@ function TaskDetailModal({
         {/* 회의·모임 일정 — 회의록 쓰기/보기 (제목·날짜·장소·참석자가 채워진 채로) */}
         {(/회의|모임/.test(task.category?.name ?? "") || task.rsvp?.kind === "meeting") && (
           <a className="task-prog-add" href={`/minutes?task=${task.id}`} style={{ textDecoration: "none" }}>
-            <span aria-hidden>📝</span> 회의록 <em>(회의하면서 바로 쓰세요 — {agendaLines(task.agenda).length ? "참석자·안건이" : "참석자가"} 채워져 있어요)</em>
+            <span aria-hidden>📝</span> 회의록 <em>(회의하면서 같이 적어요 — {agendaLines(task.agenda).length ? "참석자·안건이" : "참석자가"} 채워져 있어요)</em>
           </a>
         )}
 

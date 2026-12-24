@@ -6,6 +6,7 @@ import type { WeeklyBusy } from "./weeklyBusy";
 //  photo : 과제 제출할 사진 묶음 — [과제 선택] 버튼을 기다리는 중 (앨범은 여러 업데이트로 나눠 옴)
 //  issue : 반납 체크리스트에서 "이상 있음" — 어떤 문제인지 다음 메시지로 받는 중
 //  rsvpReason : 참석 확인·촬영 가능 여부에서 [불참]/[불가]를 누른 뒤 — 사유를 다음 메시지로 받는 중
+//  minutes : [여기에 적기]를 누른 뒤 — [끝내기]를 누를 때까지 보내는 글이 회의록에 적힘
 export const DRAFT_TTL = 30 * 60_000;
 
 export type Draft =
@@ -13,6 +14,7 @@ export type Draft =
   | { kind: "photo"; group: string; files: { id: string; uid: string }[]; caption: string; at: Date }
   | { kind: "issue"; target: string; bits: string; at: Date }
   | { kind: "rsvpReason"; taskId: string; at: Date }
+  | { kind: "minutes"; taskId?: string; minutesId?: string; at: Date }
   | { kind: "weekly"; pattern: WeeklyBusy; at: Date }
   | { kind: "memoAnswer"; memoId: string; at: Date }; // /요청 [✍️ 답하기] — 다음 메시지가 답
 

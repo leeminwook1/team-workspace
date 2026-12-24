@@ -2,10 +2,11 @@ import { Task } from "@/models/Task";
 import { Category } from "@/models/Category";
 import { Minutes } from "@/models/Minutes";
 import { User } from "@/models/User";
-import { sendTelegram, telegramEnabled, esc, type TgButton } from "./telegram";
+import { telegramEnabled, esc, type TgButton } from "./telegram";
 import { card } from "./tgCard";
 import { CONFIRMED } from "./certainty";
 import { agendaLines } from "./meeting";
+import { finishCard, sendMinutesMsg } from "./tgMinutes";
 import { Deck } from "@/models/Deck";
 import { aliveDecks } from "./decks";
 
@@ -15,7 +16,7 @@ export async function sendMinutesPrompts(now = new Date()) {
   if (!telegramEnabled()) return 0;
   const cats: any[] = await Category.find({ name: /회의/ }).select("_id").lean();
   if (cats.length === 0) return 0;
-  const tasks: any[] = await Task.find({ ...CONFIRMED, 
+  const tasks: any[] = await Task.find({ ...CONFIRMED, deletedAt: null,
     categoryId: { $in: cats.map((c) => c._id) },
     allDay: false,
     endDate: { $gte: new Date(now.getTime() - 3 * 3600_000), $lt: new Date(now.getTime() - 30 * 60_000) },
@@ -27,16 +28,27 @@ export async function sendMinutesPrompts(now = new Date()) {
     // 보낸 표시 먼저 — 겹쳐 불려도 한 번만
     const claim = await Task.updateOne({ _id: t._id, "notice.minutesAt": null }, { $set: { "notice.minutesAt": new Date() } });
     if (claim.modifiedCount === 0) continue;
-    if (await Minutes.exists({ taskId: t._id, deletedAt: null })) continue;
+    const wrote: any[] = await Minutes.find({ taskId: t._id, deletedAt: null }).lean();
+    if (wrote.length) {
+      // 적기는 했는데 아직 마치지 않았으면 — 만든 사람에게 "정리해서 보낼까요?"
+      for (const m of wrote) {
+        if (m.finishedAt || !(m.lines ?? []).length) continue;
+        const w: any = await User.findById(m.createdBy).select("telegramChatId status").lean();
+        if (!w?.telegramChatId || w.status !== "active") continue;
+        const c = finishCard(m);
+        if (await sendMinutesMsg(w.telegramChatId, c.text, c.buttons, { minutesId: String(m._id) })) count += 1;
+      }
+      continue;
+    }
     const u: any = await User.findById(t.createdBy).select("telegramChatId status").lean();
     if (!u?.telegramChatId || u.status !== "active") continue;
-    const buttons: TgButton[][] = base ? [[{ text: "📝 회의록 쓰기", url: `${base}/minutes?task=${String(t._id)}` }]] : [];
+    const buttons: TgButton[][] = base ? [[{ text: "✍️ 여기에 적기", data: `mn:t:${String(t._id)}` }, { text: "📝 화면에서 쓰기", url: `${base}/minutes?task=${String(t._id)}` }]] : [];
     const text = card({
       head: "📝 회의록 쓰실래요?",
       title: esc(t.title),
-      lines: ["제목·날짜·장소·참석자가 채워진 회의록이 열려요.", "할 일 칸에 <code>· 할 일 · 담당 · 12/15</code>처럼 적으면 TODO로 바로 보낼 수 있어요."],
+      lines: ["이 메시지에 <b>답장</b>으로 적어 보내면 회의록이 돼요. 여러 줄도 괜찮아요.", "", "<code>결정: 다음 모임은 1월 10일</code>\n<code>할 일: 포스터 시안 @홍길동 1/5</code>"],
     });
-    if (await sendTelegram(u.telegramChatId, text, { html: true, buttons })) count += 1;
+    if (await sendMinutesMsg(u.telegramChatId, text, buttons, { taskId: String(t._id) })) count += 1;
   }
   return count;
 }
@@ -76,16 +88,15 @@ export async function sendMeetingDayGuides(now = new Date()) {
       info: [`🗓 ${when}`, t.location ? `📍 ${esc(t.location)}` : null],
       lines: [
         agenda.length ? `📋 안건\n${agenda.map((l) => `  · ${esc(l)}`).join("\n")}` : null,
-        `회의하면서 바로 적어 두세요 — 제목·날짜·장소·참석자${agenda.length ? "·안건" : ""}이 채워진 회의록이 열려요.`,
-        "할 일 칸에 <code>· 할 일 · 담당 · 12/15</code>처럼 적으면 TODO로 바로 보낼 수 있어요.",
+        "회의하면서 한 줄씩 적어 두세요. 참석한 분들과 같이 적을 수 있고, 마치면 정한 것과 맡은 일이 각자에게 가요.",
       ],
     });
-    const buttons: TgButton[][] = base ? [[{ text: "📝 회의록 열기", url: `${base}/minutes?task=${String(t._id)}` }]] : [];
+    const buttons: TgButton[][] = base ? [[{ text: "📝 회의록 열기", url: `${base}/minutes?task=${String(t._id)}` }, { text: "✍️ 여기에 적기", data: `mn:t:${String(t._id)}` }]] : [];
     // 붙여 둔 발표 자료 — 그 과 사람에게만 (다른 과·부장단은 열 수 없다)
     const decks: any[] = base ? await Deck.find({ ...aliveDecks(), taskId: t._id }).select("title teamId").sort({ createdAt: 1 }).lean() : [];
     for (const u of us) {
       const mine = decks.filter((d) => String(d.teamId) === String(u.teamId)).slice(0, 3);
-      if (await sendTelegram(u.telegramChatId, text, { html: true, buttons: [...buttons, ...mine.map((d) => [{ text: `📽️ ${String(d.title).slice(0, 30)}`, url: `${base}/decks/${String(d._id)}` }])] })) count += 1;
+      if (await sendMinutesMsg(u.telegramChatId, text, [...buttons, ...mine.map((d) => [{ text: `📽️ ${String(d.title).slice(0, 30)}`, url: `${base}/decks/${String(d._id)}` }])], { taskId: String(t._id) })) count += 1;
     }
   }
   return count;
