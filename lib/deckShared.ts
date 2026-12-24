@@ -1,0 +1,34 @@
+// 발표 자료 — 화면·서버가 함께 쓰는 값
+
+export const PART = 2 * 1024 * 1024; // 한 번에 올리고 받는 크기 (저장소 요청 횟수를 아끼려고 쪽마다가 아니라 묶어서)
+export const MAX_PAGES = 100;
+export const MAX_DECK = 40 * 1024 * 1024;
+export const MAX_TEAM = 200 * 1024 * 1024; // 과마다 — 저장소 전체 1GB를 과제 사진과 나눠 쓴다
+export const KEEP_DAYS = 7;
+
+export type DeckPage = { w: number; h: number; size: number };
+export type DeckLive = { by: string; name: string; page: number } | null;
+export type DeckItem = {
+  id: string; title: string; kind: "pages" | "html"; pages: DeckPage[]; parts: number; size: number; cover: string;
+  by: string; mine: boolean; canManage: boolean; teamId: string; createdAt: string; expiresAt: string | null; live: DeckLive;
+};
+
+const CDN = "https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://fonts.googleapis.com https://fonts.gstatic.com";
+/** 올린 HTML 안의 코드가 할 수 있는 일 — 그림·글꼴·스크립트는 받되, 허브로 요청을 보내거나 양식을 내지 못한다 */
+export const HTML_RULES = `default-src https: data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src data: blob: ${CDN}; form-action 'none'; base-uri 'none'`;
+
+// 격리된 창에서는 localStorage를 만지기만 해도 멈춘다 — 저장되지 않는 가짜를 넣어 준다
+const SHIM = `<script>(function(){function S(){var m={};return{getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null},setItem:function(k,v){m[String(k)]=String(v)},removeItem:function(k){delete m[String(k)]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}}}["localStorage","sessionStorage"].forEach(function(n){try{Object.defineProperty(window,n,{value:S(),configurable:true})}catch(e){}})})()</script>`;
+/** HTML 맨 앞(문서 종류 바로 뒤)에 끼워 넣는다 — 문서 종류보다 앞이면 옛날 방식으로 그려진다 */
+export function withShim(html: string, meta = "") {
+  const at = html.match(/^\uFEFF?\s*(?:<!--[\s\S]*?-->\s*)*<!doctype[^>]*>/i)?.[0].length ?? 0;
+  return html.slice(0, at) + meta + SHIM + html.slice(at);
+}
+export const htmlMeta = `<meta http-equiv="Content-Security-Policy" content="${HTML_RULES}">`;
+
+/** 며칠 뒤 지워지는지 */
+export function leftText(expiresAt: string | null, now = Date.now()) {
+  if (!expiresAt) return "보관 중";
+  const h = (Date.parse(expiresAt) - now) / 3600_000;
+  return h <= 24 ? "하루 안에 지워져요" : `${Math.ceil(h / 24)}일 뒤 지워져요`;
+}

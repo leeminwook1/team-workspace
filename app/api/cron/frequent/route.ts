@@ -9,6 +9,7 @@ import { sendMinutesPrompts, sendMeetingDayGuides } from "@/lib/minutesPrompt";
 import { autoCompletePastTasks } from "@/lib/autoDone";
 import { sendTeamBriefs, waitForBriefTime } from "@/lib/teamBrief";
 import { sendAnnouncements } from "@/lib/announce";
+import { purgeDecks } from "@/lib/decks";
 import { claimDailyRun, runDailyJobs } from "@/lib/dailyJobs";
 
 export const maxDuration = 300; // 8:57 실행분이 9시까지 기다릴 수 있게
@@ -45,5 +46,6 @@ export async function GET(req: Request) {
   const minutesGuide = await sendMeetingDayGuides(); // 회의 당일 시작 무렵 — 회의록은 여기서 (안건 포함)
   const autoDone = await autoCompletePastTasks(); // 밤(KST 0~6시) — 어제까지 끝난 확정 일정 자동 완료
   const announce = await sendAnnouncements().catch((e) => ({ error: String(e?.message ?? e) })); // 새 기능 안내 — 사람마다 한 번
-  return json({ ok: true, announce, teamBriefings: morning, daily, autoDone, eveningBriefs: eve, wrapPrompts: wrap, meetingReminders: meet, checkupReminders: checkups, weeklyChecks: week, minutesPrompts: minutesAsk, minutesGuides: minutesGuide });
+  const decks = await purgeDecks().catch((e) => ({ error: String(e?.message ?? e) })); // 기한 지난 발표 자료 지우기
+  return json({ ok: true, announce, decks, teamBriefings: morning, daily, autoDone, eveningBriefs: eve, wrapPrompts: wrap, meetingReminders: meet, checkupReminders: checkups, weeklyChecks: week, minutesPrompts: minutesAsk, minutesGuides: minutesGuide });
 }

@@ -16,6 +16,13 @@ const nextConfig = {
         ],
       },
       {
+        // 올린 발표 자료(HTML) — 안의 코드가 허브 로그인에 닿지 못하게 격리. 위 규칙을 덮어쓰므로 반드시 그 뒤에 둔다 (규칙 내용은 lib/deckShared.ts HTML_RULES와 같게)
+        source: "/api/decks/:id/html",
+        headers: [
+          { key: "Content-Security-Policy", value: "sandbox allow-scripts; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; default-src https: data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src data: blob: https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://fonts.googleapis.com https://fonts.gstatic.com; form-action 'none'; base-uri 'none'" },
+        ],
+      },
+      {
         source: "/sw.js",
         headers: [
           { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },

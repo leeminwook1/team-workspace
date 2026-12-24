@@ -356,6 +356,16 @@ export default async function HelpPage() {
         </div>
       </Sec>
 
+      <Sec id="decks" icon="slides" tint="#3182f6" title="발표 자료">
+        <div className="help-rows">
+          <Row k="무엇">모임 때 볼 <b>PDF·HTML</b>을 <Link href="/decks">발표 자료</Link>에 올리면 우리 과 사람이 휴대폰에서 바로 봐요. 다른 과와 부장단에게는 보이지 않아요(시스템 관리자는 볼 수 있어요).</Row>
+          <Row k="파워포인트">글꼴과 배치가 틀어지지 않게 <b>PDF로 저장해서</b> 올려 주세요. 애니메이션은 빠져요.</Row>
+          <Row k="같이 보기">PDF를 열고 <b>같이 보기</b>를 누르면, 내가 넘길 때 그 자료를 열어 둔 과원 화면도 따라 넘어가요. 과원이 혼자 넘겨 보다가 <b>따라가기</b>를 누르면 다시 같은 쪽으로 와요. HTML은 각자 넘겨 봐요.</Row>
+          <Row k="큰 파일">올리는 자료는 100쪽·40MB까지예요. 더 크면 <b>내 화면에만 띄우기</b>로 열어 TV·빔에 보여 주세요. 이때는 어디에도 올라가지 않아요.</Row>
+          <Row k="삭제">7일 뒤 저절로 지워져요. 남길 자료는 <b>보관</b>을 누르세요. 보관·알리기·지우기는 올린 사람과 과장이 할 수 있어요.</Row>
+        </div>
+      </Sec>
+
       <Sec id="memos" icon="megaphone" tint="#f59e0b" title="확인 필요">
         <div className="help-rows">
           <Row k="무엇">일정은 아니지만 <b>확인·논의·결정</b>이 필요한 일을 적어 두는 곳이에요(메뉴 <Link href="/memos">확인 필요</Link>). 종류(🔍확인 / 💬논의 / ⚖️결정), <b>누구에게</b>, 관련 행사, 기한, 공개 범위(나만·과장까지·전체)를 붙여요.</Row>

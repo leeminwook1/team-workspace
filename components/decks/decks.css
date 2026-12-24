@@ -1,0 +1,61 @@
+/* 발표 자료 — 목록 */
+.dk-board { max-width: 980px; }
+.dk-start { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.dk-start button { display: flex; align-items: center; gap: 13px; padding: 17px 16px; color: var(--ink); text-align: left; }
+.dk-start svg { color: var(--primary); }
+.dk-start b { display: block; font-size: var(--fs-lg); }
+.dk-start small { display: block; margin-top: 2px; font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-faint); word-break: keep-all; }
+.dk-msg { margin: 0 0 12px; padding: 11px 14px; border-radius: var(--r-sm); background: var(--accent-soft); font-size: var(--fs-md); word-break: keep-all; }
+.dk-none { padding: 30px 20px; text-align: center; color: var(--ink-soft); }
+.dk-none p { margin: 0 0 6px; }
+.dk-none small { font-size: var(--fs-sm); color: var(--ink-faint); }
+.dk-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 12px; }
+.dk-list li { overflow: hidden; display: flex; flex-direction: column; }
+.dk-open { flex: 1; color: var(--ink); }
+.dk-cover { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--paper); overflow: hidden; }
+.dk-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.dk-cover i { font-style: normal; font-size: 24px; font-weight: 800; letter-spacing: 0.04em; color: var(--primary); }
+.dk-cover em { position: absolute; left: 10px; top: 10px; padding: 4px 10px; border-radius: 999px; background: var(--danger); color: #fff; font-style: normal; font-size: var(--fs-xs); font-weight: 700; }
+.dk-info { display: block; padding: 13px 16px 10px; }
+.dk-info b { display: block; font-size: var(--fs-lg); line-height: 1.4; overflow-wrap: anywhere; }
+.dk-info small { display: block; margin-top: 3px; font-size: var(--fs-sm); color: var(--ink-faint); }
+.dk-info .keep { color: var(--primary); font-weight: 700; }
+.dk-acts { display: flex; border-top: 1px solid var(--line); }
+.dk-acts button { flex: 1; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink-soft); font-size: var(--fs-md); font-weight: 600; white-space: nowrap; }
+.dk-acts button + button { border-left: 1px solid var(--line); }
+.dk-acts .del { color: var(--danger); }
+.dk-tell { display: flex; align-items: center; gap: 9px; min-height: 44px; font-size: var(--fs-base); cursor: pointer; }
+.dk-tell input { width: 20px; height: 20px; flex: none; accent-color: var(--primary); }
+.dk-hint { margin: 8px 0 0; font-size: var(--fs-sm); line-height: 1.6; color: var(--ink-faint); word-break: keep-all; }
+.dk-how { margin: 0 0 12px; padding-left: 20px; font-size: var(--fs-base); line-height: 1.9; }
+.dk-how b { margin-right: 6px; }
+@media (max-width: 620px) { .dk-start { grid-template-columns: 1fr; } }
+
+/* 보기 — 화면 가득 (확인 창 .modal-overlay 100 보다 아래) */
+.dk { position: fixed; inset: 0; z-index: 96; display: flex; flex-direction: column; background: #111317; color: #fff; }
+.dk button { color: inherit; }
+.dk-top { flex: none; display: flex; align-items: center; gap: 6px; padding: calc(6px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 6px calc(8px + env(safe-area-inset-left)); }
+.dk-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-base); }
+.dk-top button { flex: none; min-width: 44px; height: 44px; border: 0; border-radius: var(--r-sm); background: none; font-size: 18px; }
+.dk-top .dk-word { height: 38px; padding: 0 12px; background: rgba(255, 255, 255, 0.13); font-size: var(--fs-sm); font-weight: 600; }
+.dk-stage { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.dk-stage iframe { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 0; background: #fff; transform-origin: 0 0; }
+.dk-page { position: absolute; inset: 0; touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.dk-page img { width: 100%; height: 100%; object-fit: contain; display: block; transition: opacity 0.15s; }
+.dk-page img.old { opacity: 0.45; }
+.dk-wait { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; padding: 12px 18px; border-radius: var(--r-sm); background: rgba(0, 0, 0, 0.72); font-size: var(--fs-base); text-align: center; white-space: nowrap; }
+.dk-wait p { margin: 0 0 10px; }
+.dk-bottom { flex: none; padding: 4px calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+.dk-bottom p { margin: 0 0 4px; text-align: center; font-size: var(--fs-sm); color: #ff9aa2; }
+.dk-bottom > div { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.dk-bottom span { min-width: 66px; text-align: center; font-size: var(--fs-base); font-variant-numeric: tabular-nums; }
+.dk-step { width: 54px; height: 46px; border: 0; border-radius: var(--r-sm); background: rgba(255, 255, 255, 0.13); font-size: 26px; line-height: 1; }
+.dk-step:disabled { opacity: 0.35; }
+.dk-live { height: 46px; margin-left: 10px; padding: 0 18px; border: 0; border-radius: var(--r-sm); background: var(--primary); font-size: var(--fs-base); font-weight: 700; }
+.dk-live.on { background: var(--danger); }
+.dk-live.take { background: rgba(255, 255, 255, 0.13); font-weight: 600; }
+.dk.bare .dk-top, .dk.bare .dk-bottom { display: none; }
+.dk-show { position: absolute; right: calc(10px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); min-width: 44px; height: 38px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: rgba(0, 0, 0, 0.42); font-size: var(--fs-sm); font-weight: 600; opacity: 0.75; }
+.dk-note { position: absolute; left: 50%; top: calc(66px + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 10px 16px; border-radius: 999px; background: rgba(0, 0, 0, 0.8); font-size: var(--fs-md); text-align: center; word-break: keep-all; pointer-events: none; }
+.dk-follow { position: absolute; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); transform: translateX(-50%); height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--primary); font-size: var(--fs-md); font-weight: 700; white-space: nowrap; box-shadow: var(--shadow-lift); }
+.dk.bare .dk-follow { bottom: calc(24px + env(safe-area-inset-bottom)); }
