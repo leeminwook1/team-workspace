@@ -4,7 +4,7 @@ import "./maker.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ModalClose } from "@/components/ModalClose";
 import RetouchModal from "@/components/assignments/RetouchModal";
-import { drawPoster, loadPosterFonts, MAX_PICS, recommend, SIZES, THEMES, type Pic, type SizeId, type ThemeId } from "@/lib/poster";
+import { drawPoster, GROUPS, loadPosterFonts, MAX_PICS, recommend, SIZES, THEMES, type Group, type Pic, type SizeId, type ThemeId } from "@/lib/poster";
 import { findFace } from "@/lib/faceCheck";
 import { saveFile } from "@/lib/saveFile";
 import { dayText, wishes } from "@/lib/birthday";
@@ -23,6 +23,7 @@ export default function PosterModal({ person: p, team, onMade, onClose }: { pers
   const [shots, setShots] = useState<Shot[]>([]);
   const [text, setText] = useState(() => ({ title: "생일 축하해요", name: p.name, message: wishes({ name: p.name, team })[2].text.replace(/ ?🎂/, ""), date: p.on ? dayText(p.on).replace(/ ?\(.*/, "") : "", from: team ? `${team} 일동` : "" }));
   const [theme, setTheme] = useState<ThemeId | null>(null); // null = 추천 첫 번째
+  const [group, setGroup] = useState<Group>("trend");
   const [color, setColor] = useState(0);
   const [size, setSize] = useState<SizeId>("a4");
   const [busy, setBusy] = useState("");
@@ -34,7 +35,7 @@ export default function PosterModal({ person: p, team, onMade, onClose }: { pers
   useEffect(() => () => { for (const s of live.current) { URL.revokeObjectURL(s.url); s.small.close(); } }, []);
   useEffect(() => { const u = done?.url; return () => { if (u) URL.revokeObjectURL(u); }; }, [done]);
 
-  const order = useMemo(() => recommend(shots), [shots]);
+  const order = useMemo(() => recommend(shots, group), [shots, group]);
   const cur = theme ?? order[0], look = THEMES.find((t) => t.id === cur)!;
   const pics = useMemo((): Pic[] => shots.map((s) => ({ get: async () => s.small, ratio: s.ratio, face: s.face })), [shots]);
 
@@ -131,7 +132,7 @@ export default function PosterModal({ person: p, team, onMade, onClose }: { pers
             <div className="mk-view"><Preview theme={cur} color={color} size={size} pics={pics} text={text} width={560} /></div>
             <div className="mk-side">
               <section>
-                <h3>테마</h3>
+                <div className="mk-head"><h3>테마</h3><div className="seg">{GROUPS.map((x) => <button type="button" key={x.id} className={group === x.id ? "on" : ""} aria-pressed={group === x.id} onClick={() => { if (group === x.id) return; setGroup(x.id); setTheme(null); setColor(0); }}>{x.name}</button>)}</div></div>
                 <div className="mk-themes">
                   {order.map((id, i) => { const t = THEMES.find((x) => x.id === id)!; return (
                     <button type="button" key={id} aria-pressed={cur === id} onClick={() => { setTheme(id); setColor(0); }}>

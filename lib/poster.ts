@@ -1,83 +1,17 @@
 // 생일 포스터 그리기 — 사진은 서버로 보내지 않고 브라우저 캔버스에서만 다룬다.
 // 자리는 폭 1000을 기준으로 적고(높이 H는 A4 1414, 휴대폰 화면 1778) 실제 크기로 늘려 그린다. 그래서 미리보기와 저장본이 똑같다.
-export type Pic = { get: () => Promise<ImageBitmap>; done?: (b: ImageBitmap) => void; ratio: number; face?: { x: number; y: number; h: number } }; // 얼굴 자리 0~1
-export type PosterText = { title: string; name: string; message: string; date: string; from: string };
-export type ThemeId = "cinema" | "magazine" | "party" | "polaroid" | "grid" | "film";
-type Colors = { name: string; bg: string; ink: string; accent: string; soft: string };
-type Draw = { g: CanvasRenderingContext2D; H: number; c: Colors; t: PosterText; n: number; pic: (i: number, x: number, y: number, w: number, h: number, o?: { r?: number; eye?: number }) => Promise<void> };
+import { BASE, box, DO, fade, fit, font, HAN, HAND, range, rowsOf, seeded, SERIF, write, type Colors, type Draw, type Pic, type PosterText } from "./posterKit";
+import { TREND, TREND_THEMES, type TrendId } from "./posterTrend";
+export { loadPosterFonts, type Pic, type PosterText } from "./posterKit";
+type ClassicId = "cinema" | "magazine" | "party" | "polaroid" | "grid" | "film";
+export type ThemeId = ClassicId | TrendId;
 
 export const SIZES = { a4: { label: "A4 인쇄", w: 2480, h: 3508 }, phone: { label: "휴대폰 화면", w: 1440, h: 2560 } } as const;
 export type SizeId = keyof typeof SIZES;
 export const MAX_PICS = 9;
 
-const HAN = '"Black Han Sans"', DO = '"Do Hyeon"', HAND = '"Gaegu"', SERIF = '"Nanum Myeongjo"', BASE = 'Pretendard Variable, Pretendard, "Malgun Gothic", sans-serif';
-const font = (f: string, size: number, w = 400) => `${w} ${size}px ${f}, ${BASE}`;
-let sheet: Promise<unknown> | null = null;
-const within = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
-/** 제목 글꼴 — 못 받아도 기본 글꼴로 그린다. 글자마다 나뉘어 오므로 쓸 글자를 넘긴다 */
-export async function loadPosterFonts(text: string) {
-  sheet ??= new Promise((ok) => {
-    const l = document.createElement("link");
-    l.rel = "stylesheet";
-    l.href = "https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@700&family=Nanum+Myeongjo:wght@800&display=swap";
-    l.onload = ok; l.onerror = () => { sheet = null; ok(0); };
-    document.head.append(l);
-  });
-  await within(sheet, 6000);
-  await within(Promise.allSettled([font(HAN, 40), font(DO, 40), font(HAND, 40, 700), font(SERIF, 40, 800)].map((f) => document.fonts.load(f, text + "HAPPYBIRTHDAY 0123456789.·"))), 6000);
-}
-
-/** 폭과 줄 수 안에 들어가는 가장 큰 글자로 줄을 나눈다 */
-function fit(g: CanvasRenderingContext2D, text: string, f: string, weight: number, w: number, big: number, small: number, rows: number) {
-  const src = text.trim();
-  for (let size = big; ; size = Math.max(small, size * 0.94)) {
-    g.font = font(f, size, weight);
-    const lines: string[] = [];
-    let whole = true;
-    for (const para of src.split(/\n+/)) {
-      let line = "";
-      for (let word of para.split(/\s+/).filter(Boolean)) {
-        if (line && g.measureText(`${line} ${word}`).width <= w) { line += ` ${word}`; continue; }
-        if (line) lines.push(line);
-        while (g.measureText(word).width > w) { // 한 낱말이 한 줄보다 길 때만 글자에서 끊는다
-          whole = false;
-          let i = 1; const ch = Array.from(word);
-          while (i < ch.length && g.measureText(ch.slice(0, i + 1).join("")).width <= w) i++;
-          lines.push(ch.slice(0, i).join("")); word = ch.slice(i).join("");
-        }
-        line = word;
-      }
-      if (line) lines.push(line);
-    }
-    if ((lines.length <= rows && whole) || size <= small) {
-      if (lines.length > rows) { lines.length = rows; lines[rows - 1] = `${lines[rows - 1].slice(0, -1)}…`; }
-      return { size, lines, h: lines.length * size * 1.22 };
-    }
-  }
-}
-type Opt = { f: string; weight?: number; color: string; w: number; big: number; small: number; rows?: number; align?: CanvasTextAlign; stroke?: string; strokeW?: number };
-/** 글을 쓰고 차지한 높이를 돌려준다. y는 위쪽 (up이면 아래쪽) */
-function write(g: CanvasRenderingContext2D, text: string, x: number, y: number, o: Opt, up = false) {
-  if (!text.trim()) return 0;
-  const m = fit(g, text, o.f, o.weight ?? 400, o.w, o.big, o.small, o.rows ?? 1);
-  g.font = font(o.f, m.size, o.weight ?? 400); g.textAlign = o.align ?? "center"; g.textBaseline = "middle"; g.fillStyle = o.color;
-  const top = up ? y - m.h : y;
-  m.lines.forEach((l, i) => {
-    const cy = top + (i + 0.5) * m.size * 1.22;
-    if (o.stroke) { g.strokeStyle = o.stroke; g.lineWidth = o.strokeW ?? m.size * 0.16; g.lineJoin = "round"; g.strokeText(l, x, cy); }
-    g.fillText(l, x, cy);
-  });
-  return m.h;
-}
-const box = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r = 0) => { g.beginPath(); if (r) { const k = Math.min(r, w / 2, h / 2); g.moveTo(x + k, y); g.arcTo(x + w, y, x + w, y + h, k); g.arcTo(x + w, y + h, x, y + h, k); g.arcTo(x, y + h, x, y, k); g.arcTo(x, y, x + w, y, k); g.closePath(); } else g.rect(x, y, w, h); };
-const fade = (g: CanvasRenderingContext2D, y0: number, y1: number, color: string, from: number, to: number) => { const l = g.createLinearGradient(0, y0, 0, y1), hex = (a: number) => color + Math.round(a * 255).toString(16).padStart(2, "0"); l.addColorStop(0, hex(from)); l.addColorStop(1, hex(to)); g.fillStyle = l; g.fillRect(0, Math.min(y0, y1), 1000, Math.abs(y1 - y0) + 1); };
-/** 늘 같은 자리에 흩뿌리는 값 — 미리보기와 저장본이 달라지지 않게 */
-const seeded = (s: number) => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-const range = (n: number) => Array.from({ length: n }, (_, i) => i);
-/** 사진 n장을 몇 줄로 나눌지 */
-const rowsOf = (n: number) => ({ 1: [1], 2: [1, 1], 3: [1, 2], 4: [2, 2], 5: [2, 3], 6: [2, 2, 2], 7: [2, 3, 2], 8: [3, 2, 3], 9: [3, 3, 3], 10: [3, 4, 3] } as Record<number, number[]>)[n] ?? [n];
-
 const DRAW: Record<ThemeId, (d: Draw) => Promise<void>> = {
+  ...TREND,
   /** 영화 포스터 — 사진 한 장을 가득, 아래에 큰 이름 */
   async cinema({ g, H, c, t, n, pic }) {
     await pic(0, 0, 0, 1000, H, { eye: 0.34 });
@@ -185,7 +119,9 @@ const DRAW: Record<ThemeId, (d: Draw) => Promise<void>> = {
   },
 };
 
-export const THEMES: { id: ThemeId; name: string; about: string; colors: Colors[] }[] = [
+export type Group = "trend" | "classic";
+export const GROUPS: { id: Group; name: string }[] = [{ id: "trend", name: "요즘 느낌" }, { id: "classic", name: "클래식" }];
+const CLASSIC: { id: ClassicId; name: string; about: string; colors: Colors[] }[] = [
   { id: "cinema", name: "영화 포스터", about: "사진 한 장을 크게, 주인공처럼", colors: [{ name: "밤", bg: "#0d1020", ink: "#ffffff", accent: "#f2c14e", soft: "#c5cad8" }, { name: "와인", bg: "#2a0a14", ink: "#fff6ee", accent: "#ff9d7a", soft: "#e2bfc0" }, { name: "숲", bg: "#0c1f1a", ink: "#f6fff8", accent: "#9be3b1", soft: "#b9d2c6" }] },
   { id: "magazine", name: "매거진", about: "잡지 표지처럼 세련되게", colors: [{ name: "블랙", bg: "#14130f", ink: "#ffffff", accent: "#ffffff", soft: "#dddddd" }, { name: "레드", bg: "#1c0b0b", ink: "#ffffff", accent: "#ff5147", soft: "#eeeeee" }, { name: "옐로", bg: "#17150a", ink: "#ffffff", accent: "#ffe14d", soft: "#eeeeee" }] },
   { id: "party", name: "파티", about: "색종이와 가랜드로 신나게", colors: [{ name: "하늘", bg: "#8fd6ff", ink: "#1b2a5c", accent: "#ff5b7f", soft: "#ffd84a" }, { name: "노랑", bg: "#ffd23f", ink: "#3a2352", accent: "#f0466e", soft: "#5ec8f2" }, { name: "분홍", bg: "#ffb3cd", ink: "#5a1a45", accent: "#7a5cff", soft: "#fff08a" }] },
@@ -194,8 +130,17 @@ export const THEMES: { id: ThemeId; name: string; about: string; colors: Colors[
   { id: "film", name: "필름", about: "필름 사진을 늘어놓은 느낌", colors: [{ name: "블랙", bg: "#100e0c", ink: "#fbf3e4", accent: "#ff9a3c", soft: "#d8cbb6" }, { name: "크림", bg: "#efe6d4", ink: "#2b2119", accent: "#c4491d", soft: "#5a4a3b" }, { name: "네이비", bg: "#101a2e", ink: "#f3f6ff", accent: "#7fd0ff", soft: "#c0cde4" }] },
 ];
 
+export const THEMES: { id: ThemeId; group: Group; name: string; about: string; colors: Colors[] }[] = [...TREND_THEMES.map((x) => ({ ...x, group: "trend" as const })), ...CLASSIC.map((x) => ({ ...x, group: "classic" as const }))];
+
 /** 사진 수와 모양에 어울리는 순서. 앞의 두 개가 추천 */
-export function recommend(pics: { ratio: number; face?: Pic["face"] }[]): ThemeId[] {
+export function recommend(pics: { ratio: number; face?: Pic["face"] }[], group: Group): ThemeId[] {
+  if (group === "trend") {
+    const k = pics.length, near = (pics[0]?.face?.h ?? 0) > 0.12;
+    if (k >= 5) return ["sticker", "chat", "fourcut", "y2k", "feed", "heart", "music", "ticket"];
+    if (k === 4) return ["fourcut", "sticker", "chat", "y2k", "feed", "heart", "music", "ticket"];
+    if (k >= 2) return ["y2k", "sticker", "feed", "heart", "chat", "music", "fourcut", "ticket"];
+    return near ? ["heart", "music", "feed", "ticket", "y2k", "chat", "fourcut", "sticker"] : ["music", "feed", "ticket", "y2k", "heart", "chat", "fourcut", "sticker"];
+  }
   const n = pics.length, tall = (pics[0]?.ratio ?? 1) < 1, face = pics[0]?.face, close = !!face && face.h > 0.12; // 첫 사진에 얼굴이 크게 나왔나
   if (n >= 6) return ["grid", "film", "polaroid", "cinema", "magazine", "party"];
   if (n >= 3) return ["polaroid", "grid", "film", "party", "cinema", "magazine"];
@@ -211,13 +156,22 @@ export async function drawPoster(o: { theme: ThemeId; color: number; w: number; 
   g.scale(k, k); g.imageSmoothingQuality = "high";
   await DRAW[o.theme]({
     g, H: o.h / k, c: theme.colors[o.color] ?? theme.colors[0], t: o.text, n: o.pics.length,
-    async pic(i, x, y, w, h, { r = 0, eye = 0.4 } = {}) {
+    async pic(i, x, y, w, h, { r = 0, eye = 0.4, zoom = 1 } = {}) {
       const p = o.pics[i]; if (!p) return;
-      const b = await p.get(), s = Math.max(w / b.width, h / b.height), sw = w / s, sh = h / s;
+      const b = await p.get(), s = Math.max(w / b.width, h / b.height) * zoom, sw = w / s, sh = h / s;
       // 얼굴이 있으면 얼굴을 기준으로, 없으면 세로 사진은 조금 위쪽을 살린다
       const fx = p.face ? p.face.x : 0.5, fy = p.face ? p.face.y : 0.42, at = p.face ? eye : 0.42;
       const sx = Math.min(b.width - sw, Math.max(0, fx * b.width - sw / 2)), sy = Math.min(b.height - sh, Math.max(0, fy * b.height - sh * at));
       g.save(); box(g, x, y, w, h, r); g.clip(); g.drawImage(b, sx, sy, sw, sh, x, y, w, h); g.restore();
+      p.done?.(b);
+    },
+    async haze(i) {
+      const p = o.pics[i]; if (!p) return;
+      // 아주 작게 줄였다가 두 번에 나눠 키운다 — 캔버스 흐림 효과가 없는 아이폰에서도 똑같이 나오게
+      const b = await p.get(), H = o.h / k, tiny = (w: number, h: number, src: CanvasImageSource, sx: number, sy: number, sw: number, sh: number) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d")!; x.imageSmoothingQuality = "high"; x.drawImage(src, sx, sy, sw, sh, 0, 0, w, h); return c; };
+      const s = Math.max(1000 / b.width, H / b.height), sw = 1000 / s, sh = H / s, th = Math.round(H / 1000 * 12);
+      const a = tiny(12, th, b, (b.width - sw) / 2, (b.height - sh) / 2, sw, sh), m = tiny(90, Math.round(H / 1000 * 90), a, 0, 0, 12, th);
+      g.drawImage(m, 0, 0, 1000, H);
       p.done?.(b);
     },
   });
