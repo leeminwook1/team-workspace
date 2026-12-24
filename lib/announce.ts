@@ -9,7 +9,20 @@ import { VIDEO_EDITOR } from "./videoEditor";
 // until이 지나면 더 보내지 않는다 — 나중에 가입한 사람에게 옛 안내가 가지 않게.
 type Announcement = { id: string; until: string; text: string; buttons: TgButton[][] };
 
+const HUB = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
+
 export const ANNOUNCEMENTS: Announcement[] = [
+  {
+    id: "menu-decks-2026-12",
+    until: "2026-12-25T21:00:00+09:00",
+    text: [
+      "<b>📢 허브 메뉴가 정리되고, 발표 자료 기능이 생겼어요</b>",
+      "<b>📂 메뉴가 줄었어요</b>\n비슷한 화면을 한 메뉴에 모았어요. 들어가서 위쪽 탭으로 옮겨 다니면 돼요.\n<blockquote>• <b>할 일·요청</b>: TODO, 확인 필요, 협업 요청\n• <b>촬영</b>: 촬영 진행, 촬영 목록\n• <b>편집</b>: 사진 편집, 영상 편집\n• <b>달력</b>: 과원 일정도 여기에 (과장·부과장·부장단)\n• 피드백은 “사용 안내” 옆으로 옮겼어요</blockquote>\n없어진 기능은 없고, 전에 받은 링크도 그대로 열려요.",
+      "<b>📽️ 과모임 때 발표 자료를 같이 봐요</b>\n<blockquote>• PDF나 HTML 파일을 올리면 과원끼리 같이 볼 수 있어요\n• 발표자가 넘기면 모두의 화면이 같이 넘어가요\n• PDF는 화면을 꾹 누르면 가리키는 곳이 빨간 점으로 보여요\n• 모임 일정에 붙여 두면 일정에서 바로 열려요\n• 과제 사진으로 발표 자료를 바로 만들 수도 있어요</blockquote>\n자료는 우리 과만 볼 수 있고, 7일 뒤(일정에 붙이면 모임이 끝나고 7일 뒤) 저절로 지워져요.",
+      "써보고 불편한 점은 <b>피드백</b>에 남겨 주세요!",
+    ].join("\n\n"),
+    buttons: [[{ text: "허브 열기", url: `${HUB}/home` }], [{ text: "사용 안내 보기", url: `${HUB}/help#decks` }]],
+  },
   {
     id: "editors-2026-12",
     until: "2026-12-24T21:00:00+09:00",
