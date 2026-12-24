@@ -18,6 +18,7 @@ export async function availableNav(user: SessionUser): Promise<NavDef[]> {
     "/directives": canUseDirectives(user),
     "/polls": !!user.teamId && ["leader", "vice_leader", "member"].includes(user.role), // 모임 날짜 — 과에 속한 사람
     "/decks": !!user.teamId || user.role === "admin", // 발표 자료 — 과에 속한 사람 (자기 과 것만)
+    "/sns": !!user.teamId || user.role === "admin", // SNS 관리 — 자기 과 것만
     "/meetings": ["leader", "vice_leader", "member", "manager", "deputy", "secretary"].includes(user.role), // 면담 — 과장·부과장·부장단은 잡고, 과원은 받은 면담 시간 고르기·확인
     "/contests": features.contests,
     "/checkups": usesCheckups(user) || user.role === "admin", // 부장단 1:1 점검 — 부장단·과장 (과원 X)

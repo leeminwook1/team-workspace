@@ -34,6 +34,8 @@ const TeamSchema = new Schema(
     partners: [{ type: Schema.Types.ObjectId, ref: "Team" }],
     // 촬영 진행 단계 — 비어 있으면 사진과 기본(촬영·백업·셀렉·보정·보고), 이름에 '영상'이 있으면 영상 기본(촬영·백업·편집·보고) (lib/pipeline.ts)
     pipelineSteps: { type: [String], default: undefined },
+    // SNS 관리 — 과 로고(png)와 새 게시물의 기본 모양·해시태그 (lib/snsShared.ts)
+    sns: { type: { _id: false, logo: String, look: Schema.Types.Mixed, tags: String }, default: undefined },
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }

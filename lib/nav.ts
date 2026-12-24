@@ -54,6 +54,7 @@ export const NAV_DEFS: NavDef[] = [
   { href: "/handover", label: "인수인계", icon: "swap", group: "people", desc: "담당자가 바뀔 때 남은 일을 한 번에 넘기기 (과장 이상)" },
   { href: "/stats", label: "통계", icon: "chart", group: "people", desc: "과 일정·담당·TODO·참석 확인 통계 (과장 이상) · 촬영 과는 촬영 통계도" },
   { href: "/notices", label: "공지사항", icon: "megaphone", group: "news", desc: "전체·과 공지" },
+  { href: "/sns", label: "SNS 관리", icon: "sns", group: "news", desc: "인스타에 올릴 사진에 과 로고를 넣고 확인받아 저장하기" },
   { href: "/contests", label: "공모전·전시", icon: "trophy", group: "news", desc: "관심 분야 공모전·서울 전시" },
   { href: "/admin", label: "관리자", icon: "admin", group: "admin", desc: "가입 승인 · 우리 과 설정(분류·장비·메뉴)", fixed: true },
   { href: "/feedback", label: "피드백", icon: "bulb", group: "foot", desc: "앱 개선 의견" },

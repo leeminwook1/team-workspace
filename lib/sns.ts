@@ -1,0 +1,80 @@
+import { del } from "@vercel/blob";
+import { connectDB } from "./mongodb";
+import { SnsPost } from "@/models/SnsPost";
+import { Team } from "@/models/Team";
+import { badId, json, requireActiveUser } from "./api";
+import { blobEnabled, PHOTO_PREFIX } from "./assignmentPhotos";
+import { thumbPath } from "./photoResize";
+import { getDepts } from "./dept";
+import { BOARD_ROLES, inTeam, isActive, isDeptLead, type SessionUser } from "./permissions";
+import { cleanLook, KEEP_POSTED, MAX_SHOTS, type Brand, type Shot, type SnsCard, type SnsDetail } from "./snsShared";
+
+// SNS 관리 — 그 과 사람만 본다 (시스템 관리자는 전체). 만들기·고치기는 과원 누구나, 확정·로고는 과장·부과장
+export const canSeeSns = (u: SessionUser, teamId: unknown) => isActive(u) && (u.role === "admin" || inTeam(u, String(teamId)));
+export const canLeadSns = (u: SessionUser, teamId: unknown) => canSeeSns(u, teamId) && (u.role === "admin" || isDeptLead(u.role) || BOARD_ROLES.includes(u.role));
+const canDelete = (u: SessionUser, d: any) => canLeadSns(u, d.teamId) || String(d.createdBy?._id ?? d.createdBy) === u.id;
+
+/** 어느 과 것을 볼지 — 관리자만 고를 수 있고 나머지는 늘 자기 과 */
+export async function snsTeam(u: SessionUser, asked?: string | null): Promise<string | null> {
+  if (u.role !== "admin") return u.teamId ? String(u.teamId) : null;
+  const depts = await getDepts();
+  return depts.find((d) => d.id === asked)?.id ?? depts.find((d) => d.id === String(u.teamId))?.id ?? depts[0]?.id ?? null;
+}
+
+const iso = (d: any) => (d ? new Date(d).toISOString() : null);
+export const cardOf = (d: any): SnsCard => ({
+  id: String(d._id), title: d.title, cover: d.cover ?? "", status: d.status, asked: d.status === "draft" && !!d.askedAt, count: d.photos?.length ?? 0,
+  by: d.createdBy?.name ?? "", updatedAt: iso(d.updatedAt)!, postedAt: iso(d.postedAt), link: d.link ?? "",
+});
+export const detailOf = (d: any, u: SessionUser): SnsDetail => ({
+  ...cardOf(d), teamId: String(d.teamId), look: cleanLook(d.look), photos: (d.photos ?? []).map(shotOf), caption: d.caption ?? "", rev: d.rev, logo: d.logo ?? "", purged: !!d.purgedAt,
+  consent: d.consent ? { name: d.consent.name ?? "", at: iso(d.consent.at)! } : null, approved: d.approvedBy ? { name: d.approvedBy.name ?? "", at: iso(d.approvedBy.at)! } : null,
+  canApprove: canLeadSns(u, d.teamId), canDelete: canDelete(u, d),
+});
+const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+const shotOf = (p: any): Shot => ({ pathname: p.pathname, src: p.src ?? "", mode: p.mode === "fill" || p.mode === "fit" ? p.mode : "auto", x: num(p.x, 0, 1, 0.5), y: num(p.y, 0, 1, 0.5), zoom: num(p.zoom, 1, 3, 1) });
+
+/** 화면이 보낸 사진 목록 — 이 게시물에 올라온 파일만 받는다 */
+export function cleanShots(v: unknown, files: string[]): Shot[] | null {
+  if (!Array.isArray(v) || v.length > MAX_SHOTS) return null;
+  const ok = new Set(files), out: Shot[] = [];
+  for (const p of v) {
+    if (!ok.delete(p?.pathname)) return null; // 없는 파일이거나 두 번 나온 것
+    const src = typeof p.src === "string" && p.src.startsWith(PHOTO_PREFIX) && p.src.length < 200 ? p.src : "";
+    out.push(shotOf({ ...p, src }));
+  }
+  return out;
+}
+
+export async function brandOf(teamId: string, u: SessionUser): Promise<Brand> {
+  const t: any = await Team.findById(teamId).select("name sns").lean();
+  return { teamId, teamName: t?.name ?? "", logo: t?.sns?.logo ?? "", look: cleanLook(t?.sns?.look), tags: t?.sns?.tags ?? "", canEdit: canLeadSns(u, teamId) };
+}
+
+/** 로그인·권한을 확인하고 게시물을 찾는다 */
+export async function openPost(id: string): Promise<{ user: SessionUser; post: any; error: null } | { user: null; post: null; error: Response }> {
+  const no = (error: Response) => ({ user: null, post: null, error });
+  const bad = badId(id); if (bad) return no(bad);
+  const { user, error } = await requireActiveUser();
+  if (error) return no(error);
+  await connectDB();
+  const post: any = await SnsPost.findById(id).populate("createdBy", "name").lean();
+  if (!post || !canSeeSns(user, post.teamId)) return no(json({ error: "게시물이 없어요. 지워졌거나 다른 과 게시물이에요." }, 404));
+  return { user, post, error: null };
+}
+
+export async function deleteFiles(paths: string[]) {
+  if (!paths.length) return;
+  if (!blobEnabled()) throw new Error("저장소 미연결");
+  await del([...paths, ...paths.map(thumbPath)]);
+}
+
+/** 올린 지 30일 지난 게시물의 사진 파일 정리 — 작은 표지·글·링크는 남긴다 (30분 크론) */
+export async function purgeSns() {
+  const list: any[] = await SnsPost.find({ status: "posted", purgedAt: null, postedAt: { $lte: new Date(Date.now() - KEEP_POSTED * 86_400_000) } }).select("files").limit(20).lean();
+  let n = 0;
+  for (const d of list) {
+    try { await deleteFiles(d.files ?? []); await SnsPost.updateOne({ _id: d._id }, { $set: { purgedAt: new Date(), files: [] } }, { timestamps: false }); n++; } catch (e) { console.error("[sns] 사진 정리 실패:", e); }
+  }
+  return n;
+}

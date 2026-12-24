@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 export type IconName =
   | "calendar" | "resources" | "admin" | "logout" | "plus" | "chevronL" | "chevronR"
   | "check" | "clock" | "mapPin" | "userLine" | "inbox" | "filter" | "board" | "home" | "search" | "bell" | "users" | "gear"
-  | "megaphone" | "chat" | "menu" | "book" | "camera" | "chart" | "trophy" | "link" | "grid" | "heart" | "slides"
+  | "megaphone" | "chat" | "menu" | "book" | "camera" | "chart" | "trophy" | "link" | "grid" | "sns" | "heart" | "slides"
   | "dateCheck" | "image" | "film" | "pencil" | "doc" | "clipboard" | "swap" | "bulb";
 
 const PATHS: Record<IconName, ReactNode> = {
@@ -16,6 +16,7 @@ const PATHS: Record<IconName, ReactNode> = {
   swap: <path d="M4 8.5h15M15 4.5l4 4-4 4M20 15.5H5M9 11.5l-4 4 4 4" />,
   bulb: <path d="M9 17.5h6M10 21h4M12 3a6.5 6.5 0 0 0-3.9 11.7c.6.5.9 1.1.9 1.8v1h6v-1c0-.7.3-1.3.9-1.8A6.5 6.5 0 0 0 12 3z" />,
   slides: <path d="M3.5 4.5h17M5 4.5v10a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-10M12 16v2.5M8.5 21l3.5-2.5 3.5 2.5M10.3 7.8v4.6l3.8-2.3z" />,
+  sns: <path d="M8 3.5h8A4.5 4.5 0 0 1 20.5 8v8a4.5 4.5 0 0 1-4.5 4.5H8A4.5 4.5 0 0 1 3.5 16V8A4.5 4.5 0 0 1 8 3.5zM12 8.3a3.7 3.7 0 1 0 0 7.4 3.7 3.7 0 0 0 0-7.4zM16.8 7.2h.01" />,
   heart: <path d="M12 20.3S3.8 15.4 3.8 9.4A4.5 4.5 0 0 1 12 6.8a4.5 4.5 0 0 1 8.2 2.6c0 6-8.2 10.9-8.2 10.9z" />,
   calendar: (
     <>
