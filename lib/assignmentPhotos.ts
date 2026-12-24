@@ -1,4 +1,5 @@
 import { del } from "@vercel/blob";
+import { PhotoMeasure } from "@/models/PhotoMeasure";
 
 // 과제 사진 저장 규칙 — Vercel Blob(private store)
 // pathname: assignments/u/<업로더 userId>/<시각>-<랜덤>.jpg
@@ -37,7 +38,9 @@ export function sanitizePhotos(input: unknown, userId: string, existing: PhotoIn
 
 /** 더 이상 참조되지 않는 사진 삭제 — 실패해도 본작업은 막지 않음 */
 export async function deletePhotos(pathnames: string[]) {
-  if (pathnames.length === 0 || !blobEnabled()) return;
+  if (pathnames.length === 0) return;
+  await PhotoMeasure.deleteMany({ pathname: { $in: pathnames } }).catch((e: unknown) => console.error("[assignment photos] 잰 값 삭제 실패:", e));
+  if (!blobEnabled()) return;
   try {
     // 원본과 썸네일(thumbs/…)을 함께 지운다 — 썸네일은 아직 안 만들어졌을 수도 있다 (없는 건 무시됨)
     const thumbs = pathnames.map((p) => `thumbs/${p.replace(/\.(png|webp|jpe?g)$/i, "")}.jpg`);

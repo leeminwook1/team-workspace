@@ -2,7 +2,7 @@ import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import type { SessionUser } from "@/lib/permissions";
-import { featuresFor, getDepts, visibleDepts } from "@/lib/dept";
+import { featuresFor, isOrgUser, visibleDepts } from "@/lib/dept";
 import AssignmentBoard from "@/components/assignments/AssignmentBoard";
 
 export const dynamic = "force-dynamic";
@@ -22,5 +22,7 @@ export default async function AssignmentsPage() {
     manageTeams = depts.filter((d) => d.id === user.teamId).map((d) => ({ id: d.id, name: d.name, color: d.color }));
   }
 
-  return <AssignmentBoard manageTeams={manageTeams} />;
+  // 성장 기록 — 과원은 자기 것, 과장·관리자는 과원 것도 (부장단에게는 없음)
+  const growth = user.role === "admin" || user.role === "leader" ? "team" : isOrgUser(user) ? null : "mine";
+  return <AssignmentBoard manageTeams={manageTeams} growth={growth} />;
 }

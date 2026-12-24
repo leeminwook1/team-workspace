@@ -1,0 +1,73 @@
+/* 레퍼런스 모음 · 성장 기록 */
+.asg-more { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.asg-more a { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 13px 14px; border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow); color: var(--ink); }
+.asg-more a:only-child { grid-column: 1 / -1; }
+.asg-more svg { flex: none; color: var(--primary); }
+.asg-more b { display: block; font-size: var(--fs-base); }
+.asg-more small { display: block; font-size: var(--fs-sm); color: var(--ink-faint); word-break: keep-all; }
+.rf-find { display: flex; gap: 8px; margin-bottom: 12px; }
+.rf-find input, .rf-find select { min-width: 0; height: 44px; padding: 0 13px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font-size: var(--fs-lg); }
+.rf-find input { flex: 1; }
+.gr .rf-find select { flex: 1; max-width: 320px; }
+.rf-moods { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.rf-moods .chip { padding: 8px 14px; font-size: var(--fs-md); }
+.rf-wait { margin: 0 0 14px; padding: 11px 14px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--ink-soft); font-size: var(--fs-md); word-break: keep-all; }
+.rf-hint { margin: 0; font-size: var(--fs-sm); line-height: 1.55; color: var(--ink-faint); word-break: keep-all; }
+.modal-overlay:has(> .rf-one) { z-index: 94; } /* 사진 편집기(.rt, 95)가 이 창 위에 열린다 */
+.rf-pic { display: grid; place-items: center; border-radius: var(--r-md); overflow: hidden; background: var(--paper); min-height: 160px; }
+.rf-pic img { display: block; max-width: 100%; max-height: 46vh; }
+.rf-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.rf-cap { margin: 10px 0 0; font-size: var(--fs-base); line-height: 1.55; word-break: keep-all; }
+.rf-from { margin: 8px 0 0; font-size: var(--fs-md); color: var(--ink-faint); }
+.rf-from a { color: var(--ink-soft); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.rf-go { display: grid; gap: 9px; margin-top: 16px; }
+.rf-go .btn { width: 100%; min-height: 48px; }
+.rf-near { margin-top: 22px; }
+.rf-near h3 { margin: 0 0 9px; font-size: var(--fs-base); font-weight: 800; }
+.rf-near > div { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.rf-near button { padding: 0; border: 0; background: none; border-radius: var(--r-sm); overflow: hidden; }
+.rf-near img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.rf-out { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+.rf-out.one { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.rf-out button { padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--surface-2); color: var(--ink-soft); }
+.rf-out img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.rf-out.one img { aspect-ratio: auto; max-height: 50vh; object-fit: contain; }
+.rf-out span { display: block; padding: 9px 4px; font-size: var(--fs-sm); font-weight: 600; }
+.gr h2 { margin: 0; font-size: var(--fs-xl); font-weight: 800; }
+.gr .card { padding: 18px; margin-bottom: 14px; }
+.gr-sum ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 32px; }
+.gr-sum li > p { margin: 2px 0 8px; font-size: var(--fs-sm); color: var(--ink-faint); }
+.gr-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.gr-line b { font-size: var(--fs-lg); min-width: 0; }
+.gr-line > span { flex: none; font-size: var(--fs-sm); color: var(--ink-faint); }
+.gr-line em { font-style: normal; font-size: var(--fs-md); font-weight: 700; color: var(--ink-soft); }
+.gr-line em.gr-up, .gr-line em.gr-steady { color: var(--primary); }
+.gr-line em.gr-few { font-weight: 500; color: var(--ink-faint); }
+.gr-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) 92px; align-items: center; gap: 10px; font-size: var(--fs-sm); color: var(--ink-faint); margin-top: 5px; }
+.gr-row > span:last-child { text-align: right; }
+.gr-row .pg-track div { background: var(--st-todo); }
+.gr-row.on { color: var(--ink); font-weight: 600; }
+.gr-row.on .pg-track div { background: var(--primary); }
+.gr-next p { margin: 9px 0 6px; font-size: var(--fs-base); line-height: 1.6; word-break: keep-all; }
+.gr-next p b { margin-right: 5px; color: var(--primary); }
+.gr-next small { font-size: var(--fs-sm); color: var(--ink-faint); word-break: keep-all; }
+.gr-month { margin-top: 24px; }
+.gr-month h2 { margin-bottom: 10px; }
+.gr-item { display: block; color: var(--ink); }
+.gr-pics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-top: 11px; max-width: 620px; }
+.gr-pics span { position: relative; border-radius: 8px; overflow: hidden; }
+.gr-pics img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--paper); }
+.gr-pics i { position: absolute; left: 4px; top: 2px; font-style: normal; color: #ffd43b; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+.gr-pics em { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); color: #fff; font-style: normal; font-weight: 700; }
+.gr-counts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 11px 0 0; font-size: var(--fs-md); color: var(--ink-soft); }
+.gr-counts b { color: var(--ink); }
+.gr-fb { margin: 11px 0 0; padding: 11px 13px; border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-md); line-height: 1.6; white-space: pre-line; }
+.gr-fb b { display: block; font-size: var(--fs-sm); color: var(--ink-faint); }
+.gr-foot { margin: 18px 2px 0; font-size: var(--fs-sm); line-height: 1.6; color: var(--ink-faint); word-break: keep-all; }
+@media (max-width: 620px) {
+  .asg-more a { padding: 12px; gap: 8px; }
+  .rf-near > div { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rf-out { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gr-sum ul { grid-template-columns: minmax(0, 1fr); }
+  .gr-pics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

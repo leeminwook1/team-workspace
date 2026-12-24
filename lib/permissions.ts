@@ -168,6 +168,13 @@ export function canManageAssignments(u: SessionUser, teamId: string) {
 export function canViewAssignment(u: SessionUser, teamId: string) {
   return isActive(u) && (canViewAllTeams(u) || inTeam(u, teamId));
 }
+// 성장 기록: 본인 + 자기 과 과장 + 관리자. 부과장·부장단·다른 과원은 볼 수 없다 (과원끼리 비교되지 않게)
+export function canSeeTeamGrowth(u: SessionUser, teamId: string) {
+  return isActive(u) && (u.role === "admin" || (u.role === "leader" && inTeam(u, teamId)));
+}
+export function canSeeGrowth(u: SessionUser, target: { id: string; teamId: string | null }) {
+  return isActive(u) && (u.id === target.id || (!!target.teamId && canSeeTeamGrowth(u, target.teamId)));
+}
 export function canSubmitAssignment(u: SessionUser, teamId: string) {
   return isActive(u) && isTeamRole(u.role) && inTeam(u, teamId);
 }

@@ -1,4 +1,5 @@
 "use client";
+import "./refs.css";
 import { DateField, TimeField } from "@/components/DateTimePicker";
 import { useMyTeamId, pickMyTeam } from "@/components/useMyTeam";
 import { ModalClose } from "@/components/ModalClose";
@@ -30,7 +31,7 @@ export function dueLabel(iso: string | null) {
   return { text: `D-${days} · ${md}`, tone: "normal" as const };
 }
 
-export default function AssignmentBoard({ manageTeams }: { manageTeams: TeamOpt[] }) {
+export default function AssignmentBoard({ manageTeams, growth }: { manageTeams: TeamOpt[]; growth: "mine" | "team" | null }) {
   const [tab, setTab] = useState<"open" | "closed" | "best">("open");
   const [best, setBest] = useState<{ pathname: string; caption: string; who: string; assignmentId: string; assignmentTitle: string }[]>([]);
   const [items, setItems] = useState<Item[]>([]);
@@ -73,6 +74,11 @@ export default function AssignmentBoard({ manageTeams }: { manageTeams: TeamOpt[
           </button>
         )}
       </div>
+
+      <nav className="asg-more" aria-label="과제 더 보기">
+        <Link href="/assignments/refs"><Icon name="grid" size={20} /><span><b>레퍼런스 모음</b><small>분위기별로 찾기</small></span></Link>
+        {growth && <Link href="/assignments/growth"><Icon name="chart" size={20} /><span><b>{growth === "team" ? "성장 기록" : "내 성장 기록"}</b><small>지난 과제와 비교</small></span></Link>}
+      </nav>
 
       <div className="seg" role="tablist" aria-label="과제 상태" style={{ marginBottom: 14 }}>
         <button className={tab === "open" ? "on" : ""} onClick={() => setTab("open")}>진행 중</button>

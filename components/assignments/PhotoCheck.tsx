@@ -6,7 +6,7 @@ import { photoUrl } from "@/lib/imageResize";
 import { compareOf, draftOf, feedbackOf, measure, type Axis, type Face, type Measure, type Tip } from "@/lib/photoCheck";
 import type { Photo } from "./PhotoUploader";
 
-// 자동 피드백 — 보는 사람의 브라우저에서 바로 잰다. 사진·결과를 서버에 저장하거나 밖으로 보내지 않는다.
+// 자동 피드백 — 보는 사람의 브라우저에서 바로 잰다. 이 화면의 결과는 저장하지 않는다 (성장 기록·레퍼런스 모음은 서버가 따로 잰다: lib/measurePhotos.ts).
 type Look = { m: Measure; face: Face | null };
 const EDGE = 1024;
 const looks = new Map<string, Promise<Look>>(); // 같은 사진은 한 번만 (pathname은 업로드마다 고유)
