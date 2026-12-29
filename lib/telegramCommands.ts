@@ -6,7 +6,7 @@ import { Category } from "@/models/Category";
 import { Task } from "@/models/Task";
 import { Resource } from "@/models/Resource";
 import { ResourceSet } from "@/models/ResourceSet";
-import { KIND_LABEL, RSVP_EMOJI, applyResponse, parseRsvpCode, refreshRsvpMessages, teamOpen, teamOfUser, rsvpTargetsWithTeam, defaultRsvpDeadline, sendRsvpRequest, headsTargets } from "./rsvp";
+import { KIND_LABEL, RSVP_EMOJI, saveResponse, parseRsvpCode, refreshRsvpMessages, teamOpen, teamOfUser, rsvpTargetsWithTeam, defaultRsvpDeadline, sendRsvpRequest, headsTargets } from "./rsvp";
 import { Reservation } from "@/models/Reservation";
 import { PersonalEvent } from "@/models/PersonalEvent";
 import {
@@ -1084,8 +1084,7 @@ export async function handleTelegramCallback(p: {
       const inGroup = p.chatId !== p.fromId;
       const extra = inGroup ? null : { chatId: p.chatId, messageId: p.messageId, userId: user.id };
       if (!open) { await answerCallback(p.callbackId, inGroup ? "응답이 마감됐어요." : undefined); await refreshRsvpMessages(String(task._id), extra); return; }
-      applyResponse(task, user.id, status, undefined, user.teamId ? String(user.teamId) : null);
-      await task.save();
+      if (!(await saveResponse(task, user.id, status, undefined, user.teamId ? String(user.teamId) : null))) { await finish("삭제된 일정이에요.", "⚠ 삭제된 일정입니다."); return; }
       await touchChanged("task");
       const L = KIND_LABEL[kindOf(task)];
       await answerCallback(p.callbackId, inGroup ? `${RSVP_EMOJI[status]} ${L[status]}(으)로 기록했어요` : undefined); // 1:1은 토스트 없이 로딩 표시만 끝낸다

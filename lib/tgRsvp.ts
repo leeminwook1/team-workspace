@@ -18,10 +18,8 @@ export async function handleRsvpReasonText(user: SessionUser, draft: Extract<Dra
   if (!r || r.status !== "no") return `ℹ 응답이 '${word}'이 아니어서 사유는 저장하지 않았어요.`;
   const reason = text.trim().slice(0, 200);
   if (!reason) return "";
-  r.reason = reason;
-  r.at = new Date();
-  task.markModified("rsvp.responses");
-  await task.save();
+  // 내 답의 사유만 고친다 — 그사이 다른 사람이 답해도 서로 지우지 않게
+  await Task.updateOne({ _id: task._id, "rsvp.responses": { $elemMatch: { userId: user.id, status: "no" } } }, { $set: { "rsvp.responses.$.reason": reason, "rsvp.responses.$.at": new Date() }, $inc: { __v: 1 } });
   await touchChanged("task");
   await refreshRsvpMessages(String(task._id), null, { byUser: user.id });
   return { text: card({ head: `📝 ${word} 사유를 남겼어요`, title: esc(task.title), info: [esc(reason)], foot: [`바꾸려면 [❌ ${word}]를 다시 누르고 새로 보내주세요`] }), html: true };

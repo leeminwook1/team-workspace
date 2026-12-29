@@ -35,7 +35,8 @@ export default function FileTools() {
   useEffect(() => { setPhone(window.matchMedia("(pointer: coarse)").matches); return () => { stop.current = true; }; }, []);
   useEffect(() => { if (done) out.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [done]);
   // 고른 것이나 설정이 바뀌면 전에 만든 결과는 치운다 — 옛 파일을 저장하지 않게
-  useEffect(() => { setDone(null); setSent([]); }, [tool, items, fit, type, edge, limit, quality, how, ptype, pedge, pages, each]);
+  const chosen = pages.map((p) => (p.on ? p.turn : "-")).join(); // 작은 그림이 늦게 그려지는 것은 바뀐 것이 아니다
+  useEffect(() => { setDone(null); setSent([]); }, [tool, items, fit, type, edge, limit, quality, how, ptype, pedge, chosen, each]);
 
   function choose(id: Tool) { if (say || id === tool) return; setTool(id); setItems([]); setErr(""); }
   function add(list: File[]) {

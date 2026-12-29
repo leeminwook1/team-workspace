@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import { agendaLines } from "./meeting";
 import { User } from "@/models/User";
 import { Task } from "@/models/Task";
@@ -278,7 +279,26 @@ export async function refreshRsvpMessages(taskId: string, extra?: { chatId: stri
   }
 }
 
-/** 응답 기록 (있으면 덮어씀). 대상이 아니던 과원이 응답하면 대상에 추가 */
+/** 응답 저장 — 여럿이 동시에 눌러도 서로의 답을 지우거나 오류가 나지 않게, 문서를 통째로 저장하지 않고 내 답만 DB에서 바로 고친다.
+ *  대상이 아니던 과원이 응답하면 대상에 추가. 저장된 일정을 돌려준다 (그사이 지워졌으면 null) */
+export async function saveResponse(task: any, userId: string, status: RsvpStatus, reason?: string, userTeamId?: string | null): Promise<any> {
+  const me = new Types.ObjectId(userId), list = { $ifNull: ["$rsvp.responses", []] }, targets = { $ifNull: ["$rsvp.targets", []] };
+  // 적은 말은 $literal로 — "$"로 시작해도 식으로 읽히지 않게
+  const text = status === "yes" ? { $literal: "" } : reason !== undefined ? { $literal: reason.trim().slice(0, 200) } : { $ifNull: ["$$r.reason", ""] };
+  const mine = { userId: me, status, at: "$$NOW" }, first = { ...mine, reason: status !== "yes" && reason !== undefined ? text : { $literal: "" } };
+  await Task.updateOne({ _id: task._id }, [{ $set: {
+    "rsvp.responses": { $cond: [{ $in: [me, { $ifNull: ["$rsvp.responses.userId", []] }] },
+      { $map: { input: list, as: "r", in: { $cond: [{ $eq: ["$$r.userId", me] }, { $mergeObjects: ["$$r", { ...mine, reason: text }] }, "$$r"] } } },
+      { $concatArrays: [list, [first]] }] },
+    "rsvp.targets": { $cond: [{ $in: [me, targets] }, targets, { $concatArrays: [targets, [me]] }] },
+    ...(task.rsvp?.split && userTeamId && !teamOfUser(task.rsvp, userId) ? { [`rsvp.teamOf.${userId}`]: { $literal: userTeamId } } : {}),
+    updatedAt: "$$NOW",
+    __v: { $add: [{ $ifNull: ["$__v", 0] }, 1] }, // 예전 내용을 들고 있던 저장(마감 변경 등)이 이 답을 덮어쓰지 못하게
+  } }]);
+  return Task.findById(task._id);
+}
+
+/** 응답 기록 (있으면 덮어씀) — 방금 만든 일정처럼 혼자 다루는 문서에만. 여럿이 답하는 곳은 saveResponse */
 export function applyResponse(task: any, userId: string, status: RsvpStatus, reason?: string, userTeamId?: string | null) {
   if (!task.rsvp.targets.some((x: any) => String(x) === userId)) task.rsvp.targets.push(userId);
   if (task.rsvp.split && userTeamId && !teamOfUser(task.rsvp, userId)) {

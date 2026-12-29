@@ -9,7 +9,7 @@ import { notifyAssigned } from "@/lib/assignNotice";
 import { isConfirmed, hiddenProposed } from "@/lib/certainty";
 import { getDepts } from "@/lib/dept";
 import {
-  RSVP_STATUSES, applyResponse, rsvpSummary, rsvpTargetIds, rsvpTargetsWithTeam, headsTargets, sendRsvpRequest, defaultRsvpDeadline, refreshRsvpMessages,
+  RSVP_STATUSES, saveResponse, rsvpSummary, rsvpTargetIds, rsvpTargetsWithTeam, headsTargets, sendRsvpRequest, defaultRsvpDeadline, refreshRsvpMessages,
   teamOfUser, teamOpen, syncSplitOn, type RsvpStatus,
 } from "@/lib/rsvp";
 
@@ -98,7 +98,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const reason = typeof body?.reason === "string" ? body.reason : undefined;
 
   await connectDB();
-  const task: any = await load(params.id);
+  let task: any = await load(params.id);
   if (!task) return json({ error: "일정을 찾을 수 없습니다." }, 404);
   const isTarget = (task.rsvp?.targets ?? []).some((x: any) => String(x) === user.id);
   if (!isTarget && hiddenProposed(user, task)) return json({ error: "일정을 찾을 수 없습니다." }, 404);
@@ -108,8 +108,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!open) return json({ error: task.rsvp?.split ? "우리 과에는 아직 묻지 않았거나 마감됐어요." : "참석 확인을 받지 않는 일정이에요." }, 409);
   if (!isTarget && !sameDept) return json({ error: "참석 확인 대상이 아니에요." }, 403);
 
-  applyResponse(task, user.id, status, reason, user.teamId ? String(user.teamId) : null);
-  await task.save();
+  task = await saveResponse(task, user.id, status, reason, user.teamId ? String(user.teamId) : null);
+  if (!task) return json({ error: "일정을 찾을 수 없습니다." }, 404);
   await touchChanged("task");
   await refreshRsvpMessages(String(task._id), null, { byUser: user.id }); // 웹에서 응답해도 텔레그램 현황 갱신 (과별이면 내 과 메시지만)
   return json(await detail(task, user));

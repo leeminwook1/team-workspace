@@ -49,7 +49,7 @@ async function photo(f: File, o: PhotoOpts): Promise<Blob> {
     for (let round = 0; round < 8; round++) {
       const c = paint(b, edge, o.type === "jpeg"); edge = Math.max(c.width, c.height);
       try {
-        for (const q of o.type === "png" ? [undefined] : [o.quality, o.quality - 0.1, o.quality - 0.2, o.quality - 0.3]) { out = await encode(c, type, q); if (out.size <= limit) return out; }
+        for (const q of o.type === "png" ? [undefined] : [o.quality, o.quality - 0.1, o.quality - 0.2, o.quality - 0.3, ...(same ? [0.4, 0.3] : [])]) { out = await encode(c, type, q); if (out.size <= limit) return out; }
       } finally { free(c); }
       if (!o.limit || edge <= 320) break; // 원하는 용량을 정했을 때만 크기까지 줄인다
       edge = Math.max(320, Math.round(edge * Math.min(0.85, Math.sqrt(limit / out!.size) * 1.05)));
@@ -78,7 +78,7 @@ const lib = () => import("pdf-lib").catch(() => { throw new Error("PDF를 만드
 async function loadDoc(f: File): Promise<Doc> {
   const { PDFDocument, EncryptedPDFError } = await lib();
   let d: Doc;
-  try { d = await PDFDocument.load(await f.arrayBuffer(), { updateMetadata: false }); } catch (e) {
+  try { d = await PDFDocument.load(await f.arrayBuffer(), { updateMetadata: false }); d.getPageCount(); } catch (e) { // 쪽을 세어 봐야 깨진 파일이 드러난다
     throw new Error(e instanceof EncryptedPDFError || /encrypt/i.test((e as Error)?.message ?? "") ? `‘${f.name}’은(는) 비밀번호나 편집 제한이 걸려 있어요. 제한을 푼 파일로 다시 해 주세요.` : `‘${f.name}’을(를) 열지 못했어요. 파일이 깨졌는지 확인해 주세요.`);
   }
   return d;
