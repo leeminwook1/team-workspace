@@ -12,11 +12,13 @@ type Reply = { text: string; html: true; buttons: TgButton[][] };
 type Who = { org: boolean; lead: boolean; shoot: boolean };
 const ORG = ["admin", "manager", "deputy", "secretary"];
 const c = (s: string) => `<code>${s}</code>`; // 누르면 복사되는 예시
+// 줄 잇기는 꼭 이 함수로 — 글자 배열에 바로 .join("\n")을 쓰면 빌드가 한 문장으로 합치면서 이모지를 "\uD83D…" 글자로 깨뜨린다 (2026-12-31 실제 발생)
+const J = (lines: string[]) => lines.reduce((a, b, i) => (i ? `${a}\n${b}` : b), "");
 
 const TOPICS: { key: string; label: string; show?: (w: Who) => boolean; body: (w: Who) => string }[] = [
   {
     key: "reg", label: "📅 일정 등록",
-    body: (w) => [
+    body: (w) => J([
       "<b>📅 일정 등록</b>",
       "",
       "<b>① 그냥 쓰기</b> (가장 쉬워요)",
@@ -33,11 +35,11 @@ const TOPICS: { key: string; label: string; show?: (w: Who) => boolean; body: (w
       "<b>시간</b> 14-16 · 14:00-16:00 · 오후 3시~5시 (안 적으면 종일)",
       "",
       "<b>틀렸으면</b> 등록 답장의 [✏️ 날짜·시간 고치기] 또는 [↩ 취소]",
-    ].join("\n"),
+        ]),
   },
   {
     key: "opt", label: "➕ 일정에 덧붙이기",
-    body: (w) => [
+    body: (w) => J([
       "<b>➕ 일정에 덧붙이기</b>",
       "제목·날짜 뒤에 필요한 것만 붙여요.",
       "",
@@ -59,11 +61,11 @@ const TOPICS: { key: string; label: string; show?: (w: Who) => boolean; body: (w
         `${c("!과장만")} 참석 확인 없이 과장만 보게`,
         "과를 안 적으면 부장단 일정으로 올라가고, 답장의 [🏢 전체 과로 바꾸기]로 넓힐 수 있어요.",
       ] : []),
-    ].join("\n"),
+        ]),
   },
   {
     key: "look", label: "🔎 일정 보기",
-    body: () => [
+    body: () => J([
       "<b>🔎 일정 보기</b>",
       "",
       "/오늘 · /내일 · /이번주 — 그날 일정",
@@ -72,11 +74,11 @@ const TOPICS: { key: string; label: string; show?: (w: Who) => boolean; body: (w
       "/내일정 — 내가 담당인 업무 (번호 표시)",
       `${c("/완료 3")} — /내일정의 3번 완료 처리`,
       `${c("/검색 리허설")} — 제목으로 찾기`,
-    ].join("\n"),
+        ]),
   },
   {
     key: "rsvp", label: "🙋 참석 확인",
-    body: (w) => [
+    body: (w) => J([
       "<b>🙋 참석 확인</b>",
       "",
       "<b>답하기</b>",
@@ -89,11 +91,11 @@ const TOPICS: { key: string; label: string; show?: (w: Who) => boolean; body: (w
         `일정 뒤에 ${c("!참석")} 을 붙여 등록하면 과원에게 물어요.`,
         "/참석현황 — 누가 아직 안 했는지 보고, 버튼으로 다시 알림",
       ] : []),
-    ].join("\n"),
+        ]),
   },
   {
     key: "todo", label: "📝 할 일",
-    body: (w) => [
+    body: (w) => J([
       "<b>📝 할 일 (TODO)</b>",
       "",
       "/할일 — 받은 TODO (번호 버튼으로 완료)",
@@ -109,11 +111,11 @@ const TOPICS: { key: string; label: string; show?: (w: Who) => boolean; body: (w
       "<b>확인 요청</b>",
       "/요청 — 나에게 온 확인 요청",
       `${c("/확인 현수막 시안 봐 주세요 @이름")} — 확인 요청 보내기`,
-    ].join("\n"),
+        ]),
   },
   {
     key: "equip", label: "📦 장비 예약",
-    body: () => [
+    body: () => J([
       "<b>📦 장비 예약</b>",
       "",
       `${c("/빈장비 내일 14-16")} — 그 시간에 빌릴 수 있는 장비 (세트는 버튼으로 바로 예약)`,
@@ -122,11 +124,11 @@ const TOPICS: { key: string; label: string; show?: (w: Who) => boolean; body: (w
       "/예약현황 — 오늘 예약 현황",
       "",
       "반납 버튼을 누르면 배터리·메모리·이상 유무를 체크하고 반납돼요.",
-    ].join("\n"),
+        ]),
   },
   {
     key: "shoot", label: "📸 촬영·과제", show: (w) => w.shoot,
-    body: () => [
+    body: () => J([
       "<b>📸 촬영·과제</b>",
       "",
       "<b>촬영 등록</b> — 그냥 쓴 뒤 [📸 촬영] 버튼, 또는 " + c("/일정 … #촬영"),
@@ -136,11 +138,11 @@ const TOPICS: { key: string; label: string; show?: (w: Who) => boolean; body: (w
       "<b>과제 제출</b> — 봇에 사진을 보내면 어느 과제인지 물어요 (앨범도 돼요).",
       "",
       "/주간보고 — 지난주 촬영 + 이번 주 촬영 예정",
-    ].join("\n"),
+        ]),
   },
   {
     key: "etc", label: "💬 회의록·그 밖에",
-    body: () => [
+    body: () => J([
       "<b>💬 회의록·그 밖에</b>",
       "",
       "<b>회의록</b> — 회의 날 오는 안내에 답장하면 그 회의록에 적혀요.",
@@ -154,7 +156,7 @@ const TOPICS: { key: string; label: string; show?: (w: Who) => boolean; body: (w
       "<b>연결</b>",
       `${c("/연동 123456")} — 계정 연결 (코드는 HCH 설정에서)`,
       "/챗아이디 — 이 대화방 ID (과 단체방 브리핑 등록용)",
-    ].join("\n"),
+        ]),
   },
 ];
 
@@ -168,7 +170,7 @@ const homeButtons = (w: Who): TgButton[][] => {
   for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2));
   return rows;
 };
-const HOME = [
+const HOME = J([
   "<b>📖 도움말</b>",
   "",
   "가장 쉬운 방법은 <b>그냥 쓰기</b>예요.",
@@ -176,7 +178,7 @@ const HOME = [
   "이렇게 보내고 버튼만 고르면 등록돼요.",
   "",
   "👇 더 알고 싶은 기능을 눌러 주세요.",
-].join("\n");
+]);
 
 /** /도움말 첫 화면 — head를 주면 그 글을 맨 위에 (연동 완료·모르는 명령) */
 export async function helpHome(user: SessionUser, head?: string): Promise<Reply> {
