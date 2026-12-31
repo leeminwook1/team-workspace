@@ -208,6 +208,7 @@ export const BOT_COMMANDS = [
   { command: "todo", description: "📝 받은 TODO — 버튼으로 완료 (/할일)" },
   { command: "assign", description: "📤 TODO 보내기 — 할 일 @이름 [날짜] · 내용 없이 = 보낸 TODO (/지시)" },
   { command: "rsvp", description: "🙋 답 안 한 참석 확인 (/응답)" },
+  { command: "rsvpstatus", description: "📊 내가 받는 참석 확인 — 미응답자 다시 알림 (/참석현황)" },
   { command: "review", description: "🔎 내가 맡긴 일 점검 (/점검)" },
   { command: "requests", description: "💬 나에게 온 확인 요청 (/요청)" },
   { command: "ask", description: "🔍 확인 요청 보내기 — 내용 @이름 (/확인)" },

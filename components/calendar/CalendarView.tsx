@@ -107,6 +107,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
   const [filtersOpen, setFiltersOpen] = useState(false); // 필터 패널 접기/펼치기
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [bulkHint, setBulkHint] = useState(false); // 연달아 등록할 때 [여러 개 한 번에 등록] 안내
   const [trashOpen, setTrashOpen] = useState(false); // 휴지통 (삭제 업무 복구)
   const [createDate, setCreateDate] = useState("");
   const [detail, setDetail] = useState<TaskItem | null>(null);
@@ -579,6 +580,16 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
         />
       </div>
 
+      {bulkHint && !createOpen && (
+        <div className="cal-bulk-hint" role="status">
+          <p><b>일정을 여러 개 올리고 있나요?</b> 목록을 붙여 넣어 한 번에 올리면 빠르고, 알림도 한 통으로 가요. 텔레그램 봇에 줄을 바꿔 여러 개를 보내도 돼요.</p>
+          <div>
+            {editableTeams.length > 0 && (isOrgEditor || canEditOwnTeam) && <a className="btn btn-primary btn-sm" href="/calendar/bulk">여러 개 한 번에 등록</a>}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setBulkHint(false); try { sessionStorage.setItem("hch-bulk-hint-off", "1"); } catch { /* 무시 */ } }}>닫기</button>
+          </div>
+        </div>
+      )}
+
       {createOpen && (
         <TaskFormModal
           teams={editableTeams}
@@ -589,6 +600,14 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
           onSaved={() => {
             setCreateOpen(false);
             refetch();
+            // 10분 안에 두 번째 등록이면 — 여러 개를 한 번에 올리는 방법을 알려 준다 (닫으면 이 탭에서는 다시 안 뜸)
+            try {
+              const now = Date.now();
+              const made = (JSON.parse(sessionStorage.getItem("hch-made") ?? "[]") as number[]).filter((t) => now - t < 10 * 60_000);
+              made.push(now);
+              sessionStorage.setItem("hch-made", JSON.stringify(made));
+              if (made.length >= 2 && !sessionStorage.getItem("hch-bulk-hint-off")) setBulkHint(true);
+            } catch { /* 저장소를 못 쓰는 브라우저 — 안내만 생략 */ }
           }}
         />
       )}
@@ -2027,6 +2046,18 @@ function TaskFormModal({
           )}
 
           {err && <p className="err-msg">{err}</p>}
+          {/* 등록하면 어디에 올라가고 누구에게 알림이 가는지 — 누르기 전에 한 줄로 */}
+          {!isEdit && teamIds.length > 0 && (
+            <p className="tf-tell">
+              <b>{allDepts ? "🏢 모든 과 달력" : multi ? `🏢 ${teamIds.length}개 과 달력` : `📅 ${curTeam?.name ?? "우리 과"} 달력`}</b>에 올라가요 ·{" "}
+              {certainty !== "confirmed" ? "미정·제안이라 알림은 확정할 때 가요"
+                : assignees.size > 0 ? `담당 ${assignees.size}명에게 알림이 가요`
+                : wide ? "각 과 과장·부과장에게 알림이 가요"
+                : rsvpOn ? "과원에게 참석 확인을 물어요"
+                : "과원 모두에게 ‘새 일정’ 알림이 가요"}
+              {repeat !== "none" ? " · 반복 일정은 첫 회 기준으로 한 번만" : ""}
+            </p>
+          )}
           <div className="modal-actions tf-actions">
             <span className="tf-summary">
               {(() => {

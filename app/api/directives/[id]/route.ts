@@ -13,6 +13,7 @@ import { setMyDirectiveDone } from "@/lib/directiveDone";
 
 const MANAGE_KEYS = ["status", "assignments"]; // 팀장 권한
 const EDIT_KEYS = ["title", "body", "dueDate", "priority"]; // 발신자 권한
+const dueLabel = (d: Date) => new Date(d).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric", weekday: "short", timeZone: "UTC" }); // 마감은 UTC 자정으로 저장된 '날짜'
 
 // PATCH /api/directives/:id — 상태·과원 재배분(과장) / 본문 수정(발신자·admin) / 내 몫 완료(받은 과원)
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -44,6 +45,25 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     return r ? json({ error: r }, 409) : json({ id: String(dir._id) });
   }
 
+  // 재촉 — 아직 안 끝낸 사람에게 다시 알림. 12시간에 한 번 (여러 번 눌러도, 둘이 같이 눌러도 한 번만)
+  if (d.nudge) {
+    if (!canManageDirective(user, String(dir.teamId), String(dir.createdBy))) return json({ error: "재촉은 보낸 사람·과장만 할 수 있어요." }, 403);
+    const pend = dir.status === "done" ? [] : (dir.assignments ?? []).filter((a: any) => !a.done && String(a.userId) !== user.id).map((a: any) => String(a.userId));
+    if (pend.length === 0) return json({ error: "아직 안 끝낸 사람이 없어요." }, 409);
+    const now = new Date();
+    const got = await Directive.updateOne(
+      { _id: dir._id, $or: [{ nudgedAt: null }, { nudgedAt: { $exists: false } }, { nudgedAt: { $lt: new Date(now.getTime() - 12 * 3600_000) } }] },
+      { $set: { nudgedAt: now } }, { timestamps: false });
+    if (!got.modifiedCount) return json({ error: "조금 전에 재촉했어요. 12시간 뒤에 다시 할 수 있어요.", code: "recent" }, 429);
+    await notify(pend, {
+      type: "directive",
+      title: `⏰ 아직 남아 있어요 — ${dir.title}`,
+      body: `${user.name ?? "과장"}님이 다시 확인을 부탁했어요${dir.dueDate ? `\n📅 기한 ${dueLabel(dir.dueDate)}` : ""}`,
+      link: `/directives?q=${encodeURIComponent(dir.title)}`,
+    });
+    return json({ id: String(dir._id), nudged: pend.length });
+  }
+
   const keys = Object.keys(d);
   const teamId = String(dir.teamId);
   const needsManage = keys.some((k) => MANAGE_KEYS.includes(k));
@@ -60,7 +80,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.title !== undefined) dir.title = d.title;
   if (d.body !== undefined) dir.body = d.body;
   if (d.priority !== undefined) dir.priority = d.priority;
+  const oldDue = dir.dueDate ? new Date(dir.dueDate).getTime() : 0;
   if (d.dueDate !== undefined) dir.dueDate = d.dueDate ? new Date(d.dueDate) : null;
+  const dueMoved = d.dueDate !== undefined && !!dir.dueDate && new Date(dir.dueDate).getTime() !== oldDue;
   if (d.status !== undefined) {
     // 완료 시각 기록 — 처리 소요 리포트용 (완료에서 벗어나면 초기화)
     if (d.status === "done" && dir.status !== "done") dir.doneAt = new Date();
@@ -91,6 +113,16 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   await dir.save();
   await touchChanged("directive"); // 상태·분배 변경은 로그를 안 남기므로 직접 신호
   if (dir.milestone?.msId && d.status !== undefined) await milestoneFromDirective(dir); // 행사 마일스톤 ✓도 같이
+  // 기한이 바뀌면 아직 안 끝낸 사람에게 알린다 (방금 추가된 사람은 '새 TODO'로 받는다)
+  if (dueMoved && dir.status !== "done") {
+    const tell = (dir.assignments ?? []).filter((a: any) => !a.done && String(a.userId) !== user.id && !added.includes(String(a.userId))).map((a: any) => String(a.userId));
+    if (tell.length) await notify(tell, {
+      type: "directive",
+      title: `📅 기한이 바뀌었어요 — ${dir.title}`,
+      body: `${dueLabel(dir.dueDate)}까지 · ${user.name ?? "과장"}님이 바꿨어요`,
+      link: `/directives?q=${encodeURIComponent(dir.title)}`,
+    });
+  }
   if (added.length) {
     await notify(added, {
       type: "directive",

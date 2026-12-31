@@ -179,3 +179,8 @@ button.dir-stuck-item { cursor: pointer; }
 .dir-stuck { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .dir-stuck::-webkit-scrollbar { display: none; }
 .dir-stuck-item { white-space: nowrap; flex: none; }
+
+/* 같이 보낸 TODO 진행 — 누르면 그것만 모아 본다 */
+.dir-together { border: 0; background: var(--accent-soft); color: var(--primary); font-size: var(--fs-sm); font-weight: 600; border-radius: 999px; padding: 3px 9px; cursor: pointer; white-space: nowrap; }
+/* 정리하기 버튼이 늘어 좁은 화면에서는 두 줄로 */
+@media (max-width: 640px) { .dir-bulkbar { flex-wrap: wrap; justify-content: center; width: calc(100vw - 24px); } .dir-bulkbar-n { width: 100%; text-align: center; } }

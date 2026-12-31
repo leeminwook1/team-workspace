@@ -16,6 +16,8 @@ import { handleWeeklyCallback } from "./tgWeekly";
 import { handleReviewCallback } from "./directiveReview";
 import { handleMinutesCallback, handleMinutesReply, handleMinutesText } from "./tgMinutes";
 import { handleTodoCallback, handleMemoCallback, handleMemoAnswerText } from "./tgMore";
+import { handleFixCallback, handleFixText } from "./tgFix";
+import { handleRsvpRemindCallback } from "./tgRsvpAdmin";
 
 // 텔레그램 업데이트 분배 — 웹훅은 여기만 부른다.
 //  · / 명령 → telegramCommands
@@ -28,7 +30,7 @@ export async function sendReply(chatId: string, reply: TgReply) {
 }
 
 const PRIVATE_CMDS = new Set([
-  "/할일", "/todo", "/요청", "/requests", "/면담", "/meetings", "/응답", "/rsvp", "/점검", "/review", "/내일정", "/mine", "/부재", "/absence",
+  "/할일", "/todo", "/요청", "/requests", "/면담", "/meetings", "/응답", "/rsvp", "/참석현황", "/rsvpstatus", "/점검", "/review", "/내일정", "/mine", "/부재", "/absence",
 ]);
 
 export async function routeMessage(msg: any) {
@@ -73,11 +75,12 @@ export async function routeMessage(msg: any) {
   if (draft?.kind === "minutes") { await handleMinutesText(user, chatId, draft, msg); return; }
   if (draft?.kind === "issue") { await sendReply(chatId, await handleIssueText(user, draft, text!)); return; }
   if (draft?.kind === "rsvpReason") { await sendReply(chatId, await handleRsvpReasonText(user, draft, text!)); return; }
+  if (draft?.kind === "fix") { await sendReply(chatId, await handleFixText(user, draft, text!)); return; }
   if (draft?.kind === "memoAnswer") { await sendReply(chatId, await handleMemoAnswerText(user, draft, text!)); return; }
   await sendReply(chatId, await handleQuickText(user, text!));
 }
 
-const NEW_PREFIX = new Set(["pl", "rc", "rf", "ri", "rx", "ret", "qa", "bks", "asg", "mt", "dp", "wb", "rr", "dr", "td", "mm", "cd", "cm", "wa", "wab", "mn"]);
+const NEW_PREFIX = new Set(["pl", "rc", "rf", "ri", "rx", "ret", "qa", "bks", "asg", "mt", "dp", "wb", "rr", "dr", "td", "mm", "cd", "cm", "wa", "wab", "mn", "fx", "rn"]);
 
 export async function routeCallback(p: { fromId: string; chatId: string; messageId: number; messageText: string; data: string; callbackId: string }) {
   const prefix = p.data.split(":")[0];
@@ -97,6 +100,8 @@ export async function routeCallback(p: { fromId: string; chatId: string; message
     if (prefix === "rr") return await handleRsvpReasonSkip(ctx);
     if (prefix === "dr") return await handleReviewCallback(ctx);
     if (prefix === "mn") return await handleMinutesCallback(ctx);
+    if (prefix === "fx") return await handleFixCallback(ctx); // 등록한 뒤 날짜·시간 고치기
+    if (prefix === "rn") return await handleRsvpRemindCallback(ctx); // /참석현황 — 미응답자에게 다시 알림
     if (prefix === "td") return await handleTodoCallback(ctx);
     if (prefix === "mm") return await handleMemoCallback(ctx);
     if (prefix === "cd") return await (await import("./tgMonth")).handleCalDayCallback(ctx); // /달력 넘친 날

@@ -356,6 +356,7 @@ export async function handleMoreCommand(cmd: string, user: SessionUser, args: st
     case "/할일": case "/todo": return todoList(user);
     case "/지시": case "/assign": return todoSend(user, args);
     case "/응답": case "/rsvp": return rsvpPending(user, chatId);
+    case "/참석현황": case "/rsvpstatus": return (await import("./tgRsvpAdmin")).listRsvpStatus(user);
     case "/점검": case "/review": return reviewList(user, chatId);
     case "/요청": case "/requests": return memoInbox(user, chatId);
     case "/확인": case "/ask": return memoAsk(user, args);

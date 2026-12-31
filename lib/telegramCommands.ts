@@ -19,6 +19,7 @@ import { rateLimit, isBlocked, recordFailure } from "./rateLimit";
 import { notify } from "./notify";
 import { notifyAssigned, notifyTeamNewTasks, notifyAudience } from "./assignNotice";
 import { AsyncLocalStorage } from "node:async_hooks";
+const fixBtn = (kind: "t" | "p", id: string): TgButton => ({ text: "✏️ 날짜·시간 고치기", data: `fx:${kind}:${id}` }); // lib/tgFix
 
 // 담당자 없이 올린 일정 → 과 전체 '새 일정' 알림. 여러 줄 /일정 은 다 올린 뒤 사람마다 한 번에 묶어서 (요청마다 따로 모으는 저장소)
 const teamNoticeBatch = new AsyncLocalStorage<any[]>();
@@ -87,6 +88,7 @@ const HELP = `📖 사용법
   예) /지시 연말 사진 정리 @이민욱 @강준혁 12/20
 📤 /지시 — (내용 없이) 내가 보낸 TODO 진행 상황 · 누가 했는지
 🙋 /응답 — 아직 답 안 한 참석 확인 (버튼으로 답하기)
+📊 /참석현황 — 내가 받는 참석 확인: 누가 아직 안 했는지 · 버튼으로 다시 알림
 🔎 /점검 — 내가 맡긴 일 중 확인 대기 (다 끝난 TODO·행사 할 일)
 💬 /요청 — 나에게 온 확인 요청 (확인됨·답하기)
 🔍 /확인 내용 @이름 [날짜] — 확인 요청 보내기 (이름 없으면 내 메모)
@@ -96,6 +98,7 @@ const HELP = `📖 사용법
 🗒 /일보 내용 — 오늘 일간 보고에 적기
 
 ✍️ / 없이 그냥 써도 돼요 (1:1 대화방): "내일 오후 3시~5시 촬영 연습" → 개인·과 일정·촬영 중 골라 등록
+  · 줄을 바꿔 여러 개를 보내면 한 번에 등록 · 등록한 뒤 [✏️ 날짜·시간 고치기]로 바로 고쳐요
 📸 사진을 보내면 과제로 제출할 수 있어요 (앨범도 가능)
 📦 반납 버튼을 누르면 배터리·메모리·이상 유무를 체크하고 반납돼요
 🌙 오전 촬영은 전날 저녁, 촬영이 끝나면 진행 버튼(촬영→백업→셀렉→보정→보고)이 와요`;
@@ -377,6 +380,14 @@ async function linkAccount(chatId: string, code: string): Promise<string> {
 
 // ── 여러 줄 일괄 등록 — /일정·/개인 을 줄마다 한 건씩 처리 ──
 const BATCH_MAX = 30;
+
+/** 여러 줄 한 번에 등록 — "그냥 쓰기" 여러 줄(lib/tgQuick)도 같이 쓴다. 과 '새 일정' 알림은 다 올린 뒤 한 번에 */
+export async function createMany(user: SessionUser, text: string, one: (line: string) => Promise<TgReply>): Promise<TgReply> {
+  const made: any[] = [];
+  const r = await teamNoticeBatch.run(made, () => createBatch(text, one));
+  await notifyTeamNewTasks(made, user);
+  return r;
+}
 const TG_TEXT_MAX = 3900; // 텔레그램 메시지 4096자 제한 (여유)
 async function createBatch(args: string, one: (line: string) => Promise<TgReply>): Promise<TgReply> {
   // 줄 앞에 명령어를 다시 붙여 보내도 허용 (여러 명령을 통째로 붙여넣는 경우)
@@ -647,7 +658,7 @@ export async function createTaskCore(user: SessionUser, f: {
       ? `\n\n💡 부장단 일정으로 올렸어요. 과들도 알아야 하면 아래 <b>[🏢 전체 과로 바꾸기]</b> (몇 과만이면 <b>@사진과 @음향과</b>처럼 붙여 다시)`
       : `\n\n💡 부장단 일정으로 올렸어요. 모든 과에 올리려면 <b>@전체</b>, 몇 과만이면 <b>@사진과 @음향과</b>처럼 붙여요. 참석 확인은 <b>!참석</b> (부장단·과장만 <b>!과장</b>)`) : ""}`,
     html: true,
-    buttons: [...(widen ? [[widenButton(String(task._id))]] : []), [{ text: "↩ 방금 등록 취소", data: `undo:${task._id}` }]],
+    buttons: [...(widen ? [[widenButton(String(task._id))]] : []), [fixBtn("t", String(task._id)), { text: "↩ 방금 등록 취소", data: `undo:${task._id}` }]],
   };
 }
 
@@ -697,7 +708,7 @@ async function createWideTask(user: SessionUser, f: Parameters<typeof createTask
   return {
     text: `✅ 일정 등록: <b>${esc(title)}</b> (${esc(user.name ?? "")})\n${when} ${timeStr}\n${esc(scope)}${f.location ? `\n📍${esc(f.location)}` : ""}${asked ? `\n🙋 참석 확인 ${targets.length}명 — 과별로 모여요` : audience ? `\n🔔 ${targets.length}명에게 안내만 보냈어요 (참석 확인은 !과장 으로)` : "\n(참석 확인을 받으려면 !참석 을 붙여요)"}`,
     html: true,
-    buttons: [[{ text: "↩ 방금 등록 취소", data: `undo:${task._id}` }]],
+    buttons: [[fixBtn("t", String(task._id)), { text: "↩ 방금 등록 취소", data: `undo:${task._id}` }]],
   };
 }
 
@@ -756,7 +767,7 @@ export async function createPersonalCore(user: SessionUser, f: {
   return {
     text: `✅ 개인 일정 등록: <b>${esc(title)}</b> (${esc(user.name ?? "")})\n${when} ${timeStr}${locLine}\n🔒 내 캘린더에만 표시돼요.`,
     html: true,
-    buttons: [[{ text: "↩ 방금 등록 취소", data: `pundo:${ev._id}` }]],
+    buttons: [[fixBtn("p", String(ev._id)), { text: "↩ 방금 등록 취소", data: `pundo:${ev._id}` }]],
   };
 }
 

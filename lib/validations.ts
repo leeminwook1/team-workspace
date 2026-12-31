@@ -203,6 +203,7 @@ export const directiveUpdateSchema = z.object({
   reviewNote: z.string().max(300).optional(),
   assignments: z.array(assignmentSchema).optional(),
   myDone: z.boolean().optional(), // 과원 — 내 몫 완료 체크
+  nudge: z.boolean().optional(), // 재촉 — 아직 안 끝낸 사람에게 다시 알림 (12시간에 한 번)
 });
 
 // 공지사항

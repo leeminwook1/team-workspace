@@ -206,6 +206,14 @@ export default function DirectiveBoard({ teams, canCreate, board = false }: { te
     review: items.filter((d) => groupOf(d) === "review").length,
   };
 
+  // 같이 보낸 TODO — 여러 과에 한 번에 보내면 과마다 따로 만들어진다. 보낸 사람에게는 "몇 곳 중 몇 곳 완료"를 한 줄로
+  const togetherOf = (d: Directive) => {
+    if (d.kind === "self" || d.createdBy?.id !== meId) return null;
+    const t = new Date(d.createdAt).getTime();
+    const sibs = items.filter((x) => x.kind !== "self" && x.title === d.title && x.createdBy?.id === meId && Math.abs(new Date(x.createdAt).getTime() - t) < 2 * 60_000);
+    return sibs.length > 1 ? { n: sibs.length, done: sibs.filter((x) => x.status === "done").length } : null;
+  };
+
   // 정리하기 — 고를 수 있는 것: 완료 처리(상태 권한) 또는 삭제(보낸 사람)
   const selectable = (d: Directive) => canStatus(d) || canDelete(d);
   const anySelectable = items.some((d) => selectable(d) && d.status !== "done");
@@ -217,6 +225,37 @@ export default function DirectiveBoard({ teams, canCreate, board = false }: { te
   function stopSelect() { setSelecting(false); setSel(new Set()); }
   const picked = items.filter((d) => sel.has(d.id));
   const closable = picked.filter((d) => canStatus(d) && d.status !== "done");
+  // 재촉 — 맡긴 일 중 아직 안 끝낸 사람이 있는 것 / 미루기 — 내가 보낸 것(기한은 보낸 사람만 바꾼다)
+  const nudgeable = picked.filter((d) => d.kind !== "self" && canStatus(d) && d.status !== "done" && d.assignments.some((a) => !a.done && a.user?.id !== meId));
+  const postponable = picked.filter((d) => canDelete(d) && d.status !== "done");
+
+  async function bulkMore(action: "nudge" | "postpone") {
+    const targets = action === "nudge" ? nudgeable : postponable;
+    if (targets.length === 0) return;
+    const people = new Set(targets.flatMap((d) => d.assignments.filter((a) => !a.done && a.user?.id !== meId).map((a) => a.user?.id)));
+    const ok = await confirm(action === "nudge"
+      ? { title: "재촉하기", message: `${targets.length}개에서 아직 안 끝낸 ${people.size}명에게 다시 알릴까요?\n같은 TODO는 12시간에 한 번만 재촉할 수 있어요.`, confirmText: "재촉하기" }
+      : { title: "기한 일주일 미루기", message: `${targets.length}개의 기한을 일주일 뒤로 미룰까요?\n이미 지난 것은 오늘부터 일주일 뒤로 잡아요. 받은 사람에게 바뀐 기한을 알려요.`, confirmText: "미루기" });
+    if (!ok) return;
+    setBulkBusy(true);
+    stopSelect();
+    showToast({ msg: action === "nudge" ? "알리는 중…" : "미루는 중…" });
+    let fail = 0, recent = 0;
+    const queue = [...targets];
+    await track(Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => {
+      for (let d = queue.shift(); d; d = queue.shift()) {
+        const body = action === "nudge" ? { nudge: true } : { dueDate: ymd(Math.max(0, dueDiff(d.dueDate) ?? 0) + 7) };
+        const res = await fetch(`/api/directives/${d.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+        if (res?.status === 429) recent++; else if (!res?.ok) fail++;
+      }
+    })));
+    setBulkBusy(false);
+    await load();
+    const done = targets.length - fail - recent;
+    showToast({ msg: action === "nudge"
+      ? `${done}개를 재촉했어요${recent ? ` · ${recent}개는 조금 전에 재촉해서 건너뛰었어요` : ""}${fail ? ` · ${fail}개 실패` : ""}`
+      : `${done}개의 기한을 일주일 미뤘어요${fail ? ` · ${fail}개 실패` : ""}` });
+  }
   const deletable = picked.filter(canDelete);
 
   async function bulk(action: "done" | "delete") {
@@ -286,6 +325,7 @@ export default function DirectiveBoard({ teams, canCreate, board = false }: { te
             <div className="dir-stuck" aria-label="확인할 것">
               {stuck.review > 0 && <button type="button" className="dir-stuck-item review" onClick={() => scrollTo("review")}>점검할 것 <b>{stuck.review}</b></button>}
               {stuck.late > 0 && <button type="button" className="dir-stuck-item late" onClick={() => scrollTo("late")}>마감 지남 <b>{stuck.late}</b></button>}
+              {stuck.late > 1 && !selecting && <button type="button" className="dir-stuck-item" onClick={() => { startSelect(watching.filter((d) => groupOf(d) === "late")); scrollTo("late"); }}>지난 것 한 번에 재촉·미루기</button>}
               {stuck.unread > 0 && <span className="dir-stuck-item">안 읽은 사람 <b>{stuck.unread}</b></span>}
             </div>
           )}
@@ -384,6 +424,8 @@ export default function DirectiveBoard({ teams, canCreate, board = false }: { te
                             canReview={isAdmin || d.createdBy?.id === meId}
                             canDelete={canDelete(d)}
                             showTeam={teamOpts.length > 1}
+                            together={togetherOf(d)}
+                            onTogether={() => { setQ(d.title); setToolsOpen(true); }}
                             done={isDone}
                             selecting={selecting}
                             selectable={selectable(d)}
@@ -415,6 +457,8 @@ export default function DirectiveBoard({ teams, canCreate, board = false }: { te
           <button className="btn btn-primary btn-sm" disabled={bulkBusy || closable.length === 0} onClick={() => bulk("done")}>
             <Icon name="check" size={14} strokeWidth={2.6} /> 완료{closable.length ? ` ${closable.length}` : ""}
           </button>
+          <button className="btn btn-line btn-sm" disabled={bulkBusy || nudgeable.length === 0} onClick={() => bulkMore("nudge")}>재촉{nudgeable.length ? ` ${nudgeable.length}` : ""}</button>
+          <button className="btn btn-line btn-sm" disabled={bulkBusy || postponable.length === 0} onClick={() => bulkMore("postpone")}>일주일 미루기{postponable.length ? ` ${postponable.length}` : ""}</button>
           <button className="btn btn-danger btn-sm" disabled={bulkBusy || deletable.length === 0} onClick={() => bulk("delete")}>삭제{deletable.length ? ` ${deletable.length}` : ""}</button>
           <button className="btn btn-ghost btn-sm" disabled={bulkBusy} onClick={stopSelect}>취소</button>
         </div>
@@ -502,9 +546,10 @@ function MoreMenu({ items }: { items: { label: string; onClick: () => void; dang
 }
 
 function DirectiveCard({
-  dir, meId, canManage, canStatus, canReview, canDelete, showTeam, done, selecting, selectable, selected, onSelect, onChanged, patchLocal, toast, track,
+  dir, meId, canManage, canStatus, canReview, canDelete, showTeam, together, onTogether, done, selecting, selectable, selected, onSelect, onChanged, patchLocal, toast, track,
 }: {
   dir: Directive; meId: string; canManage: boolean; canStatus: boolean; canReview: boolean; canDelete: boolean; showTeam: boolean; done: boolean;
+  together?: { n: number; done: number } | null; onTogether?: () => void;
   selecting: boolean; selectable: boolean; selected: boolean; onSelect: () => void;
   onChanged: () => void; patchLocal: (id: string, f: (d: Directive) => Directive) => void; toast: (t: Toast) => void;
   track: <T>(p: Promise<T>) => Promise<T>;
@@ -649,6 +694,7 @@ function DirectiveCard({
           )}
           {self && <span className="dir-tag self">🙋 직접</span>}
           {showTeam && dir.team && <span className="dir-team"><span className="dot" style={{ background: dir.team.color }} />{dir.team.name}</span>}
+          {together && <button type="button" className="dir-together" onClick={onTogether} title="같이 보낸 TODO만 모아 보기">🔗 {together.n}곳에 같이 보냄 · 완료 {together.done}/{together.n}</button>}
           {from && <span className="dir-from">{from}님이 보냄</span>}
         </div>
 

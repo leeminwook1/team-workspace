@@ -35,6 +35,7 @@ const DirectiveSchema = new Schema(
     readAt: { type: Date, default: null }, // (이전 방식) 과장 열람 시각 — 지금은 과원별 assignments.readAt
     readBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     doneAt: { type: Date, default: null }, // 완료 처리 시각 — 처리 소요 리포트용
+    nudgedAt: { type: Date, default: null }, // 마지막으로 재촉한 시각 — 12시간에 한 번만
     // 행사 마일스톤 담당으로 생긴 TODO — 완료가 마일스톤 ✓와 같이 움직인다 (lib/milestoneTodo.ts)
     checkupId: { type: Schema.Types.ObjectId, ref: "Checkup", default: null, index: true }, // 점검에서 내린 TODO
     milestone: { eventId: { type: Schema.Types.ObjectId, ref: "Event", default: null }, msId: { type: Schema.Types.ObjectId, default: null } },

@@ -1742,6 +1742,18 @@ a { color: inherit; text-decoration: none; }
 .tf-summary { flex: 1; min-width: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tf-summary em { font-style: normal; font-weight: 500; color: var(--ink-faint); }
 .tf-submit { min-width: 96px; }
+/* 등록하면 어디에 올라가고 누구에게 알림이 가는지 */
+.tf-tell { margin: 10px 0 0; padding: 9px 12px; border-radius: var(--r-sm); background: var(--bg); font-size: var(--fs-base); line-height: 1.45; color: var(--ink-soft); }
+.tf-tell b { color: var(--ink); font-weight: 700; }
+/* 연달아 등록할 때 — 여러 개 한 번에 등록 안내 */
+.cal-bulk-hint {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: 20px; z-index: 60; width: min(520px, calc(100vw - 24px));
+  padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-lift);
+}
+.cal-bulk-hint p { margin: 0 0 10px; font-size: var(--fs-base); line-height: 1.5; color: var(--ink-soft); }
+.cal-bulk-hint p b { display: block; color: var(--ink); font-size: var(--fs-md); margin-bottom: 2px; }
+.cal-bulk-hint > div { display: flex; gap: 8px; justify-content: flex-end; }
+@media (max-width: 900px) { .cal-bulk-hint { bottom: calc(var(--nav-h) + 14px + env(safe-area-inset-bottom, 0px)); } }
 /* 날짜·시각 두 칸은 폰에서도 나란히 (세로로 쌓이면 폼이 너무 길어짐) — 전역 480px 1열 규칙보다 우선 */
 @media (max-width: 480px) {
   .tf-when .form-grid-2, .pe-modal .form-grid-2.pe-dates { grid-template-columns: 1fr 1fr; gap: 8px; }
