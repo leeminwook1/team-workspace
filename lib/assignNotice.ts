@@ -8,6 +8,8 @@
 //   ┃ 📝 내용 …
 import { Category } from "@/models/Category";
 import { User } from "@/models/User";
+import { Task } from "@/models/Task";
+import { TeamNoticeQueue } from "@/models/TeamNoticeQueue";
 import { notify } from "./notify";
 import { agendaLines } from "./meeting";
 import { boardTeamId } from "./dept";
@@ -92,7 +94,95 @@ const shortWhen = (t: any) => {
 // 🏢 전체 과·여러 과 일정(부장단이 올림)은 각 과 과장·부과장(+부장단)에게만 — 과원은 과장이
 // [우리 과 일정으로 가져오기]를 하면 그때 받는다 (lib/taskAdopt.ts → byLine으로 "가져왔어요")
 export const WIDE_LEADS = ["leader", "vice_leader"];
-export async function notifyTeamNewTasks(tasks: any[], by: { id?: string; name?: string | null }, opts?: { repeatCount?: number; byLine?: string }) {
+
+// ── 모아 보내기 ──────────────────────────────────────────────
+// 일정을 하나씩 여러 개 올리면 받는 사람에게 알림이 그만큼 쏟아진다. 그래서
+//  · 처음 올린 것은 바로 보내고, 같은 사람이 10분 안에 이어서 올린 것은 모았다가 "새 일정 N개" 한 통으로
+//  · 밤(22~7시)에 올린 것은 아침 7시 뒤에 묶어서 — 12시간 안에 시작하는 일정은 밤이라도 그대로
+//  · 모아 둔 것은 30분마다 도는 /api/cron/frequent 가 보낸다 (flushTeamNotices). 그 사이 지운 일정은 빠진다
+// TEAM_NOTICE_BUNDLE=off 면 모으지 않고 모두 바로 보낸다.
+export const BURST_MS = 10 * 60_000; // 이 안에 또 올리면 "이어서 올리는 중"
+const SETTLE_MS = 3 * 60_000; // 마지막으로 올린 뒤 이만큼 조용하면 보낸다
+const MAX_WAIT_MS = 30 * 60_000; // 계속 올리고 있어도 이만큼 기다렸으면 보낸다
+const SOON_MS = 12 * 3600_000;
+const STALE_CLAIM_MS = 10 * 60_000;
+
+/** 지금 올린 일정 알림을 어떻게 할지 — now: 바로 / later: 모았다가 / 날짜: 그때(아침)까지 둔다 */
+export function teamNoticePlan(now: Date, starts: (Date | string | undefined)[], lastAt: Date | null): "now" | "later" | Date {
+  const h = k(now).getUTCHours();
+  const soon = starts.some((s) => s && new Date(s).getTime() - now.getTime() < SOON_MS);
+  if ((h >= 22 || h < 7) && !soon) {
+    const x = k(now);
+    const seven = Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate() + (h >= 22 ? 1 : 0), 7) - KST;
+    return new Date(seven);
+  }
+  return lastAt && now.getTime() - lastAt.getTime() < BURST_MS ? "later" : "now";
+}
+
+type TeamNoticeOpts = { repeatCount?: number; byLine?: string };
+export async function notifyTeamNewTasks(tasks: any[], by: { id?: string; name?: string | null }, opts?: TeamNoticeOpts) {
+  const list = tasks.filter((t) => t && confirmedTask(t) && !(t.assignees ?? []).length);
+  if (list.length === 0) return;
+  if (process.env.TEAM_NOTICE_BUNDLE === "off" || !by.id) return sendTeamNewTasks(list, by, opts);
+  let plan: "now" | "later" | Date = "now";
+  try {
+    const now = new Date();
+    const last: any = await TeamNoticeQueue.findOne({ by: by.id, at: { $gte: new Date(now.getTime() - BURST_MS) } }).sort({ at: -1 }).select("at").lean();
+    plan = teamNoticePlan(now, list.map((t) => t.startDate), last?.at ?? null);
+    if (plan === "now") await TeamNoticeQueue.create({ by: by.id, byName: by.name ?? "", sent: true, at: now });
+    else {
+      await TeamNoticeQueue.insertMany(list.map((t) => ({
+        by: by.id, byName: by.name ?? "", taskId: t._id, sent: false, at: now,
+        holdUntil: plan instanceof Date ? plan : null,
+        byLine: opts?.byLine ?? "", repeatCount: opts?.repeatCount ?? 0,
+        shape: t.allDepts ? { allDepts: true, teamIds: (t.teamIds ?? []).map(String) } : null,
+      })));
+    }
+  } catch (e) {
+    console.error("[notifyTeamNewTasks] 모으기 실패 — 바로 보냄:", e);
+    plan = "now";
+  }
+  if (plan === "now") await sendTeamNewTasks(list, by, opts);
+}
+
+/** 모아 둔 '새 일정' 알림 보내기 (30분마다) — 올린 사람·안내 문구별로 한 통씩. 보낸 묶음 수 */
+export async function flushTeamNotices(now = new Date()): Promise<number> {
+  const free = { $or: [{ claim: "" }, { claimAt: { $lt: new Date(now.getTime() - STALE_CLAIM_MS) } }] };
+  const due = { sent: false, $and: [free, { $or: [{ holdUntil: null }, { holdUntil: { $lte: now } }] }] };
+  const waiting: any[] = await TeamNoticeQueue.aggregate([{ $match: due }, { $group: { _id: "$by", first: { $min: "$at" }, last: { $max: "$at" } } }]);
+  let sent = 0;
+  for (const w of waiting) {
+    // 아직 이어서 올리는 중이면 다음 차례에 (너무 오래 기다린 것은 그냥 보낸다)
+    if (now.getTime() - new Date(w.last).getTime() < SETTLE_MS && now.getTime() - new Date(w.first).getTime() < MAX_WAIT_MS) continue;
+    const claim = `${now.getTime()}-${Math.random().toString(36).slice(2)}`;
+    await TeamNoticeQueue.updateMany({ by: w._id, ...due }, { $set: { claim, claimAt: now } });
+    const rows: any[] = await TeamNoticeQueue.find({ claim }).sort({ at: 1 }).lean();
+    if (rows.length === 0) continue;
+    const found: any[] = await Task.find({ _id: { $in: rows.map((r) => r.taskId).filter(Boolean) }, deletedAt: null }).lean();
+    const byId = new Map(found.map((t) => [String(t._id), t]));
+    const groups = new Map<string, { rows: any[]; tasks: any[] }>();
+    for (const r of rows) {
+      const t = byId.get(String(r.taskId));
+      if (!t) continue; // 그 사이 지운 일정
+      if (!groups.has(r.byLine)) groups.set(r.byLine, { rows: [], tasks: [] });
+      const g = groups.get(r.byLine)!;
+      if (g.tasks.some((x) => String(x._id) === String(t._id))) continue;
+      g.rows.push(r);
+      g.tasks.push(r.shape ? { ...t, ...r.shape } : t);
+    }
+    for (const [byLine, g] of Array.from(groups.entries())) {
+      await sendTeamNewTasks(g.tasks, { id: String(w._id), name: rows[0].byName || null }, {
+        byLine: byLine || undefined,
+        repeatCount: g.tasks.length === 1 ? g.rows[0].repeatCount || undefined : undefined,
+      });
+      sent++;
+    }
+    await TeamNoticeQueue.deleteMany({ claim });
+  }
+  return sent;
+}
+
+async function sendTeamNewTasks(tasks: any[], by: { id?: string; name?: string | null }, opts?: TeamNoticeOpts) {
   const list = tasks.filter((t) => t && confirmedTask(t) && !(t.assignees ?? []).length);
   if (list.length === 0) return;
   try {
