@@ -19,7 +19,6 @@ export const ANNOUNCEMENTS: Announcement[] = [
   {
     id: "tg-help-2026-12",
     until: "2027-01-02T21:00:00+09:00",
-    previewTo: ["6a4f51f12751c4613c5405f4"],
     text: P([
       "<b>📖 봇 도움말이 보기 쉬워졌어요</b>",
       "이제 /도움말 을 보내면 긴 설명 대신 <b>기능 버튼</b>이 나와요. 궁금한 기능만 눌러서 보면 돼요.\n<blockquote>📅 일정 등록 · 🔎 일정 보기 · 🙋 참석 확인\n📝 할 일 · 📦 장비 예약 · 💬 회의록·그 밖에</blockquote>",
