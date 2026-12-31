@@ -51,57 +51,7 @@ export type TgReply = string | { text: string; html?: boolean; buttons?: TgButto
 
 const KST = 9 * 3600_000;
 
-const HELP = `📖 사용법
-
-/일정 제목 날짜 [시간] [옵션] [담당:이름] [장비:이름]
-  · 날짜: 7/20, 오늘, 내일, 모레, 금요일, 다음주 화요일, 7/20-7/22(기간)
-  · 시간: 14-16, 14:00-16:00, 14시-16시 (없으면 종일)
-  · 옵션: #분류 !긴급 !높음 !참석(참석 확인) 장소:내용 @과명(부장단만 — 어느 과 일정인지)
-  · 부장단: @전체(모든 과) · @과 @과(여러 과) · !과장(부장단·과장 모임, !부과장 — 부과장까지) · !과장만(참석 확인 없이 과장만 보게)
-  · 담당: 장비: 는 맨 뒤에 — 쉼표로 여러 명·여러 개
-  · 줄을 바꿔 여러 개 적으면 한 번에 등록 (최대 30건)
-  · 우리 과에 비슷한 일정이 이미 있으면 알려줘요 —
-    다른 일정이면 제목 앞에 ! 를 붙여 등록 (예: /일정 !국화축제 …)
-  예) /일정 노방활동 금요일 14-16 #촬영 담당:이민욱 장비:캐논 R6(7-1)
-
-/개인 제목 날짜 [시간] [장소:내용] — 내 캘린더에만 표시
-  · 줄을 바꿔 여러 개 적으면 한 번에 등록 (최대 30건)
-  예) /개인 병원 예약 내일 15-16
-
-/예약 장비명[, 장비명2] 날짜 [시간]
-  예) /예약 캐논 R6, 배터리(7-1) 내일 14-16
-
-/오늘 · /내일 · /이번주 — 일정 조회 · /달력 — 이번 달 우리 과 달력 그림 · /달력 전체 — 부장단이 전체 과로 올린 일정
-/주간보고 — 지난주 촬영 + 이번 주 촬영 예정 (날짜·장소·촬영 인원, 매주 월 09시 과장에게 자동 발송)
-/내일정 — 내가 담당인 업무 (번호 표시)
-/완료 3 — /내일정의 3번 업무 완료 처리 (제목 일부로도 가능)
-/검색 키워드 — 일정 제목 검색
-/예약현황 [날짜] — 장비 예약 현황
-/빈장비 [날짜] [시간] — 그 시간에 빌릴 수 있는 장비·세트 (세트는 버튼으로 바로 예약)
-  예) /빈장비 내일 14-16
-/내예약 — 내 장비 예약 (반납·취소 버튼)
-/연동 123456 — 계정 연결 (코드는 HCH 설정에서 발급)
-/챗아이디 — 이 대화방 챗 ID (팀 그룹방 브리핑 등록용)
-
-📝 /할일 — 받은 TODO (번호 버튼으로 완료)
-📤 /지시 할 일 @이름 [날짜] — TODO 보내기 (과장·부과장·부장단)
-  예) /지시 연말 사진 정리 @이민욱 @강준혁 12/20
-📤 /지시 — (내용 없이) 내가 보낸 TODO 진행 상황 · 누가 했는지
-🙋 /응답 — 아직 답 안 한 참석 확인 (버튼으로 답하기)
-📊 /참석현황 — 내가 받는 참석 확인: 누가 아직 안 했는지 · 버튼으로 다시 알림
-🔎 /점검 — 내가 맡긴 일 중 확인 대기 (다 끝난 TODO·행사 할 일)
-💬 /요청 — 나에게 온 확인 요청 (확인됨·답하기)
-🔍 /확인 내용 @이름 [날짜] — 확인 요청 보내기 (이름 없으면 내 메모)
-🎪 /행사 — 진행 중 행사 D-day·진행·내 할 일
-🗣 /면담 — 내 면담
-📢 /공지 — 최근 공지
-🗒 /일보 내용 — 오늘 일간 보고에 적기
-
-✍️ / 없이 그냥 써도 돼요 (1:1 대화방): "내일 오후 3시~5시 촬영 연습" → 개인·과 일정·촬영 중 골라 등록
-  · 줄을 바꿔 여러 개를 보내면 한 번에 등록 · 등록한 뒤 [✏️ 날짜·시간 고치기]로 바로 고쳐요
-📸 사진을 보내면 과제로 제출할 수 있어요 (앨범도 가능)
-📦 반납 버튼을 누르면 배터리·메모리·이상 유무를 체크하고 반납돼요
-🌙 오전 촬영은 전날 저녁, 촬영이 끝나면 진행 버튼(촬영→백업→셀렉→보정→보고)이 와요`;
+// 도움말은 기능별로 나눠 버튼으로 본다 — lib/tgHelp.ts
 
 // ── 파싱 유틸 ──
 export type DateRange = { start: { y: number; m: number; d: number }; end: { y: number; m: number; d: number } };
@@ -306,7 +256,7 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
   if (!userDoc) return NOT_LINKED;
   const user = toSessionUser(userDoc);
   if (cmd === "/start") return `👋 ${user.name} 님, HCH 알림봇이에요. 명령어 안내는 /도움말`;
-  if (cmd === "/도움말" || cmd === "/help") return HELP;
+  if (cmd === "/도움말" || cmd === "/help") return (await import("./tgHelp")).helpHome(user);
   if (cmd === "/챗아이디" || cmd === "/chatid") {
     return `이 대화방의 챗 ID: ${chatId}\n\n팀 그룹방이라면 관리자가 [관리자 → 팀 관리]에서 이 ID를 등록하면 매일 아침 팀 브리핑이 와요.`;
   }
@@ -344,7 +294,7 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
         // 2차 명령 (/할일·/지시·/응답·/점검·/요청·/확인·/부재·/행사·/면담·/공지·/일보) — 순환 참조를 피해 동적 import
         const more = await (await import("./tgMore")).handleMoreCommand(cmd, user, args, chatId);
         if (more !== null) return more;
-        return `모르는 명령이에요: ${cmd}\n\n${HELP}`;
+        return (await import("./tgHelp")).helpHome(user, `🤔 모르는 명령이에요: ${esc(cmd)}`);
       }
     }
   } catch (e) {
@@ -354,7 +304,7 @@ export async function handleTelegramCommand(chatId: string, text: string, fromId
 }
 
 // ── /연동 ──
-async function linkAccount(chatId: string, code: string): Promise<string> {
+async function linkAccount(chatId: string, code: string): Promise<TgReply> {
   if (!/^\d{6}$/.test(code)) return "사용법: /연동 123456 (안내받은 6자리 코드)";
   // 무차별 대입 방어 — 같은 챗에서 10분 내 5회 초과 시 차단
   const rl = await rateLimit(`tglink:${chatId}`, 5, 10 * 60 * 1000);
@@ -375,7 +325,7 @@ async function linkAccount(chatId: string, code: string): Promise<string> {
   u.tgLinkCodeExp = null;
   await u.save();
   await enableChatMenu(chatId); // 명령 메뉴·☰ 버튼은 연동한 대화방에만
-  return `✅ 연동 완료! ${u.name} 님, 이제 알림을 여기로 받고 /일정 /예약 명령을 쓸 수 있어요.\n\n${HELP}`;
+  return (await import("./tgHelp")).helpHome(toSessionUser(u), `✅ 연동 완료! ${esc(u.name)} 님, 이제 알림을 여기로 받고 일정·예약을 여기서 바로 할 수 있어요.`);
 }
 
 // ── 여러 줄 일괄 등록 — /일정·/개인 을 줄마다 한 건씩 처리 ──

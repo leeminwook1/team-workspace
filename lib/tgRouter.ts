@@ -80,7 +80,7 @@ export async function routeMessage(msg: any) {
   await sendReply(chatId, await handleQuickText(user, text!));
 }
 
-const NEW_PREFIX = new Set(["pl", "rc", "rf", "ri", "rx", "ret", "qa", "bks", "asg", "mt", "dp", "wb", "rr", "dr", "td", "mm", "cd", "cm", "wa", "wab", "mn", "fx", "rn"]);
+const NEW_PREFIX = new Set(["pl", "rc", "rf", "ri", "rx", "ret", "qa", "bks", "asg", "mt", "dp", "wb", "rr", "dr", "td", "mm", "cd", "cm", "wa", "wab", "mn", "fx", "rn", "hp"]);
 
 export async function routeCallback(p: { fromId: string; chatId: string; messageId: number; messageText: string; data: string; callbackId: string }) {
   const prefix = p.data.split(":")[0];
@@ -100,6 +100,7 @@ export async function routeCallback(p: { fromId: string; chatId: string; message
     if (prefix === "rr") return await handleRsvpReasonSkip(ctx);
     if (prefix === "dr") return await handleReviewCallback(ctx);
     if (prefix === "mn") return await handleMinutesCallback(ctx);
+    if (prefix === "hp") return await (await import("./tgHelp")).handleHelpCallback(ctx); // /도움말 — 기능별로 보기
     if (prefix === "fx") return await handleFixCallback(ctx); // 등록한 뒤 날짜·시간 고치기
     if (prefix === "rn") return await handleRsvpRemindCallback(ctx); // /참석현황 — 미응답자에게 다시 알림
     if (prefix === "td") return await handleTodoCallback(ctx);
