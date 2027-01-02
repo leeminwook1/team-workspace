@@ -237,13 +237,22 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
     const todayKst = new Date(now + 9 * 3600_000).toISOString().slice(0, 10);
     const ended = (t: TaskItem) => (t.allDay ? new Date(t.endDate).toISOString().slice(0, 10) < todayKst : new Date(t.endDate).getTime() < now);
     const mark = (t: TaskItem): TaskItem => (t.status !== "done" && t.status !== "hold" && ended(t) && !(user?.teamId && t.teams.some((tm) => tm.id === user.teamId)) ? { ...t, pastDone: true } : t);
+    // 묶음의 대표 — 🏢 전체 과 일정 → 우리(부장단) 일정 → 먼저 시작하는 것. (시작이 같으면 과 일정이 대표로 나오던 것)
+    const rank = (t: TaskItem) => (t.allDepts ? 0 : user?.teamId && t.teams.some((tm) => tm.id === user.teamId) ? 1 : 2);
+    const lead = new Map<string, TaskItem>();
+    for (const t of filteredRaw) {
+      if (!t.linkGroup) continue;
+      const l = lead.get(t.linkGroup);
+      if (!l || rank(t) < rank(l)) lead.set(t.linkGroup, t);
+    }
     const out: TaskItem[] = [];
     const head = new Map<string, TaskItem>();
     for (const t of filteredRaw) {
       if (!t.linkGroup) { out.push(mark(t)); continue; }
-      const h = head.get(t.linkGroup);
-      if (!h) { const copy = { ...mark(t), merged: [] as TaskItem[] }; head.set(t.linkGroup, copy); out.push(copy); }
-      else h.merged!.push(t);
+      if (head.has(t.linkGroup)) continue;
+      const l = lead.get(t.linkGroup)!;
+      const copy = { ...mark(l), merged: filteredRaw.filter((x) => x.linkGroup === t.linkGroup && x.id !== l.id) };
+      head.set(t.linkGroup, copy); out.push(copy);
     }
     return out;
   }, [filteredRaw, isOrgEditor, user?.teamId]);
