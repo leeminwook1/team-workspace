@@ -1399,14 +1399,17 @@ function ReserveModal({
             startAt: startISO,
             endAt: endISO,
             note: form.note,
+            batch: ids.length > 1 || undefined,
           }),
         });
         const data = await res.json().catch(() => ({}));
-        return { id, ok: res.ok, pending: !!data.pending, reason: data.error ?? "예약 실패" };
+        return { id, rid: data.id as string | undefined, ok: res.ok, pending: !!data.pending, reason: data.error ?? "예약 실패" };
       } catch {
         return { id, ok: false, pending: false, reason: "네트워크 오류" };
       }
     }));
+    const booked = results.flatMap((r) => (r.ok && !r.pending && "rid" in r && r.rid ? [r.rid] : []));
+    if (ids.length > 1 && booked.length) await fetch("/api/reservations/announce", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: booked }) }).catch(() => {}); // 과원에게 한 통으로
     const failures = results.filter((r) => !r.ok).map((r) => ({
       id: r.id, name: resources.find((x) => x.id === r.id)?.name ?? "장비", reason: r.reason,
     }));

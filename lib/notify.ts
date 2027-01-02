@@ -5,7 +5,7 @@ import { sendTelegram, telegramEnabled, esc, type TgButton } from "./telegram";
 import { card, splitLeadingEmoji, TYPE_ICON } from "./tgCard";
 
 // 알림 타입 → 텔레그램 수신 설정 키 (설정에서 끈 항목은 텔레그램 발송 생략)
-const PREF_KEY: Record<string, "assign" | "due" | "late" | "directive" | "equip" | "contest" | "birthday"> = {
+const PREF_KEY: Record<string, "assign" | "due" | "late" | "directive" | "equip" | "contest" | "birthday" | "equipTeam"> = {
   task_assigned: "assign",
   event_assigned: "assign",
   team_task: "assign", // 담당자 없이 올린 과 일정 — 같은 스위치(담당·일정 알림)
@@ -15,6 +15,7 @@ const PREF_KEY: Record<string, "assign" | "due" | "late" | "directive" | "equip"
   late: "late", // 지연 업무 리마인더 — 오늘 마감(due)과 분리해 따로 끌 수 있게
   directive: "directive",
   reservation: "equip",
+  equip_team: "equipTeam", // 우리 과 누가 장비를 빌림·반납 (lib/equipNotice.ts) — 내 예약 알림과 따로 끈다
   contest: "contest", // 새 사진 공모전 아침 알림
   birthday: "birthday", // 생일 알림 (부장단·과장) — 달마다·일주일 전·당일
 };
@@ -24,7 +25,7 @@ const PREF_KEY: Record<string, "assign" | "due" | "late" | "directive" | "equip"
 export async function notify(
   userIds: (string | { toString(): string })[],
   n: { type?: string; title: string; body?: string; link?: string },
-  opts?: { tgButtons?: TgButton[][]; skipTelegram?: boolean } // 텔레그램 인라인 버튼 / 텔레그램은 호출한 쪽이 직접 보낼 때(참석 확인)
+  opts?: { tgButtons?: TgButton[][]; skipTelegram?: boolean; silent?: boolean } // 텔레그램 인라인 버튼 / 텔레그램은 호출한 쪽이 직접 보낼 때(참석 확인)
 ) {
   const ids = Array.from(new Set(userIds.map(String))).filter(Boolean);
   if (ids.length === 0) return;
@@ -53,7 +54,7 @@ export async function notify(
         if (n.link && base) buttons.push([{ text: "🔗 웹에서 보기", url: `${base}${n.link}` }]);
         await Promise.allSettled(
           targets.map((u) =>
-            sendTelegram(u.telegramChatId, text, { html: true, buttons: buttons.length ? buttons : undefined })
+            sendTelegram(u.telegramChatId, text, { html: true, silent: opts?.silent, buttons: buttons.length ? buttons : undefined })
           )
         );
       }

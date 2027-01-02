@@ -98,10 +98,10 @@ export async function upsertPlanTask(opts: {
 }
 
 /** 출사 일정 지우기 (계획 삭제) — 휴지통으로, 장비 예약 취소 */
-export async function removePlanTask(taskId: string | null | undefined) {
+export async function removePlanTask(taskId: string | null | undefined, by?: { id: string; name?: string | null }, title?: string) {
   if (!taskId) return;
   await Task.updateOne({ _id: taskId }, { $set: { deletedAt: new Date() } });
-  await cancelTaskReservations([taskId]);
+  await cancelTaskReservations([taskId], by, { title });
   await touchChanged("task");
 }
 

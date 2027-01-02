@@ -5,6 +5,7 @@ import { logActivity, reservationLabel } from "@/lib/activity";
 import { canReserve } from "@/lib/permissions";
 import { ownerLeaders, tooLongReservation, MAX_RESERVATION_DAYS } from "@/lib/resourceAccess";
 import { notify } from "@/lib/notify";
+import { tellTeamEquip } from "@/lib/equipNotice";
 import { Resource } from "@/models/Resource";
 import "@/models/User";
 
@@ -52,6 +53,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const widened = startAt < new Date(r.startAt) || endAt > new Date(r.endAt);
   const reapprove = !!ownerTeam && ownerTeam !== teamId && widened && user.role !== "admin";
 
+  const was = { startAt: r.startAt, endAt: r.endAt }, moved = +new Date(was.startAt) !== +startAt || +new Date(was.endAt) !== +endAt;
   r.startAt = startAt;
   r.endAt = endAt;
   r.teamId = teamId;
@@ -73,6 +75,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     targetTitle: reservationLabel(res?.name ?? "자원", r.startAt, r.endAt),
     meta: { detail: "예약 수정" },
   });
+  if (moved && !reapprove) await tellTeamEquip({ what: "move", teamId, names: [res?.name ?? "장비"], win: r, was, by: user });
   return json({ id: String(r._id), ...(reapprove ? { pending: true } : {}) });
 }
 
@@ -92,7 +95,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
     return json({ error: "본인이 등록한 예약 또는 시스템 관리자만 삭제할 수 있습니다." }, 403);
   }
 
-  const wasReturned = r.status === "returned";
+  const wasReturned = r.status === "returned", wasBooked = r.status === "booked";
   r.status = "cancelled";
   await r.save();
   const res: any = await Resource.findById(r.resourceId).select("name").lean();
@@ -101,5 +104,6 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
     targetTitle: reservationLabel(res?.name ?? "자원", r.startAt, r.endAt),
     meta: { detail: wasReturned ? "예약 삭제(반납 완료 건)" : "예약 삭제" },
   });
+  if (wasBooked) await tellTeamEquip({ what: "cancel", teamId: r.teamId, names: [res?.name ?? "장비"], win: r, by: user });
   return json({ deleted: true });
 }

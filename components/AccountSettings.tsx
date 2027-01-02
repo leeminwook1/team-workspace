@@ -7,13 +7,14 @@ import { useSession } from "next-auth/react";
 import { ModalClose } from "./ModalClose";
 import { InstallCard } from "./PwaSupport";
 
-type NotifyPrefs = { assign: boolean; due: boolean; late: boolean; directive: boolean; equip: boolean; weekly: boolean; contest: boolean; plan: boolean; birthday: boolean };
+type NotifyPrefs = { assign: boolean; due: boolean; late: boolean; directive: boolean; equip: boolean; weekly: boolean; contest: boolean; plan: boolean; birthday: boolean; equipTeam: boolean };
 const PREF_ITEMS: { key: keyof NotifyPrefs; label: string; desc: string; leaderOnly?: boolean; contestOnly?: boolean; pipelineOnly?: boolean; birthdayOnly?: boolean }[] = [
   { key: "assign", label: "담당 배정", desc: "업무·프로젝트 담당자로 지정될 때" },
   { key: "due", label: "마감 리마인더", desc: "오늘 마감 업무 아침 알림" },
   { key: "late", label: "지연 리마인더", desc: "마감이 지난 업무 아침 알림" },
   { key: "directive", label: "TODO", desc: "과장이 TODO를 보냈을 때 · 내가 보낸 TODO를 과원이 완료했을 때" },
-  { key: "equip", label: "장비 예약·반납", desc: "장비 예약·반납·미반납·수령 예정 알림" },
+  { key: "equip", label: "내 장비 예약·반납", desc: "내가 빌린 장비의 수령 예정·미반납·반납, 대여 요청" },
+  { key: "equipTeam", label: "우리 과 장비 대여", desc: "우리 과 누가 장비를 빌리거나 반납했을 때 (취소·시간 변경 포함)" },
   { key: "weekly", label: "주간 촬영 보고", desc: "매주 월요일 9시 — 지난주 촬영·이번 주 예정 (과장·부과장)", leaderOnly: true, pipelineOnly: true },
   { key: "plan", label: "다음 주 일정 확인", desc: "일요일 저녁 — 다음 주 내 일정 모아 보기, 빠진 일정은 한 줄로 답장해 추가" },
   { key: "contest", label: "새 공모전·전시", desc: "아침에 새로 올라온 우리 과 관심 분야의 공모전·서울 전시", contestOnly: true },
@@ -45,7 +46,7 @@ export default function AccountSettings({
   const [codeBusy, setCodeBusy] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [prefs, setPrefs] = useState<NotifyPrefs>(
-    { assign: true, due: true, late: true, directive: true, equip: true, weekly: true, contest: true, plan: true, birthday: true, ...(initialNotifyPrefs ?? {}) }
+    { assign: true, due: true, late: true, directive: true, equip: true, weekly: true, contest: true, plan: true, birthday: true, equipTeam: true, ...(initialNotifyPrefs ?? {}) }
   );
 
   // ── iCal 구독 ──

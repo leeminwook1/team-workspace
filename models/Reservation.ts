@@ -12,6 +12,7 @@ const ReservationSchema = new Schema(
     note: { type: String, default: "" },
     // pending = 다른 과 장비 대여 요청(그 과 과장 승인 대기, 시간은 잡아 둔다) · rejected = 요청 거절
     status: { type: String, enum: ["booked", "returned", "cancelled", "pending", "rejected"], default: "booked" },
+    untold: { type: Boolean }, // 여러 개를 한 번에 예약하는 중 — 과원 알림을 아직 안 보냄 (/api/reservations/announce)
     decidedBy: { type: Schema.Types.ObjectId, ref: "User", default: null }, // 대여 요청을 승인·거절한 과장
     decidedAt: { type: Date, default: null },
     returnedAt: { type: Date, default: null }, // 반납 처리 시각

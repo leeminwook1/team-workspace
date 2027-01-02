@@ -195,6 +195,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.startDate !== undefined) task.startDate = new Date(d.startDate);
   if (d.endDate !== undefined) task.endDate = new Date(d.endDate);
   if (d.allDay !== undefined) task.allDay = d.allDay;
+  const wasDone = task.status === "done";
   if (d.status !== undefined) task.status = d.status;
   if (d.priority !== undefined) task.priority = d.priority;
   if (d.location !== undefined) task.location = d.location;
@@ -334,7 +335,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   // 이미 완료된 일정을 고칠 때도 — 장비 목록을 다시 저장하면 반납했던 장비가 "대여 중"으로 새로 잡히므로 바로 반납 처리
   let equipReturned: string[] = [];
   if (task.status === "done") {
-    const rr = await returnTaskReservations(task._id, user.id);
+    const rr = await returnTaskReservations(task._id, user.id, wasDone);
     equipReturned = [...rr.returned, ...rr.cancelled];
     if (rr.returned.length > 0) {
       await logActivity({
@@ -376,7 +377,7 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
     const ids = series.map((t: any) => t._id);
     // 이미 삭제된 회차는 제외 — updateMany는 소프트삭제 훅을 안 타므로 명시. deletedAt 덮어써 퍼지 시계가 밀리는 것 방지
     const r = await Task.updateMany({ recurrenceId: task.recurrenceId, deletedAt: null }, { $set: { deletedAt: new Date() } });
-    await cancelTaskReservations(ids); // 연동 장비 예약도 취소
+    await cancelTaskReservations(ids, user, { title: task.title }); // 연동 장비 예약도 취소
     await logActivity({
       actorId: user.id, actorName: user.name, action: "delete",
       targetTitle: `${task.title} (반복 ${r.modifiedCount}건)`,
@@ -390,7 +391,7 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
   }
 
   await Task.updateOne({ _id: params.id }, { $set: { deletedAt: new Date() } });
-  await cancelTaskReservations([task._id]); // 연동 장비 예약도 취소
+  await cancelTaskReservations([task._id], user, { task }); // 연동 장비 예약도 취소
   await logActivity({ actorId: user.id, actorName: user.name, action: "delete", targetTitle: task.title });
   if (isConfirmed(task)) await notifyTaskRemoved(task, user);
   return json({ deleted: true });

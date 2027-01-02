@@ -3,6 +3,7 @@ import { Resource } from "@/models/Resource";
 import { canMarkReturned, type SessionUser } from "./permissions";
 import { logActivity, reservationLabel } from "./activity";
 import { notify } from "./notify";
+import { tellTeamEquip } from "./equipNotice";
 import { reportIssue, type ReturnCheck } from "./returnCheck";
 
 // 여러 예약 한 번에 반납 — 웹 일괄 반납(/api/reservations/return-bulk)과 텔레그램 반납 체크리스트가 같이 쓴다.
@@ -19,6 +20,7 @@ export async function returnReservations(user: SessionUser, ids: string[], check
   const skipped: { name: string; reason: string }[] = [];
   // 알림 수신자(예약자·장비 관리 담당자)별로 장비 이름을 묶는다
   const notifyMap = new Map<string, string[]>();
+  const byTeam = new Map<string, string[]>(); // 빌린 과별 — 과원에게 한 통
 
   for (const r of list) {
     const res = resById.get(String(r.resourceId));
@@ -38,6 +40,7 @@ export async function returnReservations(user: SessionUser, ids: string[], check
     if (u.modifiedCount === 0) { skipped.push({ name, reason: "이미 반납됨" }); continue; }
     if (late) lateCount += 1;
     returnedNames.push(name);
+    byTeam.set(String(r.teamId), [...(byTeam.get(String(r.teamId)) ?? []), name]);
     for (const uid of [String(r.reservedBy), res?.managerId ? String(res.managerId) : ""]) {
       if (!uid || uid === user.id) continue;
       if (!notifyMap.has(uid)) notifyMap.set(uid, []);
@@ -68,5 +71,6 @@ export async function returnReservations(user: SessionUser, ids: string[], check
       });
     }
   }
+  for (const [teamId, names] of Array.from(byTeam.entries())) await tellTeamEquip({ what: "return", teamId, names, late: lateCount > 0, by: user, skip: Array.from(notifyMap.keys()) });
   return { returnedNames, late: lateCount, skipped };
 }

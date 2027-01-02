@@ -13,6 +13,7 @@ import { resolveDeptId } from "@/lib/dept";
 import { ownerLeaders, tooLongReservation, MAX_RESERVATION_DAYS } from "@/lib/resourceAccess";
 import { HOLD_STATUSES } from "@/lib/taskReservations";
 import { notify } from "@/lib/notify";
+import { tellTeamEquip } from "@/lib/equipNotice";
 
 // GET /api/reservations?resource=&from=&to= — 예약 조회 (예약 현황은 모든 과가 같이 본다)
 export async function GET(req: Request) {
@@ -128,6 +129,7 @@ export async function POST(req: Request) {
     endAt,
     note: d.note,
     status: isRequest ? "pending" : "booked",
+    ...(d.batch && !isRequest ? { untold: true } : {}), // 여러 개 — 다 끝난 뒤 한 통으로 (announce)
   });
   // 동시 요청 이중예약 방어 — 생성 후 재검사, 겹침이 보이면 내 예약을 물린다
   const raced = await postCreateGuard(r);
@@ -150,5 +152,6 @@ export async function POST(req: Request) {
     });
     return json({ id: String(r._id), pending: true }, 201);
   }
+  if (!d.batch) await tellTeamEquip({ what: "borrow", teamId: deptId, names: [resDoc.name ?? "장비"], win: r, title: d.note || undefined, by: user });
   return json({ id: String(r._id) }, 201);
 }

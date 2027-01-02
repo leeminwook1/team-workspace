@@ -13,6 +13,7 @@ import {
   canCreateTaskInAll, canSeeTeams, canReserve, visibleTeamIds, canChangeStatusAny, canDeleteTaskDoc, canMarkReturned, isTeamRole,
   type SessionUser, type Role,
 } from "./permissions";
+import { tellTeamEquip } from "./equipNotice";
 import { taskWindow, findConflicts, conflictMessage, syncTaskReservations, postCreateGuard, cancelTaskReservations, returnTaskReservations, findUnavailableResources, unavailableMessage } from "./taskReservations";
 import { logActivity, reservationLabel } from "./activity";
 import { rateLimit, isBlocked, recordFailure } from "./rateLimit";
@@ -777,6 +778,7 @@ async function createReservation(user: SessionUser, args: string): Promise<TgRep
       targetTitle: reservationLabel(p.name, startAt, endAt),
     });
   }
+  await tellTeamEquip({ what: "borrow", teamId, names: done.map((p) => p.name), win: { startAt, endAt }, by: user });
   const when = `${date.start.m}/${date.start.d} ${fmtT(startAt)}~${fmtT(endAt)}`;
   if (done.length === 0) return `❌ 같은 시간에 다른 예약이 동시에 접수됐어요. 예약현황 확인 후 다시 시도해주세요.`;
   const lostLine = lost.length > 0 ? `\n⚠ 동시 접수로 실패: ${esc(lost.join(", "))}` : "";
@@ -1019,7 +1021,7 @@ export async function handleTelegramCallback(p: {
       if (!canDeleteTaskDoc(user, teamIds, task.createdBy ? String(task.createdBy) : null, !!task.allDepts)) {
         await answerCallback(p.callbackId, "취소 권한이 없어요."); return;
       }
-      await cancelTaskReservations([task._id]);
+      await cancelTaskReservations([task._id], user, { title: task.title });
       await Task.deleteOne({ _id: task._id });
       await logActivity({ actorId: user.id, actorName: user.name ?? "", action: "delete", targetTitle: `${task.title} (텔레그램 등록 취소)` });
       await finish("등록을 취소했어요.", inBatch ? `↩ "${task.title}" 등록을 취소했어요.` : `↩ 등록이 취소되었습니다. (${user.name ?? ""})`);
@@ -1139,6 +1141,7 @@ export async function handleTelegramCallback(p: {
         actorId: user.id, actorName: user.name ?? "", action: "delete", targetType: "reservation",
         targetTitle: reservationLabel(res?.name ?? "자원", r.startAt, r.endAt), meta: { detail: "예약 취소 (텔레그램)" },
       });
+      await tellTeamEquip({ what: "cancel", teamId: r.teamId, names: [res?.name ?? "장비"], win: r, by: user });
       await finish("예약을 취소했어요.", `↩ ${res?.name ?? "장비"} 예약이 취소되었습니다. (${user.name ?? ""})`);
       return;
     }

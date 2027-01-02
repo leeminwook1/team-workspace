@@ -4,6 +4,7 @@ import { Reservation } from "@/models/Reservation";
 import "@/models/ResourceCategory";
 import { esc, answerCallback, editTelegramMessage, type TgButton } from "./telegram";
 import { canReserve, type SessionUser } from "./permissions";
+import { tellTeamEquip } from "./equipNotice";
 import { findConflicts, findUnavailableResources, postCreateGuard } from "./taskReservations";
 import { logActivity, reservationLabel } from "./activity";
 import { touchChanged } from "./changes";
@@ -112,6 +113,7 @@ export async function handleBookSetCallback(p: { user: SessionUser; chatId: stri
       targetTitle: reservationLabel(`${set.name} 세트 (${done.length}개)`, startAt, endAt),
     });
     await touchChanged("resource");
+    await tellTeamEquip({ what: "borrow", teamId, names: done, win: { startAt, endAt }, title: `${set.name} 세트`, by: p.user });
   }
   const result = done.length
     ? `✅ ${set.name} 예약 완료 (${done.length}개) — ${p.user.name ?? ""}\n${fmtT(startAt)}~${fmtT(endAt)}${lost.length ? `\n⚠ 동시 접수로 실패: ${lost.join(", ")}` : ""}\n취소는 /내예약`

@@ -266,6 +266,7 @@ export const meUpdateSchema = z.object({
       contest: z.boolean().optional(),
       plan: z.boolean().optional(),
       birthday: z.boolean().optional(),
+      equipTeam: z.boolean().optional(),
     })
     .optional(),
 });
@@ -359,4 +360,5 @@ export const reservationSchema = z.object({
   startAt: z.string().min(1), // ISO datetime
   endAt: z.string().min(1),
   note: z.string().max(300).optional().default(""),
+  batch: z.boolean().optional(), // 여러 개를 이어서 예약 — 과원 알림은 마지막에 한 번 (/api/reservations/announce)
 });

@@ -5,6 +5,7 @@ import { requireActiveUser, json, badId } from "@/lib/api";
 import { canMarkReturned } from "@/lib/permissions";
 import { logActivity, reservationLabel } from "@/lib/activity";
 import { notify } from "@/lib/notify";
+import { tellTeamEquip } from "@/lib/equipNotice";
 import { parseReturnCheck, reportIssue } from "@/lib/returnCheck";
 
 // POST /api/reservations/:id/return — 반납 처리 (예약자·admin·과장·부과장·장비 관리 담당자)
@@ -54,5 +55,6 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     link: "/resources",
   });
 
+  await tellTeamEquip({ what: "return", teamId: r.teamId, names: [res?.name ?? "장비"], late, by: user, skip: recipients });
   return json({ returned: true, late });
 }

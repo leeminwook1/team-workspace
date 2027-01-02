@@ -4,6 +4,7 @@ import { Resource } from "@/models/Resource";
 import { badId, json, requireActiveUser } from "@/lib/api";
 import { canManageResourceOf } from "@/lib/permissions";
 import { notify } from "@/lib/notify";
+import { tellTeamEquip } from "@/lib/equipNotice";
 import { logActivity, reservationLabel } from "@/lib/activity";
 import { touchChanged } from "@/lib/changes";
 
@@ -53,5 +54,6 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     body: label,
     link: "/resources?requests=1",
   });
+  if (body.approve) await tellTeamEquip({ what: "borrow", teamId: r.teamId, names: [res.name ?? "장비"], win: r, by: { id: String(r.reservedBy) } });
   return json({ status: body.approve ? "booked" : "rejected" });
 }

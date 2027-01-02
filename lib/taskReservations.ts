@@ -1,5 +1,12 @@
 import { Reservation } from "@/models/Reservation";
 import { Resource } from "@/models/Resource";
+import { Task } from "@/models/Task";
+import { tellTeamEquip } from "./equipNotice";
+import { isOver, watchersOf } from "./changeNotice";
+import { isConfirmed } from "./certainty";
+
+type By = { id: string; name?: string | null };
+const namesOf = async (ids: any[]) => (ids.length ? ((await Resource.find({ _id: { $in: ids } }).select("name").lean()) as any[]).map((r) => r.name as string) : []);
 
 /** 장비 시간을 차지하는 예약 상태 — 확정(booked) + 승인 대기 중인 대여 요청(pending) */
 export const HOLD_STATUSES = ["booked", "pending"];
@@ -116,6 +123,7 @@ export async function syncTaskReservations(
     await Reservation.updateMany({ _id: { $in: toCancel.map((r) => r._id) } }, { $set: { status: "cancelled" } });
   }
 
+  const fresh: string[] = [], moved: any[] = [], lost = new Set<string>(); // 과원 알림용 — 새로 빌린 것·시간이 바뀐 것·밀려난 것
   const raced: string[] = []; // 생성 직후 이중예약 방어에서 밀려난(내 예약이 취소된) 장비 이름
   for (const rid of resourceIds) {
     const owner = owners?.[rid] ?? null;
@@ -133,6 +141,7 @@ export async function syncTaskReservations(
       // 시간이 옮겨졌다면 갱신 직후 재검사 — 동시 재조정 레이스로 겹치면 물린다
       if (timeMoved) {
         const other = await postCreateGuard({ _id: cur._id, resourceId: cur.resourceId, startAt: window.startAt, endAt: window.endAt });
+        if (!other && cur.status === "booked") moved.push(cur);
         if (other) {
           const rn: any = await Resource.findById(rid).select("name").lean();
           raced.push(rn?.name ?? "장비");
@@ -149,26 +158,46 @@ export async function syncTaskReservations(
         note: asRequest.has(rid) ? "일정 연동 대여 요청" : "일정 연동 예약",
         status: asRequest.has(rid) ? "pending" : "booked",
       });
-      if (asRequest.has(rid)) requested.push(rid);
+      if (asRequest.has(rid)) requested.push(rid); else fresh.push(rid);
       // 직접 예약 경로(POST /reservations)와 동일한 생성 직후 재검사 —
       // 동시 요청 두 개가 사전 충돌검사를 모두 통과해 이중예약되는 레이스를 막는다.
       const other = await postCreateGuard(created);
       if (other) {
+        lost.add(rid);
         const rn: any = await Resource.findById(rid).select("name").lean();
         raced.push(rn?.name ?? "장비");
       }
     }
   }
+  // 과원에게 — 이미 끝낸 일정의 장비를 정리하는 것은 알리지 않는다
+  const t: any = fresh.length || moved.length || toCancel.length ? await Task.findById(task._id).lean() : null;
+  if (t && t.status !== "done") {
+    const base = { teamId: task.teamIds[0], by: { id: actorId }, title: t.title as string };
+    const got = fresh.filter((x) => !lost.has(x)), off = toCancel.filter((r) => r.status === "booked");
+    if (got.length) await tellTeamEquip({ ...base, what: "borrow", names: await namesOf(got), win: window });
+    if (off.length) await tellTeamEquip({ ...base, what: "cancel", names: await namesOf(off.map((r) => r.resourceId)), win: off[0] });
+    // 일정 시간이 바뀌었다는 알림을 이미 받는 사람은 빼고
+    if (moved.length) await tellTeamEquip({ ...base, what: "move", names: await namesOf(moved.map((r) => r.resourceId)), win: window, was: moved[0], skip: await toldOf(t) });
+  }
   return { raced, requested };
 }
 
-/** 업무(들) 삭제 시 연동 예약 일괄 취소 */
-export async function cancelTaskReservations(taskIds: any[]) {
+/** 일정 변경·취소 알림(lib/changeNotice)을 받는 사람 — 장비 알림까지 두 통 가지 않게 */
+async function toldOf(t: any): Promise<string[]> {
+  if (!isConfirmed(t) || isOver(t)) return [];
+  const w = await watchersOf(t);
+  return [...w.assignees, ...w.others];
+}
+
+/** 업무(들) 삭제 시 연동 예약 일괄 취소. by를 주면 과원에게 장비가 풀렸다고 알린다 (task = 취소 알림이 따로 가는 일정) */
+export async function cancelTaskReservations(taskIds: any[], by?: By, o?: { title?: string; task?: any }) {
   if (taskIds.length === 0) return;
+  const held: any[] = by ? await Reservation.find({ relatedTaskId: { $in: taskIds }, status: "booked" }).select("resourceId teamId startAt endAt").lean() : [];
   await Reservation.updateMany(
     { relatedTaskId: { $in: taskIds }, status: { $in: HOLD_STATUSES } }, // 승인 대기 대여 요청도 함께 취소
     { $set: { status: "cancelled" } }
   );
+  if (by && held.length) await tellTeamEquip({ what: "cancel", teamId: held[0].teamId, names: await namesOf(held.map((r) => r.resourceId)), win: held[0], title: o?.task?.title ?? o?.title, by, skip: o?.task ? await toldOf(o.task) : [] });
 }
 
 /**
@@ -177,7 +206,7 @@ export async function cancelTaskReservations(taskIds: any[]) {
  * - 아직 시작 전인 예약 → 취소 (수령한 적이 없으므로 반납 이력 대신 취소)
  * 반환: 처리된 장비 이름 목록 (호출 측에서 로그·알림 문구에 사용)
  */
-export async function returnTaskReservations(taskId: any, actorId: string) {
+export async function returnTaskReservations(taskId: any, actorId: string, quiet = false) {
   const now = new Date();
   // 일정이 끝났는데 아직 승인 안 난 대여 요청은 의미가 없으니 취소
   await Reservation.updateMany({ relatedTaskId: taskId, status: "pending" }, { $set: { status: "cancelled" } });
@@ -200,6 +229,12 @@ export async function returnTaskReservations(taskId: any, actorId: string) {
       { _id: { $in: future.map((r) => r._id) } },
       { $set: { status: "cancelled" } }
     );
+  }
+  if (!quiet) {
+    const t: any = await Task.findById(taskId).select("title").lean(), base = { teamId: linked[0].teamId, by: { id: actorId }, title: t?.title };
+    const names = (a: any[]) => a.map((r) => r.resourceId?.name ?? "장비");
+    await tellTeamEquip({ ...base, what: "return", names: names(started) });
+    await tellTeamEquip({ ...base, what: "cancel", names: names(future), win: future[0] });
   }
   return {
     returned: started.map((r) => r.resourceId?.name ?? "장비"),

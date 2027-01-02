@@ -25,7 +25,7 @@ export function card(o: { head?: string; title?: string; info?: Part[]; lines?: 
 // 앱 알림 종류 → 머리 이모지
 export const TYPE_ICON: Record<string, string> = {
   task_assigned: "📌", event_assigned: "📌", team_task: "📅", change: "✏️", due: "⏰", late: "⚠️",
-  directive: "📋", reservation: "📦", rsvp: "🙋", contest: "🏆", shoot: "📸",
+  directive: "📋", reservation: "📦", equip_team: "📦", rsvp: "🙋", contest: "🏆", shoot: "📸",
   notice: "📢", comment: "💬", meeting: "🤝", checkup: "📋", assignment: "📷", collab: "🔗",
   poll: "🗳", feedback: "💡", approved: "🎉", password: "🔑", email: "✉️",
 };

@@ -54,7 +54,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string; 
   const x = await load(params, user);
   if (!x) return json({ error: "출사 계획을 찾을 수 없어요." }, 404);
   if (!x.can) return json({ error: "올린 사람이나 과장·부과장만 지울 수 있어요." }, 403);
-  await removePlanTask(x.p.taskId ? String(x.p.taskId) : null);
+  await removePlanTask(x.p.taskId ? String(x.p.taskId) : null, user, "출사 계획");
   await ShootPlan.deleteOne({ _id: x.p._id });
   await touchChanged("assignment");
   return json({ deleted: true });
