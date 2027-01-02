@@ -90,6 +90,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       description: t.description,
       agenda: t.agenda ?? "",
       shoot: t.shoot ?? null, // 촬영 기록
+      audience: t.audience || "", // 부장단·과장 모임
       teams: (t.teamIds ?? []).filter(Boolean).map((tm: any) => ({ id: String(tm._id ?? tm), name: tm.name ?? "", color: tm.color ?? "#8b95a1" })),
       category: t.categoryId ? { id: String(t.categoryId._id ?? t.categoryId), name: t.categoryId.name ?? "", color: t.categoryId.color ?? "#8b95a1", isShoot: isShootCategory(t.categoryId.name, t.categoryId.isShoot) } : null,
       assignees: (t.assignees ?? []).map((a: any) => ({ id: String(a._id ?? a), name: a.name ?? "" })),

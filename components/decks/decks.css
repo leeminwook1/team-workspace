@@ -23,7 +23,7 @@
 .dk-info .scope { color: var(--primary); font-weight: 700; }
 .dk-info .keep { color: var(--primary); font-weight: 700; }
 .dk-acts { display: flex; border-top: 1px solid var(--line); }
-.dk-acts button { flex: 1; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink-soft); font-size: var(--fs-md); font-weight: 600; white-space: nowrap; }
+.dk-acts button { flex: 1 1 auto; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink-soft); font-size: var(--fs-md); font-weight: 600; white-space: nowrap; }
 .dk-acts button + button { border-left: 1px solid var(--line); }
 .dk-acts .del { color: var(--danger); }
 .dk-tell { display: flex; align-items: center; gap: 9px; min-height: 44px; font-size: var(--fs-base); cursor: pointer; }

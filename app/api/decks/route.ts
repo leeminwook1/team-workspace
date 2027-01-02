@@ -3,9 +3,9 @@ import { Deck } from "@/models/Deck";
 import "@/models/Task";
 import { json, limitWrites, requireActiveUser } from "@/lib/api";
 import { blobEnabled } from "@/lib/assignmentPhotos";
-import { aliveDecks, deckItem, linkableTask, seeQuery, TASK_FIELDS } from "@/lib/decks";
+import { aliveDecks, deckItem, linkableTask, seeQuery, shareTeamOf, TASK_FIELDS } from "@/lib/decks";
 import { MAX_DECK, MAX_PAGES, MAX_TEAM, PART } from "@/lib/deckShared";
-import { boardTeamId, getDepts, isOrgUser, PICK_DEPT_MSG, resolveDeptId } from "@/lib/dept";
+import { getDepts, isOrgUser, PICK_DEPT_MSG, resolveDeptId } from "@/lib/dept";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ export async function GET(req: Request) {
   const list: any[] = await Deck.find({ ...aliveDecks(), ...(task ? { taskId: task } : {}), ...seeQuery(user) })
     .select("-parts.pathname").sort({ createdAt: -1 }).limit(100).populate("createdBy", "name").populate("taskId", TASK_FIELDS).lean();
   const decks = list.map((d) => deckItem(d, user)).sort((a, b) => Number(!!b.live) - Number(!!a.live));
-  return json({ decks, depts: admin ? (await getDepts()).map((d) => ({ id: d.id, name: d.name })) : [], board: isOrgUser(user) ? await boardTeamId() : null });
+  return json({ decks, depts: admin ? (await getDepts()).map((d) => ({ id: d.id, name: d.name })) : [], share: await shareTeamOf(user), org: isOrgUser(user) });
 }
 
 // POST /api/decks { title, kind, pages, size, cover, teamId?, taskId?, scope? } — 자리 만들기. 파일은 part로 나눠 올리고 finish로 끝낸다
@@ -35,9 +35,9 @@ export async function POST(req: Request) {
   const b = await req.json().catch(() => null);
   const teamId = user.role === "admin" ? await resolveDeptId(user, b?.teamId) : user.teamId;
   if (!teamId) return json({ error: user.role === "admin" ? PICK_DEPT_MSG.replace("일정", "자료") : "소속 과가 있어야 올릴 수 있어요." }, 400);
-  // 과장까지 보는 자료 — 부장단·관리자가 부장단 자료로 올릴 때만
+  // 과장까지 보는 자료 — 부장단·관리자는 부장단 자료로, 과장은 자기 과 자료로
   const scope = b?.scope === "heads" || b?.scope === "leads" ? b.scope : "team";
-  if (scope !== "team" && !(isOrgUser(user) && String(teamId) === (await boardTeamId()))) return json({ error: "과장과 같이 보는 자료는 부장단만 올릴 수 있어요." }, 403);
+  if (scope !== "team" && String(teamId) !== (await shareTeamOf(user))) return json({ error: "과장과 같이 보는 자료는 부장단과 과장만 올릴 수 있어요." }, 403);
   const title = String(b?.title ?? "").trim().slice(0, 80);
   if (!title) return json({ error: "제목을 적어 주세요." }, 400);
   const kind = b?.kind === "html" ? "html" : "pages";
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
     return json({ error: `자료는 1~${MAX_PAGES}쪽까지 올릴 수 있어요.` }, 400);
   const [used] = await Deck.aggregate([{ $match: { teamId: new Deck.base.Types.ObjectId(String(teamId)) } }, { $group: { _id: null, n: { $sum: "$size" } } }]);
   if ((used?.n ?? 0) + size > MAX_TEAM) return json({ error: `우리 과 자료가 ${MAX_TEAM / 1024 / 1024}MB를 넘어요. 보관 중인 자료를 정리한 뒤 올려 주세요.` }, 400);
-  if (b?.taskId && !(await linkableTask(b.taskId, teamId))) return json({ error: "그 일정에는 붙일 수 없어요. 일정을 다시 골라 주세요." }, 400);
+  if (b?.taskId && !(await linkableTask(b.taskId, teamId, user, scope))) return json({ error: "그 일정에는 붙일 수 없어요. 일정을 다시 골라 주세요." }, 400);
   const cover = typeof b?.cover === "string" && b.cover.length < 60_000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(b.cover) ? b.cover : "";
   const parts = Array.from({ length: Math.ceil(size / PART) }, (_, i) => ({ size: Math.min(PART, size - i * PART), pathname: "" }));
   const d = await Deck.create({ teamId, scope, title, kind, pages, parts, size, cover, createdBy: user.id, taskId: b?.taskId || null, expiresAt: new Date(Date.now() + 86_400_000) }); // 올리다 말면 하루 뒤 정리

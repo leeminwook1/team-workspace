@@ -5,7 +5,7 @@ import { Schema, models, model } from "mongoose";
 const DeckSchema = new Schema(
   {
     teamId: { type: Schema.Types.ObjectId, ref: "Team", required: true, index: true },
-    scope: { type: String, enum: ["team", "heads", "leads"], default: "team" }, // 볼 사람 — 부장단 자료만: heads=부장단+과장, leads=부과장까지
+    scope: { type: String, enum: ["team", "heads", "leads"], default: "team" }, // 볼 사람 — team=그 과만, heads=부장단+과장, leads=부과장까지 (뒤의 둘은 올린 과의 과원에게도 안 보임)
     title: { type: String, required: true, trim: true, maxlength: 80 },
     kind: { type: String, enum: ["pages", "html"], required: true },
     pages: { type: [{ _id: false, w: Number, h: Number, size: Number }], default: [] }, // 이어 붙인 그림을 자르는 크기

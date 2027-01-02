@@ -1,7 +1,7 @@
 import { Deck } from "@/models/Deck";
 import { badId, json, limitWrites } from "@/lib/api";
 import { notify } from "@/lib/notify";
-import { canManageDeck, deckItem, deckPeople, hostOf, keepUntil, linkableTask, notifyDeck, openDeck, removeDeck } from "@/lib/decks";
+import { canManageDeck, deckItem, deckPeople, hostOf, keepUntil, linkableTask, notifyDeck, openDeck, removeDeck, setScope, shareTeamOf } from "@/lib/decks";
 import { touchChanged } from "@/lib/changes";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export async function GET(_req: Request, { params }: P) {
   return json({ deck: deckItem(deck, user), me: user.id });
 }
 
-// PATCH { action: finish(+notify) | keep(+on) | notify | host(+userId, 비우면 누구나) | task(+taskId, 비우면 떼기) }
+// PATCH { action: finish(+notify) | edit(+title, scope?) | keep(+on) | notify | host(+userId, 비우면 누구나) | task(+taskId, 비우면 떼기) }
 export async function PATCH(req: Request, { params }: P) {
   const b = await req.json().catch(() => null);
   const finish = b?.action === "finish";
@@ -28,6 +28,19 @@ export async function PATCH(req: Request, { params }: P) {
     return json({ ok: true, told });
   }
   if (!canManageDeck(user, deck)) return json({ error: "올린 사람과 과장만 할 수 있어요." }, 403);
+  if (b?.action === "edit") {
+    const title = String(b.title ?? "").trim().slice(0, 80);
+    if (!title) return json({ error: "제목을 적어 주세요." }, 400);
+    const was = deck.scope ?? "team", set: any = { title };
+    if (b.scope !== undefined && b.scope !== was) {
+      if (!["team", "heads", "leads"].includes(b.scope)) return json({ error: "잘못된 요청입니다." }, 400);
+      if (String(deck.teamId) !== (await shareTeamOf(user))) return json({ error: "볼 사람은 그 과 과장이나 부장단만 바꿀 수 있어요." }, 403);
+      Object.assign(set, await setScope(deck, b.scope, user));
+    }
+    await Deck.updateOne({ _id: deck._id }, { $set: set });
+    await touchChanged("deck");
+    return json({ ok: true, unlinked: !!deck.taskId && set.taskId === null });
+  }
   if (b?.action === "keep") {
     await Deck.updateOne({ _id: deck._id }, { $set: { expiresAt: b.on ? null : await keepUntil(deck.taskId) } });
     await touchChanged("deck");
@@ -39,7 +52,7 @@ export async function PATCH(req: Request, { params }: P) {
     return json({ ok: true, told: await notifyDeck(deck, user) });
   }
   if (b?.action === "task") {
-    if (b.taskId && !(await linkableTask(b.taskId, deck.teamId))) return json({ error: "우리 과 일정에만 붙일 수 있어요." }, 400);
+    if (b.taskId && !(await linkableTask(b.taskId, deck.teamId, user, deck.scope ?? "team"))) return json({ error: "이 자료는 그 일정에 붙일 수 없어요. 볼 사람을 확인해 주세요." }, 400);
     const taskId = b.taskId ? String(b.taskId) : null;
     await Deck.updateOne({ _id: deck._id }, { $set: { taskId, ...(deck.expiresAt ? { expiresAt: await keepUntil(taskId) } : {}) } });
     await touchChanged("deck");

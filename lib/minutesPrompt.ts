@@ -94,7 +94,7 @@ export async function sendMeetingDayGuides(now = new Date()) {
     });
     const buttons: TgButton[][] = base ? [[{ text: "📝 회의록 열기", url: `${base}/minutes?task=${String(t._id)}` }, { text: "✍️ 여기에 적기", data: `mn:t:${String(t._id)}` }]] : [];
     // 붙여 둔 발표 자료 — 볼 수 있는 사람에게만
-    const decks: any[] = base ? await Deck.find({ ...aliveDecks(), taskId: t._id }).select("title teamId scope").sort({ createdAt: 1 }).lean() : [];
+    const decks: any[] = base ? await Deck.find({ ...aliveDecks(), taskId: t._id }).select("title teamId scope createdBy").sort({ createdAt: 1 }).lean() : [];
     for (const u of us) {
       const mine = decks.filter((d) => canSeeDeck({ id: String(u._id), role: u.role, status: u.status, teamId: u.teamId ? String(u.teamId) : null } as SessionUser, d)).slice(0, 3);
       if (await sendMinutesMsg(u.telegramChatId, text, [...buttons, ...mine.map((d) => [{ text: `📽️ ${String(d.title).slice(0, 30)}`, url: `${base}/decks/${String(d._id)}` }])], { taskId: String(t._id) })) count += 1;

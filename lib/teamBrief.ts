@@ -1,3 +1,4 @@
+import { BOARD_TEAM_NAME } from "./dept";
 import { Task } from "@/models/Task";
 import { Team } from "@/models/Team";
 import { Reservation } from "@/models/Reservation";
@@ -80,9 +81,9 @@ export async function sendTeamBriefs(): Promise<number> {
     // 일정이 없는 날도 짧게 보낸다 — 안 오면 등록이 잘못된 건지 알 수 없어서
     const empty = dayTasks.length === 0 && dayResv.length === 0 && !weekSection;
 
-    // 오늘 모임에 붙여 둔 우리 과 발표 자료
+    // 오늘 모임에 붙여 둔 우리 과 발표 자료 (과장단 자료는 부장단 방에만)
     const base = (process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "");
-    const decks: any[] = base && dayTasks.length ? await Deck.find({ ...aliveDecks(), teamId: team._id, taskId: { $in: dayTasks.map((t) => t._id) } }).select("title taskId").sort({ createdAt: 1 }).limit(10).lean() : [];
+    const decks: any[] = base && dayTasks.length ? await Deck.find({ ...aliveDecks(), ...(team.name === BOARD_TEAM_NAME ? { $and: [{ $or: [{ teamId: team._id }, { scope: { $in: ["heads", "leads"] } }] }] } : { teamId: team._id, scope: { $nin: ["heads", "leads"] } }), taskId: { $in: dayTasks.map((t) => t._id) } }).select("title taskId").sort({ createdAt: 1 }).limit(10).lean() : [];
 
     const taskLines = dayTasks.map((t) => {
       const r = rsvpSummary(t.rsvp, undefined, undefined, String(team._id)); // 과별 묻기면 이 과 몫

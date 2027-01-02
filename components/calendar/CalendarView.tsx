@@ -2569,7 +2569,7 @@ function TaskDetailModal({
           </a>
         )}
 
-        <TaskDecks taskId={task.id} teamIds={task.teams.map((t) => t.id)} meeting={isMeetingLike(task.category?.name) || task.rsvp?.kind === "meeting"} />
+        <TaskDecks audience={task.audience || ""} taskId={task.id} teamIds={task.teams.map((t) => t.id)} meeting={isMeetingLike(task.category?.name) || task.rsvp?.kind === "meeting"} />
 
         {/* 촬영 진행 단계 */}
         {pipes && pipes.length > 0 ? (
