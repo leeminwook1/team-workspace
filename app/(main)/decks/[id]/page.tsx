@@ -7,7 +7,7 @@ import { connectDB } from "@/lib/mongodb";
 import { Deck } from "@/models/Deck";
 import { User } from "@/models/User";
 import { livePace } from "@/lib/deckShared";
-import { aliveDecks, canSeeDeck, deckItem } from "@/lib/decks";
+import { aliveDecks, canSeeDeck, deckItem, viewersQuery } from "@/lib/decks";
 import DeckPage from "@/components/decks/DeckPage";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,6 @@ export default async function DeckView({ params }: { params: { id: string } }) {
       <Link href="/decks" className="btn btn-primary">발표 자료 목록</Link>
     </div>
   );
-  const people = await User.countDocuments({ teamId: d.teamId, status: "active" });
+  const people = await User.countDocuments(await viewersQuery(d));
   return <DeckPage deck={deckItem(d, user)} me={user.id} tick={livePace(people)} />;
 }

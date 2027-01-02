@@ -89,7 +89,7 @@ async function send(url: string, init: RequestInit) {
 const asJson = (method: string, body: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 /** 가볍게 바꿔서 올린다 — 새 자료의 id */
-export async function upload(o: Opened, x: { title: string; notify: boolean; teamId?: string; taskId?: string }, say: (s: string) => void): Promise<{ id: string; told: number }> {
+export async function upload(o: Opened, x: { title: string; notify: boolean; teamId?: string; taskId?: string; scope?: string }, say: (s: string) => void): Promise<{ id: string; told: number }> {
   let body: Blob, pages: DeckPage[] = [], cover = "";
   if (o.kind === "html") body = new Blob([o.html]);
   else {
@@ -109,7 +109,7 @@ export async function upload(o: Opened, x: { title: string; notify: boolean; tea
     body = new Blob(blobs);
   }
   say("올리는 중");
-  const { id } = await send("/api/decks", asJson("POST", { title: x.title, teamId: x.teamId, taskId: x.taskId || undefined, kind: o.kind, pages, size: body.size, cover }));
+  const { id } = await send("/api/decks", asJson("POST", { title: x.title, teamId: x.teamId, taskId: x.taskId || undefined, scope: x.scope, kind: o.kind, pages, size: body.size, cover }));
   const n = Math.ceil(body.size / PART);
   for (let i = 0; i < n; i++) {
     say(`올리는 중 ${Math.round((i / n) * 100)}%`);

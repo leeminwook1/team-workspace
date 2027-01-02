@@ -51,7 +51,7 @@ export default function DeckViewer({ title, onClose, html, pages, live: L }: Pro
 
   const move = useCallback((p: number) => { setPos(p); if (!pages) jump(p); }, [pages, jump]);
   useEffect(() => { if (following && live && count) move(pages ? Math.min(live.page, count - 1) : live.page); }, [following, live, pages, count, move, nav?.key]);
-  // 발표하던 사람이 새로고침하면 보여 주던 장부터 — 첫 장이 과원에게 나가지 않게
+  // 발표하던 사람이 새로고침하면 보여 주던 장부터 — 첫 장이 다른 사람에게 나가지 않게
   const posRef = useRef(pos), onRef = useRef(presenting); posRef.current = pos; onRef.current = presenting;
   if (html && presenting && !nav) frame.hold.current = true;
   useEffect(() => { if (nav?.key && onRef.current) jump(posRef.current); }, [nav?.key, jump]);
@@ -59,7 +59,7 @@ export default function DeckViewer({ title, onClose, html, pages, live: L }: Pro
   useEffect(() => {
     if (!turn) return;
     if (turn.page !== null) move(turn.page);
-    start(false, turn.page ?? undefined).then((r) => setNote(r.ok ? "발표자가 되었어요. 넘기면 과원 화면도 따라와요." : r.error ?? ""));
+    start(false, turn.page ?? undefined).then((r) => setNote(r.ok ? "발표자가 되었어요. 넘기면 다른 사람 화면도 따라와요." : r.error ?? ""));
   }, [turn]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (L && frame.none) setNote("쪽을 나누지 않은 HTML이라 각자 넘겨 봐요."); }, [frame.none]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!live) setFollow(true); }, [live]); // 다음 발표는 다시 따라간다
@@ -155,7 +155,7 @@ export default function DeckViewer({ title, onClose, html, pages, live: L }: Pro
     let r = await start();
     if (!r.ok && r.name && await confirm({ title: "발표 넘겨받기", message: `지금 ${r.name} 님이 발표 중이에요. 넘겨받을까요?`, confirmText: "넘겨받기" })) r = await start(true);
     else if (!r.ok && r.name) return;
-    setNote(r.ok ? "같이 보기를 시작했어요. 넘기면 과원 화면도 따라와요." : r.error ?? "");
+    setNote(r.ok ? "같이 보기를 시작했어요. 넘기면 다른 사람 화면도 따라와요." : r.error ?? "");
   }
   async function close() {
     if (presenting) await end();
@@ -195,7 +195,7 @@ export default function DeckViewer({ title, onClose, html, pages, live: L }: Pro
       {count > 0 && (
         <footer className="dk-bottom">
           {L && <p>
-            <span className={presenting || following ? "on" : ""}>{presenting ? (pages ? "● 넘기면 같이 넘어가요 · 꾹 누르면 가리켜요" : "● 넘기면 과원 화면도 넘어가요") : following ? `● ${live!.name} 님을 따라 보는 중` : host && !live ? (notMe ? `발표자 ${host.name} 님을 기다리는 중` : "내가 발표자예요 — 같이 보기를 눌러 시작") : ""}</span>
+            <span className={presenting || following ? "on" : ""}>{presenting ? (pages ? "● 넘기면 같이 넘어가요 · 꾹 누르면 가리켜요" : "● 넘기면 다른 사람 화면도 넘어가요") : following ? `● ${live!.name} 님을 따라 보는 중` : host && !live ? (notMe ? `발표자 ${host.name} 님을 기다리는 중` : "내가 발표자예요 — 같이 보기를 눌러 시작") : ""}</span>
             {L.canManage && <button type="button" onClick={async () => { if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); setPick(true); }}>{host ? "발표자 바꾸기" : "발표자 정하기"}</button>}
           </p>}
           <div>

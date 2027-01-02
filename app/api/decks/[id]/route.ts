@@ -52,10 +52,10 @@ export async function PATCH(req: Request, { params }: P) {
     else {
       const bad = badId(String(b.userId)); if (bad) return bad;
       const [who] = await deckPeople(deck, user, String(b.userId));
-      if (!who) return json({ error: "우리 과 사람만 발표자로 정할 수 있어요." }, 400);
+      if (!who) return json({ error: "이 자료를 볼 수 있는 사람만 발표자로 정할 수 있어요." }, 400);
       const host = { by: who.id, name: who.name, at: new Date() };
       await Deck.updateOne({ _id: deck._id }, { $set: { host } });
-      if (who.id !== user.id) await notify([who.id], { type: "deck", title: `📽️ 발표자가 되었어요 — ${deck.title}`, body: "자료를 열고 ‘같이 보기’를 누르면 과원 화면도 같이 넘어가요.", link: `/decks/${deck._id}` });
+      if (who.id !== user.id) await notify([who.id], { type: "deck", title: `📽️ 발표자가 되었어요 — ${deck.title}`, body: "자료를 열고 ‘같이 보기’를 누르면 다른 사람 화면도 같이 넘어가요.", link: `/decks/${deck._id}` });
       await touchChanged("deck");
       return json({ ok: true, host: hostOf({ host }) });
     }

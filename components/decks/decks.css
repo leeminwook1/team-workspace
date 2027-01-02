@@ -20,6 +20,7 @@
 .dk-info b { display: block; font-size: var(--fs-lg); line-height: 1.4; overflow-wrap: anywhere; }
 .dk-info small { display: block; margin-top: 3px; font-size: var(--fs-sm); color: var(--ink-faint); }
 .dk-info .task { color: var(--ink-soft); font-weight: 600; }
+.dk-info .scope { color: var(--primary); font-weight: 700; }
 .dk-info .keep { color: var(--primary); font-weight: 700; }
 .dk-acts { display: flex; border-top: 1px solid var(--line); }
 .dk-acts button { flex: 1; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink-soft); font-size: var(--fs-md); font-weight: 600; white-space: nowrap; }

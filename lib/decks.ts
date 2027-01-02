@@ -8,16 +8,34 @@ import { badId, json, requireActiveUser } from "./api";
 import { blobEnabled } from "./assignmentPhotos";
 import { notify } from "./notify";
 import { isActive, inTeam, isDeptHead, type SessionUser } from "./permissions";
+import { getDepts, isOrgUser } from "./dept";
 import { isMeetingLike } from "./meeting";
-import { KEEP_DAYS, type DeckHost, type DeckItem, type DeckLive, type DeckPoint, type DeckTask } from "./deckShared";
+import { KEEP_DAYS, type DeckHost, type DeckScope, type DeckItem, type DeckLive, type DeckPoint, type DeckTask } from "./deckShared";
 
 // 발표 자료 — 그 과 사람만 본다 (다른 과·부장단에게도 보이지 않음. 시스템 관리자는 전체)
+// 부장단 자료는 올릴 때 각 과 과장(·부과장)까지 보게 고를 수 있다 (scope)
 export const LIVE_MS = 45_000;
 
-export const canSeeDeck = (u: SessionUser, d: any) => isActive(u) && (u.role === "admin" || inTeam(u, String(d.teamId)));
-/** 지우기·보관·알리기 — 올린 사람과 그 과 과장 */
+const scopeOf = (d: any): DeckScope => (d.scope === "heads" || d.scope === "leads" ? d.scope : "team");
+/** 과장단 자료를 보는 직급 */
+const scopeRoles = (s: DeckScope) => (s === "team" ? [] : ["manager", "deputy", "secretary", "leader", ...(s === "leads" ? ["vice_leader"] : [])]);
+export const canSeeDeck = (u: SessionUser, d: any) => isActive(u) && (u.role === "admin" || inTeam(u, String(d.teamId)) || scopeRoles(scopeOf(d)).includes(u.role));
+/** 목록 조회 조건 — canSeeDeck과 같은 범위 */
+export function seeQuery(u: SessionUser) {
+  if (u.role === "admin") return {};
+  const scopes = (["heads", "leads"] as const).filter((s) => scopeRoles(s).includes(u.role));
+  return { $and: [{ $or: [...(u.teamId ? [{ teamId: u.teamId }] : []), { scope: { $in: scopes } }] }] };
+}
+/** 이 자료를 같이 보는 사람들 (활동 중, 시험용 과 제외) */
+export async function viewersQuery(d: any) {
+  const s = scopeOf(d);
+  if (s === "team") return { status: "active", teamId: d.teamId };
+  const tests = (await getDepts()).filter((x) => x.isTest).map((x) => x.id);
+  return { status: "active", $or: [{ teamId: d.teamId }, { role: { $in: scopeRoles(s) }, teamId: { $nin: tests } }] };
+}
+/** 지우기·보관·알리기 — 올린 사람과 그 과 과장 (과장단 자료는 올린 사람과 부장단) */
 export const canManageDeck = (u: SessionUser, d: any) =>
-  canSeeDeck(u, d) && (u.role === "admin" || String(d.createdBy?._id ?? d.createdBy) === u.id || isDeptHead(u.role));
+  canSeeDeck(u, d) && (u.role === "admin" || String(d.createdBy?._id ?? d.createdBy) === u.id || (scopeOf(d) === "team" ? isDeptHead(u.role) : isOrgUser(u)));
 
 /** 볼 수 있는 자료 — 다 올라왔고 아직 지워질 때가 안 된 것 */
 export const aliveDecks = () => ({ ready: true, $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] });
@@ -35,7 +53,7 @@ export const hostOf = (d: any): DeckHost => (d.host?.by ? { by: String(d.host.by
 
 export function deckItem(d: any, u: SessionUser): DeckItem {
   return {
-    id: String(d._id), title: d.title, kind: d.kind, pages: (d.pages ?? []).map((p: any) => ({ w: p.w, h: p.h, size: p.size })), parts: (d.parts ?? []).length,
+    scope: scopeOf(d), id: String(d._id), title: d.title, kind: d.kind, pages: (d.pages ?? []).map((p: any) => ({ w: p.w, h: p.h, size: p.size })), parts: (d.parts ?? []).length,
     size: d.size ?? 0, cover: d.cover ?? "", by: d.createdBy?.name ?? "", mine: String(d.createdBy?._id ?? d.createdBy) === u.id, canManage: canManageDeck(u, d),
     teamId: String(d.teamId), createdAt: new Date(d.createdAt).toISOString(), expiresAt: d.expiresAt ? new Date(d.expiresAt).toISOString() : null, live: liveOf(d), host: hostOf(d), task: taskOf(d),
   };
@@ -71,7 +89,7 @@ export async function openDeck(id: string, select = "", draft = false): Promise<
   const { user, error } = await requireActiveUser();
   if (error) return no(error);
   await connectDB();
-  const deck: any = await Deck.findOne({ _id: id, ...(draft ? { ready: false } : aliveDecks()) }).select(select).lean();
+  const deck: any = await Deck.findOne({ _id: id, ...(draft ? { ready: false } : aliveDecks()) }).select(select && !select.startsWith("-") ? `${select} scope` : select).lean();
   if (!deck || !(draft ? String(deck.createdBy) === user.id : canSeeDeck(user, deck))) return no(json({ error: "자료가 없어요. 지워졌거나 다른 과 자료예요." }, 404));
   return { user, deck, error: null };
 }
@@ -110,14 +128,15 @@ export async function purgeDecks() {
   return n;
 }
 
-/** 발표자로 고를 수 있는 사람 — 그 과의 활동 중인 사람 (관리자가 고르면 본인도) */
-export async function deckPeople(d: any, u: SessionUser, only?: string): Promise<{ id: string; name: string }[]> {
-  const list: any[] = await User.find({ status: "active", $or: [{ teamId: d.teamId }, { _id: u.id }], ...(only ? { $and: [{ _id: only }] } : {}) }).select("name").sort({ name: 1 }).lean();
-  return list.map((p) => ({ id: String(p._id), name: p.name }));
+/** 발표자로 고를 수 있는 사람 — 같이 보는 사람 (관리자가 고르면 본인도). 과장단 자료면 과 이름도 */
+export async function deckPeople(d: any, u: SessionUser, only?: string): Promise<{ id: string; name: string; team?: string }[]> {
+  const list: any[] = await User.find({ status: "active", $or: [await viewersQuery(d), { _id: u.id }], ...(only ? { $and: [{ _id: only }] } : {}) }).select("name teamId").sort({ name: 1 }).lean();
+  const depts = scopeOf(d) === "team" ? [] : await getDepts();
+  return list.map((p) => ({ id: String(p._id), name: p.name, team: depts.find((x) => x.id === String(p.teamId))?.name }));
 }
 
 export async function notifyDeck(d: any, u: SessionUser) {
-  const people: any[] = await User.find({ teamId: d.teamId, status: "active", _id: { $ne: u.id } }).select("_id").lean();
+  const people: any[] = await User.find({ ...(await viewersQuery(d)), _id: { $ne: u.id } }).select("_id").lean();
   await notify(people.map((p) => p._id), { type: "deck", title: `📽️ 발표 자료 — ${d.title}`, body: `${u.name ?? ""} 님이 올렸어요. 눌러서 바로 볼 수 있어요.`, link: `/decks/${d._id}` });
   return people.length;
 }

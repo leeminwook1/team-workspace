@@ -20,7 +20,11 @@ export type DeckPoint = [number, number] | null;
 export type DeckHost = { by: string; name: string; at: string } | null;
 /** 붙인 모임 일정 */
 export type DeckTask = { id: string; title: string; start: string; allDay: boolean };
+/** 볼 사람 — 그 과만 / 부장단+각 과 과장 / 부과장까지 (뒤의 둘은 부장단 자료만) */
+export type DeckScope = "team" | "heads" | "leads";
+export const SCOPE_LABEL: Record<DeckScope, string> = { team: "부장단만", heads: "부장단·과장", leads: "부장단·과장·부과장" };
 export type DeckItem = {
+  scope: DeckScope;
   id: string; title: string; kind: "pages" | "html"; pages: DeckPage[]; parts: number; size: number; cover: string;
   by: string; mine: boolean; canManage: boolean; teamId: string; createdAt: string; expiresAt: string | null; live: DeckLive; host: DeckHost;
   task: DeckTask | null;

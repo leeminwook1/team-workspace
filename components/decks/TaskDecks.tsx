@@ -5,19 +5,20 @@ import { useAutoRefresh } from "@/components/useAutoRefresh";
 import type { DeckItem } from "@/lib/deckShared";
 import "./taskDecks.css";
 
-/** 일정 창의 발표 자료 — 우리 과 자료만 보인다. 회의·모임이 아니면 붙은 자료가 있을 때만 */
+/** 일정 창의 발표 자료 — 우리 과 자료와, 부장단이 과장들과 같이 보게 올린 자료만 보인다. 회의·모임이 아니면 붙은 자료가 있을 때만 */
 export default function TaskDecks({ taskId, teamIds, meeting }: { taskId: string; teamIds: string[]; meeting: boolean }) {
   const me = useSession().data?.user as { teamId?: string | null; role?: string } | undefined;
   const ours = !!me && (me.role === "admin" || (!!me.teamId && teamIds.includes(String(me.teamId))));
+  const lead = me?.role === "leader" || me?.role === "vice_leader"; // 과장단 모임 — 붙이기는 못 하고 보기만
   const [decks, setDecks] = useState<DeckItem[] | null>(null), [pick, setPick] = useState<DeckItem[] | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
-    if (!ours) return;
+    if (!ours && !lead) return;
     const r = await fetch(`/api/decks?task=${taskId}`, { cache: "no-store" }).catch(() => null);
     if (r?.ok) setDecks((await r.json()).decks);
-  }, [ours, taskId]);
+  }, [ours, lead, taskId]);
   useEffect(() => { load(); }, [load]);
   useAutoRefresh(load, ["deck"]);
-  if (!ours || !decks || (!meeting && !decks.length)) return null;
+  if (!decks || (!(ours && meeting) && !decks.length)) return null;
 
   async function open() {
     if (pick) { setPick(null); return; }
@@ -42,10 +43,10 @@ export default function TaskDecks({ taskId, teamIds, meeting }: { taskId: string
           {d.canManage && <button type="button" disabled={busy} onClick={() => set(d, false)} aria-label={`${d.title} 일정에서 떼기`}>떼기</button>}
         </div>
       ))}
-      <div className="tdk-acts">
+      {ours && <div className="tdk-acts">
         <a className="btn btn-line btn-sm" href={`/decks?task=${taskId}`}>새로 올리기</a>
         <button type="button" className="btn btn-line btn-sm" aria-expanded={!!pick} onClick={open}>올린 자료 붙이기</button>
-      </div>
+      </div>}
       {pick && (pick.length ? (
         <ul className="tdk-pick">{pick.map((d) => <li key={d.id}><button type="button" disabled={busy} onClick={() => set(d, true)}><b>{d.title}</b><small>{d.by}{d.task ? ` · 지금은 ‘${d.task.title}’에 붙어 있어요` : ""}</small></button></li>)}</ul>
       ) : <p className="muted-note">붙일 수 있는 자료가 없어요. 내가 올린 자료만 붙일 수 있어요(과장은 모두).</p>)}

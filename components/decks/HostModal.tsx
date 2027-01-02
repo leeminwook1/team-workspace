@@ -6,7 +6,7 @@ import type { DeckHost } from "@/lib/deckShared";
 
 /** 발표자 정하기 — 올린 사람·과장 */
 export default function HostModal({ id, me, host, onClose, onDone }: { id: string; me: string; host: DeckHost; onClose: () => void; onDone: (h: DeckHost) => void }) {
-  const [people, setPeople] = useState<{ id: string; name: string }[] | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const [people, setPeople] = useState<{ id: string; name: string; team?: string }[] | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   useEffect(() => {
     fetch(`/api/decks/${id}/people`, { cache: "no-store" }).then(async (r) => { const d = await r.json(); if (!r.ok) throw new Error(d.error); setPeople(d.people); }).catch((e) => setErr(e?.message || "불러오지 못했어요. 닫고 다시 열어 주세요."));
   }, [id]);
@@ -25,10 +25,10 @@ export default function HostModal({ id, me, host, onClose, onDone }: { id: strin
       <div className="modal" role="dialog" aria-modal="true" aria-label="발표자 정하기">
         <ModalClose onClose={onClose} />
         <h2>발표자 정하기</h2>
-        <p className="dk-hint">정한 사람이 넘기면 보고 있는 과원 화면이 같이 넘어가요. 다른 사람은 넘겨받을 수 없어요.</p>
+        <p className="dk-hint">정한 사람이 넘기면 보고 있는 사람들 화면이 같이 넘어가요. 다른 사람은 넘겨받을 수 없어요.</p>
         {err && <p className="err-msg" role="alert">{err}</p>}
         {!people && !err && <p className="muted-note">불러오는 중…</p>}
-        {people && <ul className="dk-people">{row(null, "정하지 않음", "누구나 같이 보기를 시작할 수 있어요")}{people.map((p) => row(p.id, p.id === me ? `${p.name} (나)` : p.name))}</ul>}
+        {people && <ul className="dk-people">{row(null, "정하지 않음", "누구나 같이 보기를 시작할 수 있어요")}{people.map((p) => row(p.id, p.id === me ? `${p.name} (나)` : p.name, p.team))}</ul>}
       </div>
     </div>, document.body);
 }
