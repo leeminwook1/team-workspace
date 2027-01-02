@@ -76,12 +76,12 @@ export default function EventList({ teams, canManage, multiDept = false, allTeam
     <div className="events">
       <div className="page-head">
         <div>
-          <h1 className="page-title">행사 관리</h1>
-          <p className="page-sub">모든 과가 같은 행사 목록을 봐요 — 같은 행사는 하나만 만들고, 관련 과는 행사 안에서 <b>합류</b>하세요.</p>
+          <h1 className="page-title">프로젝트</h1>
+          <p className="page-sub">모든 과가 같은 프로젝트 목록을 봐요 — 같은 프로젝트는 하나만 만들고, 관련 과는 프로젝트 안에서 <b>합류</b>하세요.</p>
         </div>
         {canManage && (
           <button className="btn btn-primary btn-sm" onClick={() => setCreateOpen(true)}>
-            <Icon name="plus" size={16} strokeWidth={2.4} /> 행사 추가
+            <Icon name="plus" size={16} strokeWidth={2.4} /> 프로젝트 추가
           </button>
         )}
       </div>
@@ -100,9 +100,9 @@ export default function EventList({ teams, canManage, multiDept = false, allTeam
         <LoadError onRetry={() => { setLoading(true); load(); }} />
       ) : events.length === 0 ? (
         <div className="card ev-empty">
-          <b>아직 등록된 행사가 없어요</b>
-          <p>행사를 만들면 할 일·포지션·식순·자료를 한곳에서 챙길 수 있어요.</p>
-          {canManage && <button className="btn btn-primary btn-sm" onClick={() => setCreateOpen(true)}><Icon name="plus" size={15} strokeWidth={2.4} /> 첫 행사 만들기</button>}
+          <b>아직 등록된 프로젝트가 없어요</b>
+          <p>프로젝트를 만들면 할 일·포지션·식순·자료를 한곳에서 챙길 수 있어요.</p>
+          {canManage && <button className="btn btn-primary btn-sm" onClick={() => setCreateOpen(true)}><Icon name="plus" size={15} strokeWidth={2.4} /> 첫 프로젝트 만들기</button>}
         </div>
       ) : (
         (() => {
@@ -140,7 +140,7 @@ export default function EventList({ teams, canManage, multiDept = false, allTeam
                     ev.meetTime && `집합 ${ev.meetTime}`,
                     ev.location,
                     ev.positionsTotal > 0 && `포지션 ${ev.positionsTotal}`,
-                    !!ev.childCount && `세부 행사 ${ev.childCount}`,
+                    !!ev.childCount && `세부 프로젝트 ${ev.childCount}`,
                     !!ev.milestonesTotal && `◆ ${ev.milestonesDone}/${ev.milestonesTotal}`,
                   ].filter(Boolean).map((x, i) => <span key={i}>{i > 0 ? "· " : ""}{x}</span>)}
                 </div>
@@ -161,12 +161,12 @@ export default function EventList({ teams, canManage, multiDept = false, allTeam
             <>
               {multiDept && teams.length <= 1 && ( /* 부장단(여러 과)에게 &ldquo;우리 과&rdquo;는 어색해 숨김 */
                 <div className="tf-chips" style={{ marginBottom: 12 }}>
-                  <button type="button" className={`chip chip-btn${!mineOnly ? " sel" : ""}`} onClick={() => setMineOnly(false)}>전체 행사</button>
-                  <button type="button" className={`chip chip-btn${mineOnly ? " sel" : ""}`} onClick={() => setMineOnly(true)}>우리 과 합류 행사</button>
+                  <button type="button" className={`chip chip-btn${!mineOnly ? " sel" : ""}`} onClick={() => setMineOnly(false)}>전체 프로젝트</button>
+                  <button type="button" className={`chip chip-btn${mineOnly ? " sel" : ""}`} onClick={() => setMineOnly(true)}>우리 과 합류 프로젝트</button>
                 </div>
               )}
               <div className="ev-grid">{ongoing.map(renderCard)}</div>
-              {ongoing.length === 0 && <p className="muted-note">진행 중인 행사가 없습니다.</p>}
+              {ongoing.length === 0 && <p className="muted-note">진행 중인 프로젝트가 없습니다.</p>}
               {always.length > 0 && (
                 <>
                   <div className="admin-section-title" style={{ marginTop: 28 }}>상시 프로젝트 {always.length}</div>
@@ -181,14 +181,14 @@ export default function EventList({ teams, canManage, multiDept = false, allTeam
               )}
               {past.length > 0 && (
                 <>
-                  <div className="admin-section-title" style={{ marginTop: 28 }}>지난 행사 {past.length}</div>
+                  <div className="admin-section-title" style={{ marginTop: 28 }}>지난 프로젝트 {past.length}</div>
                   <div className="ev-grid ev-grid-past">{past.map(renderCard)}</div>
                 </>
               )}
               {closed.length > 0 && (
                 <>
                   <button type="button" className="admin-section-title ev-closed-toggle" style={{ marginTop: 28 }} aria-expanded={showClosed} onClick={toggleClosed}>
-                    종료된 행사 {closed.length} <span>{showClosed ? "숨기기 ▴" : "보기 ▾"}</span>
+                    종료된 프로젝트 {closed.length} <span>{showClosed ? "숨기기 ▴" : "보기 ▾"}</span>
                   </button>
                   {showClosed && <div className="ev-grid ev-grid-past">{closed.map(renderCard)}</div>}
                 </>
@@ -260,7 +260,7 @@ export function EventFormModal({
   async function save(e: React.FormEvent, force = false) {
     e.preventDefault();
     setErr("");
-    if (!isEdit && teams.length > 1 && !teamId) { setErr("어느 과 행사인지 골라주세요."); return; }
+    if (!isEdit && teams.length > 1 && !teamId) { setErr("어느 과 프로젝트인지 골라주세요."); return; }
     setBusy(true);
     // 네트워크 오류·비정상(비-JSON) 응답에도 항상 로딩을 풀고 오류를 표시한다.
     try {
@@ -289,8 +289,8 @@ export function EventFormModal({
     <div className="modal-overlay">
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>{isEdit ? "행사 수정" : parent ? "세부 행사 추가" : "행사 추가"}</h2>
-        {parent && !isEdit && <p className="page-sub" style={{ marginTop: -6 }}>「{parent.title}」 안에 들어가는 행사예요.</p>}
+        <h2>{isEdit ? "프로젝트 수정" : parent ? "세부 프로젝트 추가" : "프로젝트 추가"}</h2>
+        {parent && !isEdit && <p className="page-sub" style={{ marginTop: -6 }}>「{parent.title}」 안에 들어가는 프로젝트예요.</p>}
         <form onSubmit={save}>
           {!isEdit && teams.length > 1 && (
             <div className="field">
@@ -306,9 +306,9 @@ export function EventFormModal({
           )}
           {!isEdit && !parent && (
             <div className="field">
-              <label>행사 유형 <em className="evf-opt">고르면 마일스톤·기본 할 일이 깔려요</em></label>
-              <div className="tf-chips" role="radiogroup" aria-label="행사 유형">
-                <button type="button" role="radio" aria-checked={type === ""} className={`chip chip-btn${type === "" ? " sel" : ""}`} onClick={() => setType("")}>빈 행사</button>
+              <label>프로젝트 유형 <em className="evf-opt">고르면 마일스톤·기본 할 일이 깔려요</em></label>
+              <div className="tf-chips" role="radiogroup" aria-label="프로젝트 유형">
+                <button type="button" role="radio" aria-checked={type === ""} className={`chip chip-btn${type === "" ? " sel" : ""}`} onClick={() => setType("")}>빈 프로젝트</button>
                 {EVENT_TYPES.map((t) => (
                   <button type="button" role="radio" key={t} aria-checked={type === t} className={`chip chip-btn${type === t ? " sel" : ""}`} onClick={() => setType(t)}>
                     {EVENT_TEMPLATES[t].emoji} {EVENT_TEMPLATES[t].label}
@@ -319,7 +319,7 @@ export function EventFormModal({
             </div>
           )}
           <div className="field">
-            <label>행사명</label>
+            <label>프로젝트명</label>
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 2026 연말 행사" required />
           </div>
           <div className="field">
@@ -341,15 +341,15 @@ export function EventFormModal({
               <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="예: 6층 대강당" />
             </div>
           </div>
-          <label className="evf-check" style={{ marginTop: -4, marginBottom: 12 }}><input type="checkbox" checked={ongoing} onChange={(e) => setOngoing(e.target.checked)} /> 상시 프로젝트 <em className="evf-opt">행사일 없이 계속 진행해요</em></label>
+          <label className="evf-check" style={{ marginTop: -4, marginBottom: 12 }}><input type="checkbox" checked={ongoing} onChange={(e) => setOngoing(e.target.checked)} /> 상시 <em className="evf-opt">행사일 없이 계속 진행해요</em></label>
           {overlaps.length > 0 && (
-            <p className="evf-overlap">⚠ 같은 날 다른 행사가 있어요: {overlaps.map((o) => `${o.title}${o.teams.length ? `(${o.teams.join("·")})` : ""} ${new Date(o.eventDate).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })}`).join(", ")} — 사람·장비가 겹치지 않는지 확인하세요.</p>
+            <p className="evf-overlap">⚠ 같은 날 다른 프로젝트가 있어요: {overlaps.map((o) => `${o.title}${o.teams.length ? `(${o.teams.join("·")})` : ""} ${new Date(o.eventDate).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })}`).join(", ")} — 사람·장비가 겹치지 않는지 확인하세요.</p>
           )}
           {eventDate && (
             <div className="form-grid-2">
               <div className="field">
-                <label>끝나는 날 <em className="evf-opt">여러 날 행사면</em></label>
-                <DateField value={endDate} onChange={(v) => setEndDate(v)} min={eventDate} clearable placeholder="하루 행사" />
+                <label>끝나는 날 <em className="evf-opt">여러 날 프로젝트면</em></label>
+                <DateField value={endDate} onChange={(v) => setEndDate(v)} min={eventDate} clearable placeholder="하루 프로젝트" />
               </div>
               <div className="field">
                 <label>준비 시작 <em className="evf-opt">연간 흐름에 표시</em></label>
@@ -400,7 +400,7 @@ export function EventFormModal({
           </>}
           {dups.length > 0 && (
             <div className="dup-warn">
-              <p className="dup-warn-head">⚠️ 같은 날 비슷한 행사가 이미 있어요 — 같은 행사면 새로 만들지 말고 합류하세요</p>
+              <p className="dup-warn-head">⚠️ 같은 날 비슷한 프로젝트가 이미 있어요 — 같은 프로젝트면 새로 만들지 말고 합류하세요</p>
               {dups.map((d) => (
                 <div className="dup-row" key={d.id}>
                   <div className="dup-info">
@@ -414,7 +414,7 @@ export function EventFormModal({
                   )}
                 </div>
               ))}
-              <p className="dup-hint">다른 행사가 맞으면 <button type="button" className="link-btn" onClick={(e) => save(e as any, true)}>그래도 새로 만들기</button></p>
+              <p className="dup-hint">다른 프로젝트가 맞으면 <button type="button" className="link-btn" onClick={(e) => save(e as any, true)}>그래도 새로 만들기</button></p>
             </div>
           )}
           {err && <p className="err-msg">{err}</p>}

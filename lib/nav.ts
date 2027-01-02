@@ -35,7 +35,7 @@ export const NAV_DEFS: NavDef[] = [
   { href: "/team", label: "과원 일정", icon: "users", group: "schedule", desc: "과원 일정 겹쳐보기 (과장 이상)" },
   { href: "/personal", label: "내 캘린더", icon: "userLine", group: "schedule", desc: "나만 보는 개인 일정 · 내 담당 업무도 함께 (과 달력은 달력)" },
   { href: "/polls", label: "모임 날짜", icon: "dateCheck", group: "schedule", desc: "후보 날짜 중 다 되는 날 정하기" },
-  { href: "/events", label: "행사 관리", icon: "board", group: "schedule", desc: "행사 준비·포지션" },
+  { href: "/events", label: "프로젝트", icon: "board", group: "schedule", desc: "프로젝트 준비·포지션" },
   { href: "/resources", label: "자원 예약", icon: "resources", group: "schedule", desc: "장비 예약·반납 (장비 등록은 관리자 → 장비 관리)" },
   { href: "/pipeline", label: "촬영 진행", icon: "check", group: "shoot", desc: "촬영 → … → 보고 (과마다 단계 설정, 공동 촬영은 과별로)" },
   { href: "/shoots", label: "촬영 목록", icon: "camera", group: "shoot", desc: "지금까지 한 촬영 찾아보기" },

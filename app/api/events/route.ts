@@ -71,7 +71,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
-  if (!canManageEvents(user)) return json({ error: "행사를 등록할 권한이 없습니다." }, 403);
+  if (!canManageEvents(user)) return json({ error: "프로젝트를 등록할 권한이 없습니다." }, 403);
 
   const body = await req.json().catch(() => null);
   const parsed = eventCreateSchema.safeParse(body);
@@ -80,15 +80,15 @@ export async function POST(req: Request) {
   const d = parsed.data;
   await connectDB();
   const deptId = await resolveDeptId(user, d.teamIds?.[0]); // 과원은 자기 과, 부장단은 고른 과
-  if (!deptId) return json({ error: PICK_DEPT_MSG.replace("일정", "행사") }, 400);
+  if (!deptId) return json({ error: PICK_DEPT_MSG.replace("일정", "프로젝트") }, 400);
 
   // 세부 행사 — 큰 행사를 관리할 수 있어야 (합류한 과·부장단)
   let parent: any = null;
   if (d.parentId) {
     parent = await Event.findOne({ _id: d.parentId, deletedAt: null }).select("teamIds parentId").lean();
-    if (!parent) return json({ error: "큰 행사를 찾을 수 없어요." }, 404);
-    if (parent.parentId) return json({ error: "세부 행사 안에 또 세부 행사를 만들 수는 없어요." }, 400);
-    if (!canManageEventDoc(user, (parent.teamIds ?? []).map(String))) return json({ error: "이 행사에 합류한 과만 세부 행사를 만들 수 있어요." }, 403);
+    if (!parent) return json({ error: "큰 프로젝트를 찾을 수 없어요." }, 404);
+    if (parent.parentId) return json({ error: "세부 프로젝트 안에 또 세부 프로젝트를 만들 수는 없어요." }, 400);
+    if (!canManageEventDoc(user, (parent.teamIds ?? []).map(String))) return json({ error: "이 프로젝트에 합류한 과만 세부 프로젝트를 만들 수 있어요." }, 403);
   }
 
   // 중복 방지 — 같은 날(같은 큰 행사 안) 비슷한 이름의 행사가 있으면 새로 만들지 않고 합류를 권한다
@@ -98,7 +98,7 @@ export async function POST(req: Request) {
     const dup = near.filter((e) => titlesSimilar(d.title, e.title) && (!day || !e.eventDate || kstDay(e.eventDate) === day)).slice(0, 3);
     if (dup.length) {
       return json({
-        error: "비슷한 행사가 이미 있어요.",
+        error: "비슷한 프로젝트가 이미 있어요.",
         duplicates: dup.map((e) => ({
           id: String(e._id), title: e.title, eventDate: e.eventDate,
           teams: (e.teamIds ?? []).map((t: any) => ({ id: String(t._id), name: t.name, color: t.color })),

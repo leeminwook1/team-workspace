@@ -8,7 +8,9 @@ import { ModalClose } from "@/components/ModalClose";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import MergeTask from "./MergeTask";
+import "./marks.css";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
@@ -57,6 +59,10 @@ type TaskItem = {
   rsvp?: { on: boolean; kind?: "meeting" | "shoot"; allYes: boolean; total: number; yes: number; no: number; maybe: number; none: number; isTarget: boolean; mine: "yes" | "no" | "maybe" | null; yesNames?: string[] } | null; // 모임 참석 확인 요약 (+ 참석자 이름)
 };
 
+// 프로젝트 중간 일정(마일스톤) — 달력에 겹쳐 보여 주기만 한다 (/api/events/milestones)
+type Mark = { id: string; eventId: string; event: string; title: string; day: string; time: string; round: string; done: boolean; mine: boolean; color: string; teams: string[] };
+const markTitle = (m: Mark) => `🚩 ${m.round ? `${m.round} ` : ""}${m.title}`;
+
 type TaskLink = { id: string; title: string; teams: TeamRef[]; canOpen: boolean };
 type ResourceOpt = { id: string; name: string; category: { id: string; name: string; color?: string; order?: number } | null; status?: "available" | "maintenance" | "broken"; ownerTeam?: { id: string; name?: string } | null };
 // 등록 전 중복 감지 결과 — /api/tasks/similar
@@ -104,6 +110,10 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
   const knownCats = useMemo(() => new Set(categories.map((c) => c.id)), [categories]); // 필터 칩으로 켜고 끌 수 있는 분류
   const [mineOnly, setMineOnly] = useState(false); // 내가 담당자인 일정만
   const [visibleStatus, setVisibleStatus] = useState<Set<string>>(new Set(["todo", "in_progress", "done", "hold"]));
+  const router = useRouter();
+  const [marks, setMarks] = useState<Mark[]>([]);
+  const [showMarks, setShowMarks] = useState(true); // 프로젝트 중간 일정 보기 (이 기기에 기억)
+  useEffect(() => { try { setShowMarks(localStorage.getItem("hch-cal-marks") !== "off"); } catch { /* 무시 */ } }, []);
   const [filtersOpen, setFiltersOpen] = useState(false); // 필터 패널 접기/펼치기
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -192,6 +202,13 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
   const refetch = useCallback(() => {
     if (range) fetchTasks(range.from, range.to);
   }, [range, fetchTasks]);
+  const fetchMarks = useCallback(async () => {
+    if (!range) return;
+    const r = await fetch(`/api/events/milestones?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`).catch(() => null);
+    if (r?.ok) setMarks((await r.json()).rows ?? []); // 못 불러와도 일정은 그대로 보인다
+  }, [range]);
+  useEffect(() => { fetchMarks(); }, [fetchMarks]);
+  useAutoRefresh(fetchMarks, ["event"]);
   useAutoRefresh(refetch, ["task"]); // 다른 사람이 등록·수정해도 새로고침 없이 반영
 
   // 필터 적용된 일정 — FullCalendar 이벤트와 모바일 월간 그리드가 공유
@@ -205,6 +222,11 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
         .filter((t) => visibleStatus.has(t.status))
         .filter((t) => !mineOnly || t.assignees.some((a) => a.id === user?.id)),
     [tasks, visible, visibleCats, knownCats, visibleStatus, mineOnly, user?.id]
+  );
+  // 중간 일정도 과 필터·내 일정만을 따른다
+  const shownMarks = useMemo(
+    () => (showMarks ? marks.filter((m) => (mineOnly ? m.mine : visible.size === teams.length || m.teams.some((t) => visible.has(t)))) : []),
+    [marks, showMarks, mineOnly, visible, teams.length]
   );
   // 부장단·관리자 — 과마다 따로 등록해 연결한 같은 일정은 하나로 (과 달력은 자기 일정만이라 그대로)
   const filteredTasks = useMemo(() => {
@@ -236,8 +258,12 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
   );
 
   const events = useMemo(
-    () =>
-      filteredTasks
+    () => [
+      ...shownMarks.map((m) => ({
+        id: `ms:${m.id}`, title: `${markTitle(m)}${m.time ? ` ${m.time}` : ""}`, start: m.day, allDay: true, editable: false,
+        backgroundColor: "transparent", borderColor: m.color, textColor: "var(--ink)", classNames: m.done ? ["ev-done"] : [], ord: 1, extendedProps: { mark: m } as any,
+      })),
+      ...filteredTasks
         .map((t) => {
           // allDay 이벤트의 end는 exclusive → 하루 더해 표시
           let end = t.endDate;
@@ -251,6 +277,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
           const color = t.category?.color ?? primary?.color ?? "#8b95a1";
           return {
             id: t.id,
+            ord: 0,
             title: t.title,
             start: t.startDate,
             end,
@@ -270,7 +297,8 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
             },
           };
         }),
-    [filteredTasks, visible, canEditTask]
+    ],
+    [filteredTasks, shownMarks, visible, canEditTask]
   );
 
   // 드래그 이동/리사이즈 → 기간 PATCH (실패 시 원위치)
@@ -465,6 +493,10 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
             >
               <Icon name="userLine" size={13} /> 내 일정만
             </button>
+            <button className={`chip chip-btn${showMarks ? " sel" : ""}`} aria-pressed={showMarks} title="프로젝트에 적은 점검·리허설 같은 마일스톤을 달력에 겹쳐 보여요"
+              onClick={() => setShowMarks((v) => { try { localStorage.setItem("hch-cal-marks", v ? "off" : "on"); } catch { /* 무시 */ } return !v; })}>
+              🚩 프로젝트 중간 일정
+            </button>
             <span className="filter-divider" />
             {Object.entries(STATUS_LABEL).map(([key, [label, color]]) => (
               <button
@@ -489,6 +521,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
         <MobileMonthCal
           monthDate={curStart}
           tasks={filteredTasks}
+          marks={shownMarks}
           selected={mSel}
           onSelect={setMSel}
           onTaskClick={setDetail}
@@ -501,6 +534,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
         <MobileWeekList
           weekStart={curStart}
           tasks={filteredTasks}
+          marks={shownMarks}
           onTaskClick={setDetail}
           onAddAt={editableTeams.length > 0 ? (day) => { setCreateDate(day); setCreateOpen(true); } : undefined}
         />
@@ -523,6 +557,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
           dayMaxEvents={maxEvents}
           fixedWeekCount={false}
           moreLinkContent={(arg) => `+${arg.num}개`}
+          eventOrder="ord,start,-duration,allDay,title" // 중간 일정은 진짜 일정 아래에
           eventDisplay="block"
           displayEventTime={!isMobile}
           eventTimeFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
@@ -537,6 +572,8 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
           eventContent={(arg) => {
             // 월간 뷰: 팀색 칩(틴트 배경 + 왼쪽 컬러바) — 나머지 뷰는 기본 렌더링(true 반환)
             if (arg.view.type !== "dayGridMonth") return true;
+            const mk = arg.event.extendedProps.mark as Mark | undefined;
+            if (mk) return <span className={`ms1c${mk.done ? " done" : ""}`} style={{ "--mc": mk.color } as React.CSSProperties}>{arg.event.title}</span>;
             const p = arg.event.extendedProps as { urgent?: boolean; done?: boolean; rsvp?: TaskItem["rsvp"]; names?: string[]; namesKind?: string; linkN?: number };
             const color = arg.event.borderColor;
             return (
@@ -567,11 +604,15 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
             setCreateOpen(true);
           }}
           eventClick={(arg) => {
+            const mk = arg.event.extendedProps.mark as Mark | undefined;
+            if (mk) { router.push(`/events/${mk.eventId}`); return; }
             const t = filteredTasks.find((x) => x.id === arg.event.extendedProps.taskId) ?? tasks.find((x) => x.id === arg.event.extendedProps.taskId);
             if (t) setDetail(t);
           }}
           eventDidMount={(info) => {
             // 잘려서 안 보이는 일정: 마우스 올리면 전체(시간·제목·장소) 툴팁
+            const mk = info.event.extendedProps.mark as Mark | undefined;
+            if (mk) { info.el.setAttribute("title", `${info.event.title}\n프로젝트: ${mk.event}${mk.done ? " · 끝남" : ""}`); return; }
             const t = tasks.find((x) => x.id === info.event.extendedProps.taskId);
             const time = info.timeText ? `${info.timeText} ` : "";
             const place = t?.location ? ` · ${t.location}` : "";
@@ -655,7 +696,7 @@ export default function CalendarView({ teams, categories, pipelineEnabled = true
 function TrashModal({ onClose, onRestored }: { onClose: () => void; onRestored: () => void }) {
   const [rows, setRows] = useState<{
     id: string; title: string; teams: { name: string; color: string }[];
-    startDate: string; deletedAt: string; recurrenceId: string | null;
+    startDate: string; deletedAt: string; recurrenceId: string | null; merged?: boolean;
   }[] | null>(null);
   const [err, setErr] = useState("");
 
@@ -697,7 +738,7 @@ function TrashModal({ onClose, onRestored }: { onClose: () => void; onRestored: 
               <div className="tlg-row" key={r.id}>
                 <span className="tlg-name">
                   {r.title}
-                  <span className="trash-meta"> · {fmtD(r.startDate)} 일정 · {fmtD(r.deletedAt)} 삭제</span>
+                  <span className="trash-meta"> · {fmtD(r.startDate)} 일정 · {fmtD(r.deletedAt)} {r.merged ? "다른 일정에 합침" : "삭제"}</span>
                 </span>
                 <span className="tlg-actions">
                   <button className="btn btn-line btn-sm" onClick={() => restore(r.id)}>복구</button>
@@ -781,8 +822,19 @@ function RsvpBadge({ r, compact }: { r: NonNullable<TaskItem["rsvp"]>; compact?:
   );
 }
 
-function MobileMonthCal({ monthDate, tasks, selected, onSelect, onTaskClick, onAddAt }: {
-  monthDate: Date; tasks: TaskItem[]; selected: string;
+/** 그날의 프로젝트 중간 일정 줄 — 누르면 프로젝트로 */
+function MarkRows({ list }: { list: Mark[] }) {
+  return <>{list.map((m) => (
+    <a key={m.id} href={`/events/${m.eventId}`} className={`mc-item mc-item-btn ms${m.done ? " done" : ""}`} style={{ "--mc": m.color } as React.CSSProperties}>
+      <span className="mc-bar" />
+      <span className="mc-item-body"><span className="mc-item-title">{markTitle(m)}</span><span className="mc-item-sub">{m.time ? `${m.time} · ` : ""}프로젝트 「{m.event}」</span></span>
+      {m.done && <span className="wbadge done">끝남</span>}
+    </a>
+  ))}</>;
+}
+
+function MobileMonthCal({ monthDate, tasks, marks, selected, onSelect, onTaskClick, onAddAt }: {
+  monthDate: Date; tasks: TaskItem[]; marks: Mark[]; selected: string;
   onSelect: (day: string) => void; onTaskClick: (t: TaskItem) => void;
   onAddAt?: (day: string) => void; // 선택일에 바로 일정 추가 (권한 없으면 미전달)
 }) {
@@ -817,7 +869,8 @@ function MobileMonthCal({ monthDate, tasks, selected, onSelect, onTaskClick, onA
       </div>
       <div className="mc-grid">
         {cells.map((c) => {
-          const list = c.inMonth ? tasksOn(c.day) : [];
+          const list = c.inMonth ? tasksOn(c.day) : [], ms = c.inMonth ? marks.filter((m) => m.day === c.day) : [];
+          const room = Math.max(0, 2 - list.length), more = list.length + ms.length - 2;
           const isToday = c.day === today;
           const isSel = c.day === selected;
           return (
@@ -825,7 +878,7 @@ function MobileMonthCal({ monthDate, tasks, selected, onSelect, onTaskClick, onA
               key={c.day}
               className={`mc-day rich${c.inMonth ? "" : " out"}${isToday ? " today" : isSel ? " sel" : ""}`}
               onClick={() => onSelect(c.day)}
-              aria-label={`${c.num}일${list.length ? ` 일정 ${list.length}개` : ""}`}
+              aria-label={`${c.num}일${list.length ? ` 일정 ${list.length}개` : ""}${ms.length ? ` 중간 일정 ${ms.length}개` : ""}`}
             >
               <span className={`mc-num${c.wd === 0 ? " sun" : c.wd === 6 ? " sat" : ""}`}>{c.num}</span>
               {/* 제목 막대 최대 2개 + 나머지 개수 — 날짜를 안 눌러도 무슨 일정인지 보이게 */}
@@ -834,7 +887,8 @@ function MobileMonthCal({ monthDate, tasks, selected, onSelect, onTaskClick, onA
                   {t.title}
                 </span>
               ))}
-              {list.length > 2 && <span className="mc-evmore">+{list.length - 2}</span>}
+              {ms.slice(0, room).map((m) => <span key={m.id} className={`mc-evbar ms${m.done ? " done" : ""}`} style={{ "--mc": m.color } as React.CSSProperties}>{markTitle(m)}</span>)}
+              {more > 0 && <span className="mc-evmore">+{more}</span>}
             </button>
           );
         })}
@@ -846,7 +900,7 @@ function MobileMonthCal({ monthDate, tasks, selected, onSelect, onTaskClick, onA
             <button type="button" className="mc-add-day" onClick={() => onAddAt(selected)}>+ 이 날 일정 추가</button>
           )}
         </div>
-        {dayTasks.length === 0 && (
+        {dayTasks.length === 0 && !marks.some((m) => m.day === selected) && (
           <div className="mc-empty">이 날짜엔 일정이 없어요.</div>
         )}
         {dayTasks.map((t) => {
@@ -872,14 +926,15 @@ function MobileMonthCal({ monthDate, tasks, selected, onSelect, onTaskClick, onA
             </button>
           );
         })}
+        <MarkRows list={marks.filter((m) => m.day === selected)} />
       </div>
     </div>
   );
 }
 
 /* ── 모바일 주간 — 7칸 시간표 대신 요일별 목록 (오늘 강조, 빈 날은 한 줄로) ── */
-function MobileWeekList({ weekStart, tasks, onTaskClick, onAddAt }: {
-  weekStart: Date; tasks: TaskItem[]; onTaskClick: (t: TaskItem) => void; onAddAt?: (day: string) => void;
+function MobileWeekList({ weekStart, tasks, marks, onTaskClick, onAddAt }: {
+  weekStart: Date; tasks: TaskItem[]; marks: Mark[]; onTaskClick: (t: TaskItem) => void; onAddAt?: (day: string) => void;
 }) {
   const today = ymdStr(new Date());
   const days = Array.from({ length: 7 }, (_, i) => {
@@ -896,13 +951,13 @@ function MobileWeekList({ weekStart, tasks, onTaskClick, onAddAt }: {
           .sort((a, b) => (a.allDay === b.allDay ? a.startDate.localeCompare(b.startDate) : a.allDay ? -1 : 1));
         const wd = d.getDay();
         return (
-          <section key={day} className={`mweek-day${day === today ? " today" : ""}${list.length === 0 ? " empty" : ""}`}>
+          <section key={day} className={`mweek-day${day === today ? " today" : ""}${list.length === 0 && !marks.some((m) => m.day === day) ? " empty" : ""}`}>
             <div className="mweek-head">
               <span className={`mweek-date${wd === 0 ? " sun" : wd === 6 ? " sat" : ""}`}>
                 <b>{d.getDate()}</b> {WEEKDAYS_KO[wd]}
               </span>
               {day === today && <span className="mweek-today">오늘</span>}
-              {list.length === 0 && <span className="mweek-none">일정 없음</span>}
+              {list.length === 0 && !marks.some((m) => m.day === day) && <span className="mweek-none">일정 없음</span>}
               {onAddAt && <button type="button" className="mweek-add" aria-label={`${d.getMonth() + 1}월 ${d.getDate()}일 일정 추가`} onClick={() => onAddAt(day)}>+</button>}
             </div>
             {list.map((t) => {
@@ -928,6 +983,7 @@ function MobileWeekList({ weekStart, tasks, onTaskClick, onAddAt }: {
                 </button>
               );
             })}
+            <MarkRows list={marks.filter((m) => m.day === day)} />
           </section>
         );
       })}
@@ -2098,6 +2154,7 @@ function TaskDetailModal({
   const [commentText, setCommentText] = useState("");
   const [commentBusy, setCommentBusy] = useState(false);
   const [equipOpen, setEquipOpen] = useState(false); // 대여 장비 목록 펼침
+  const [mergeOpen, setMergeOpen] = useState(false); // 같은 일정 합치기
   const [program, setProgram] = useState<ProgramRow[]>(task.program ?? []); // 식순 (촬영 등)
   // 목록 클릭 진입은 program이 없는 payload라 하이드레이트 전엔 식순 영역 판단 보류(잘못된 '추가' 표시·덮어쓰기 방지)
   const [progHydrated, setProgHydrated] = useState(task.program !== undefined);
@@ -2563,6 +2620,7 @@ function TaskDetailModal({
 
         {err && <p className="err-msg">{err}</p>}
         <div className="detail-actions">
+          {canEdit && !task.recurrenceId && <button type="button" className="btn btn-line btn-sm" onClick={() => setMergeOpen(true)}>다른 일정과 합치기</button>}
           {canDelete && (
             <button className="btn btn-danger btn-sm" disabled={busy} onClick={() => remove()}>
               {task.recurrenceId ? "이 일정만 삭제" : "삭제"}
@@ -2581,6 +2639,8 @@ function TaskDetailModal({
         </div>
       </div>
     </div>
+
+    {mergeOpen && <MergeTask task={task} onClose={() => setMergeOpen(false)} onDone={onChanged} />}
 
     {/* 식순 편집 */}
     {progEdit && (

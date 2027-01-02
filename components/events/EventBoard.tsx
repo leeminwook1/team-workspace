@@ -130,7 +130,7 @@ const Frame = memo(function Frame({ ev, kids, meId, xy, onFocus }: { xy?: [numbe
         )}
         {kids.length > 0 && (
           <section>
-            <h3>세부 행사</h3>
+            <h3>세부 프로젝트</h3>
             <div className="eb-kids">{kids.map((k) => <Link key={k.id} href={`/events/${k.id}`} draggable={false}><b>{k.title}</b><small>{[k.eventDate ? `${md(k.eventDate)} ${dday(k.eventDate)}` : "날짜 미정", k.itemsTotal ? `할 일 ${k.itemsDone}/${k.itemsTotal}` : ""].filter(Boolean).join(" · ")}</small></Link>)}</div>
           </section>
         )}
@@ -358,12 +358,12 @@ export default function EventBoard({ meId, myTeam, focus }: { meId: string; myTe
   return (
     <div className={`eb${full ? " full" : ""}`}>
       <div className="eb-top">
-        <Link href="/events" className="eb-back">← 행사 관리</Link>
+        <Link href="/events" className="eb-back">← 프로젝트</Link>
         <h1>한눈에 보기</h1>
         <div className="eb-tools">
           {shown.length > 0 && (
-            <select aria-label="행사로 이동" value="" onChange={(e) => focusOn(e.target.value)}>
-              <option value="">행사로 이동</option>
+            <select aria-label="프로젝트로 이동" value="" onChange={(e) => focusOn(e.target.value)}>
+              <option value="">프로젝트로 이동</option>
               {shown.map((e) => <option key={e.id} value={e.id}>{e.title}{e.eventDate ? ` (${dday(e.eventDate)})` : ""}</option>)}
             </select>
           )}
@@ -378,8 +378,8 @@ export default function EventBoard({ meId, myTeam, focus }: { meId: string; myTe
       </div>
 
       {loadErr && !events ? <LoadError onRetry={load} /> : !events ? <p className="muted-note">불러오는 중…</p> : (
-        <div className="eb-box" ref={box} tabIndex={0} role="region" aria-label="행사 한눈에 보기 판 — 화살표로 옮기고 + - 로 확대·축소, 0은 전체 보기" onKeyDown={onKey} onDragStart={(e) => e.preventDefault()}>
-          {shown.length === 0 ? <p className="eb-none">{team ? "이 과가 합류한 행사가 없어요." : "진행 중인 행사가 없어요."}</p> : (
+        <div className="eb-box" ref={box} tabIndex={0} role="region" aria-label="프로젝트 한눈에 보기 판 — 화살표로 옮기고 + - 로 확대·축소, 0은 전체 보기" onKeyDown={onKey} onDragStart={(e) => e.preventDefault()}>
+          {shown.length === 0 ? <p className="eb-none">{team ? "이 과가 합류한 프로젝트가 없어요." : "진행 중인 프로젝트가 없어요."}</p> : (
             <div className={`eb-world${mine ? " mine" : ""}`} ref={world}>
               {shown.map((e) => <Frame key={e.id} ev={e} xy={pos[e.id]} kids={kidsOf.get(e.id) ?? NONE} meId={meId} onFocus={onFocus} />)}
             </div>

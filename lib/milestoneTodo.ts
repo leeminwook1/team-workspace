@@ -67,7 +67,7 @@ export async function syncMilestoneTodos(ev: any, user: SessionUser, removed: st
     if (!dir || (dir.kind === "self") !== self) {
       if (dir) await Directive.deleteOne({ _id: dir._id });
       const created = await Directive.create({
-        title, body: `행사 「${ev.title}」 마일스톤이에요. ${want.length > 1 ? "담당자가 모두 끝내면" : "끝내면"} 행사 화면의 마일스톤도 완료로 바뀌어요.`,
+        title, body: `프로젝트 「${ev.title}」 마일스톤이에요. ${want.length > 1 ? "담당자가 모두 끝내면" : "끝내면"} 프로젝트 화면의 마일스톤도 완료로 바뀌어요.`,
         teamId, createdBy: user.id, dueDate: due, kind: self ? "self" : "delegate",
         status: m.done ? "done" : "todo", doneAt: m.done ? now : null,
         assignments: want.map(mk),
@@ -75,7 +75,7 @@ export async function syncMilestoneTodos(ev: any, user: SessionUser, removed: st
       });
       m.directiveId = created._id; dirty = true; touched = true;
       const tell = want.filter((u) => u !== user.id);
-      if (!m.done && tell.length && !opts.quiet) await notifyDirectiveAssignees(user, created, tell.map((u) => ({ userId: u, note: "" })), `행사 「${ev.title}」 마일스톤`);
+      if (!m.done && tell.length && !opts.quiet) await notifyDirectiveAssignees(user, created, tell.map((u) => ({ userId: u, note: "" })), `프로젝트 「${ev.title}」 마일스톤`);
       continue;
     }
     // 있던 TODO — 담당자·제목·마감·완료를 마일스톤에 맞춘다
@@ -95,7 +95,7 @@ export async function syncMilestoneTodos(ev: any, user: SessionUser, removed: st
     else if (!m.done && (dir.status === "done" || dir.status === "review")) { dir.status = "in_progress"; dir.doneAt = null; ch = true; } // 새 담당자가 더해져 아직 안 끝남
     if (ch) { await dir.save(); touched = true; }
     const tell = added.filter((u) => u !== user.id);
-    if (!m.done && tell.length && !opts.quiet) await notifyDirectiveAssignees(user, dir, tell.map((u) => ({ userId: u, note: "" })), `행사 「${ev.title}」 마일스톤`);
+    if (!m.done && tell.length && !opts.quiet) await notifyDirectiveAssignees(user, dir, tell.map((u) => ({ userId: u, note: "" })), `프로젝트 「${ev.title}」 마일스톤`);
   }
   if (dirty) { ev.markModified("milestones"); await ev.save(); }
   if (touched) await touchChanged("directive");

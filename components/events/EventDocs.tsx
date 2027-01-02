@@ -69,7 +69,7 @@ export default function EventDocs({ eventId, docs, files, canEdit, meId, onChang
           <h2>📄 문서{docs.length > 0 && <span className="evd-count">{docs.length}</span>}</h2>
           {canEdit && <button className="evd-link" onClick={() => setOpen("new")}>+ 새 문서</button>}
         </div>
-        {docs.length === 0 ? <p className="evd-empty">마스터플랜·대본 일정표·큐시트처럼 글과 표로 정리할 내용을 여기 써요. 행사를 복제하면 문서도 틀로 복사돼요.</p> : (
+        {docs.length === 0 ? <p className="evd-empty">마스터플랜·대본 일정표·큐시트처럼 글과 표로 정리할 내용을 여기 써요. 프로젝트를 복제하면 문서도 틀로 복사돼요.</p> : (
           <ul className="evdoc-list">
             {docs.map((d) => (
               <li key={d.id}>

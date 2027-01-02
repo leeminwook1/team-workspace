@@ -143,7 +143,7 @@ export async function runDailyJobs() {
     for (const [uid, titles] of Array.from(byUser.entries())) {
       await notify([uid], {
         type: "due",
-        title: "오늘 마감인 행사 할 일이 있어요",
+        title: "오늘 마감인 프로젝트 할 일이 있어요",
         body: `${ev.title} — ${titles.slice(0, 3).join(", ")}${titles.length > 3 ? ` 외 ${titles.length - 3}건` : ""}`,
         link: `/events/${String(ev._id)}`,
       });

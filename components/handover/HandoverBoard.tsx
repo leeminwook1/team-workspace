@@ -14,7 +14,7 @@ const SECTIONS: { kind: HandoverKind; title: string; hint: string }[] = [
   { kind: "task", title: "담당 일정", hint: "일정에 붙은 장비 예약도 함께 넘어가요" },
   { kind: "todo", title: "받은 TODO", hint: "" },
   { kind: "sent", title: "맡긴 TODO", hint: "다 됐는지 확인하는 사람이 바뀌어요" },
-  { kind: "event", title: "행사", hint: "" },
+  { kind: "event", title: "프로젝트", hint: "" },
   { kind: "reservation", title: "장비 예약", hint: "" },
   { kind: "resource", title: "장비 담당", hint: "" },
 ];

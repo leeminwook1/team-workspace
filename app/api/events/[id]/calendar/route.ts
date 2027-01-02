@@ -21,7 +21,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
   await connectDB();
   const ev: any = await Event.findOne({ _id: params.id, deletedAt: null }).lean();
-  if (!ev) return json({ error: "행사를 찾을 수 없어요." }, 404);
+  if (!ev) return json({ error: "프로젝트를 찾을 수 없어요." }, 404);
   if (!ev.eventDate) return json({ error: "행사일을 먼저 정해 주세요." }, 400);
 
   // 시간 — 행사일(KST 날짜) + 집합 시간
@@ -30,7 +30,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const start = timed ? new Date(`${day}T${ev.meetTime}:00+09:00`) : new Date(`${day}T00:00:00Z`);
   const end = timed ? new Date(start.getTime() + 2 * 3600_000) : start;
   const title = ev.parentId ? `[행사] ${ev.title}` : `[행사] ${ev.title}`;
-  const description = [ev.description, `행사 화면: /events/${ev._id}`].filter(Boolean).join("\n\n").slice(0, 2000);
+  const description = [ev.description, `프로젝트 화면: /events/${ev._id}`].filter(Boolean).join("\n\n").slice(0, 2000);
 
   if (target === "personal") {
     const dup = await PersonalEvent.findOne({ userId: user.id, title, startDate: start }).lean();
@@ -58,7 +58,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     linkGroup: group,
   });
   if (!group) await Task.updateOne({ _id: t._id }, { $set: { linkGroup: t._id } }); // 첫 과 — 다음 과가 이어 붙는다
-  await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetTitle: t.title, meta: { detail: "행사에서 달력에 올림" } });
+  await logActivity({ actorId: user.id, actorName: user.name, action: "create", targetTitle: t.title, meta: { detail: "프로젝트에서 달력에 올림" } });
   await touchChanged("task");
   return json({ ok: true, target, taskId: String(t._id), linked: !!group }, 201);
 }

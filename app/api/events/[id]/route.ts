@@ -107,7 +107,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     .populate("docs.updatedBy", "name")
     .populate("createdBy", "name")
     .lean();
-  if (!ev || ev.deletedAt) return json({ error: "행사를 찾을 수 없습니다." }, 404);
+  if (!ev || ev.deletedAt) return json({ error: "프로젝트를 찾을 수 없습니다." }, 404);
   // 행사는 모든 과가 함께 본다 — 관리(수정)는 합류한 과·부장단만
   const teamIds = (ev.teamIds ?? []).map((t: any) => String(t._id ?? t));
   const [parent, children, linked]: [any, any[], any[]] = await Promise.all([
@@ -153,8 +153,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   await connectDB();
   const ev: any = await Event.findById(params.id);
-  if (!ev || ev.deletedAt) return json({ error: "행사를 찾을 수 없습니다." }, 404);
-  if (!canManageEventDoc(user, (ev.teamIds ?? []).map(String))) return json({ error: "행사를 수정할 권한이 없습니다." }, 403);
+  if (!ev || ev.deletedAt) return json({ error: "프로젝트를 찾을 수 없습니다." }, 404);
+  if (!canManageEventDoc(user, (ev.teamIds ?? []).map(String))) return json({ error: "프로젝트를 수정할 권한이 없습니다." }, 403);
 
   const d = parsed.data;
   // 합류한 과 — 기본 정보(제목·날짜·장소·단계·종료·보류·총괄 등)는 바꾸지 못한다. 그대로 보낸 값은 괜찮다 (수정 창이 통째로 보낼 수 있어서)
@@ -176,14 +176,14 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       (d.onHold !== undefined && d.onHold !== !!ev.onHold) ||
       (d.stage !== undefined && d.stage !== (ev.stage ?? "plan")) ||
       (d.managerId !== undefined && String(d.managerId ?? "") !== String(ev.managerId ?? ""));
-    if (changed) return json({ error: "행사 제목·날짜·장소·단계·종료처럼 기본 정보(설명·집결 시간·장소 포함)는 주관 과·부장단만 바꿀 수 있어요. 우리 과 할 일·포지션·식순·문서는 고칠 수 있어요." }, 403);
+    if (changed) return json({ error: "프로젝트 제목·날짜·장소·단계·종료처럼 기본 정보(설명·집결 시간·장소 포함)는 주관 과·부장단만 바꿀 수 있어요. 우리 과 할 일·포지션·식순·문서는 고칠 수 있어요." }, 403);
   }
   // 동시 편집 — 화면을 불러온 뒤 다른 사람이 할 일·식순·포지션·마일스톤을 고쳤으면 통째 저장으로 덮어쓰지 않는다
   // (내가 연달아 고친 것은 괜찮다 — 마지막으로 고친 사람이 나면 통과)
   const listEdit = d.items !== undefined || d.program !== undefined || d.positions !== undefined || d.milestones !== undefined;
   if (listEdit && d.baseUpdatedAt && ev.updatedAt && ev.updatedAt.getTime() > Date.parse(d.baseUpdatedAt) + 500
       && ev.editedBy && String(ev.editedBy) !== user.id) {
-    return json({ error: "그 사이 다른 사람이 이 행사를 고쳤어요. 최신 내용으로 다시 불러왔으니 다시 한번 해 주세요.", conflict: true }, 409);
+    return json({ error: "그 사이 다른 사람이 이 프로젝트를 고쳤어요. 최신 내용으로 다시 불러왔으니 다시 한번 해 주세요.", conflict: true }, 409);
   }
   if (listEdit) ev.editedBy = user.id;
   // 행사 종료(보관) / 재개
@@ -191,7 +191,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     ev.closedAt = d.closed ? new Date() : null;
     await logActivity({
       actorId: user.id, actorName: user.name, action: "status", targetType: "event",
-      targetTitle: ev.title, meta: { detail: d.closed ? "행사 종료" : "행사 재개" },
+      targetTitle: ev.title, meta: { detail: d.closed ? "프로젝트 종료" : "프로젝트 재개" },
     });
   }
   if (d.retro !== undefined) ev.retro = { good: d.retro.good.trim(), bad: d.retro.bad.trim(), next: d.retro.next.trim(), by: user.name ?? "", at: new Date() };
@@ -221,7 +221,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       (d.positions !== undefined && d.positions.length === 0 && (ev.positions ?? []).length > 0) ||
       (d.program !== undefined && d.program.length === 0 && (ev.program ?? []).length > 0) ||
       (d.milestones !== undefined && d.milestones.length === 0 && (ev.milestones ?? []).some((m: any) => canSeeItem(user, m)));
-    if (wipes && !canDeleteEvent(user, ev)) return json({ error: "목록 전체를 비우려면 행사 삭제 권한이 필요합니다." }, 403);
+    if (wipes && !canDeleteEvent(user, ev)) return json({ error: "목록 전체를 비우려면 프로젝트 삭제 권한이 필요합니다." }, 403);
   }
   // 담당자·포지션·총괄 — 이 행사에 합류한 과(부장단 포함)의 활성 사용자만. 아무 사용자 ID로 알림·내 캘린더 끼워 넣기 차단
   {
@@ -239,7 +239,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       for (const m of ev.milestones ?? []) for (const a of msIds(m)) okIds.add(a);
       if (prevManagerId) okIds.add(prevManagerId);
       const bad = Array.from(ids).filter((x) => !okIds.has(x));
-      if (bad.length) return json({ error: "이 행사에 합류한 과 사람만 지정할 수 있어요." }, 400);
+      if (bad.length) return json({ error: "이 프로젝트에 합류한 과 사람만 지정할 수 있어요." }, 400);
     }
   }
   // 마일스톤 — 통째로 갱신 (_id 유지). 행사일 기준(offset)이 아니면 날짜를 직접
@@ -311,7 +311,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     // 할 일 전체 비우기(N>0 → 0)는 행사 삭제 권한이 있는 사람만 — 편집권한만으로 전체 파괴 방지
     // (내가 볼 수 있는 할 일 기준 — 못 보는 할 일은 어차피 그대로 남으니 '전체 비우기'가 아니다)
     if ((ev.items ?? []).some((it: any) => canSeeItem(user, it)) && d.items.length === 0 && !canDeleteEvent(user, ev)) {
-      return json({ error: "행사 할 일 전체를 비우려면 행사 삭제 권한이 필요합니다." }, 403);
+      return json({ error: "프로젝트 할 일 전체를 비우려면 프로젝트 삭제 권한이 필요합니다." }, 403);
     }
     const before = new Map((ev.items ?? []).map((it: any) => [String(it._id), it.assigneeId ? String(it.assigneeId) : ""]));
     // 할 일은 과마다 따로 — 과장·부과장은 우리 과 할 일만 더하고 고치고 지운다. 부장단·관리자는 모든 과.
@@ -405,7 +405,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   for (const [uid, titles] of Array.from(newlyAssigned.entries())) {
     await notify([uid], {
       type: "event_assigned",
-      title: "행사 할 일 담당자로 지정됐어요",
+      title: "프로젝트 할 일 담당자로 지정됐어요",
       body: `${ev.title} — ${titles.slice(0, 3).join(", ")}${titles.length > 3 ? ` 외 ${titles.length - 3}건` : ""}`,
       link: `/events/${String(ev._id)}`,
     });
@@ -431,9 +431,9 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
 
   await connectDB();
   const ev: any = await Event.findById(params.id).lean();
-  if (!ev || ev.deletedAt) return json({ error: "행사를 찾을 수 없습니다." }, 404);
+  if (!ev || ev.deletedAt) return json({ error: "프로젝트를 찾을 수 없습니다." }, 404);
   if (!canDeleteEvent(user, ev) || !canSeeTeams(user, (ev.teamIds ?? []).map(String))) {
-    return json({ error: "행사 삭제 권한이 없습니다." }, 403);
+    return json({ error: "프로젝트 삭제 권한이 없습니다." }, 403);
   }
 
   await Event.updateOne({ _id: params.id }, { $set: { deletedAt: new Date() } });

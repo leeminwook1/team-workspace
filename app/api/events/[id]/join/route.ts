@@ -23,7 +23,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const deptId = await resolveDeptId(user, typeof body?.teamId === "string" ? body.teamId : null);
   if (!deptId) return json({ error: "합류할 과를 골라주세요." }, 400);
   const ev: any = await load(params.id);
-  if (!ev) return json({ error: "행사를 찾을 수 없어요." }, 404);
+  if (!ev) return json({ error: "프로젝트를 찾을 수 없어요." }, 404);
   if ((ev.teamIds ?? []).some((t: any) => String(t) === deptId)) return json({ error: "이미 합류한 과예요." }, 409);
   await Event.updateOne({ _id: ev._id }, { $addToSet: { teamIds: deptId } });
   const dept = await getDeptById(deptId);
@@ -42,10 +42,10 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
   const deptId = isBoardRole(user.role) || user.role === "admin" ? team : user.teamId ? String(user.teamId) : null;
   if (!deptId) return json({ error: "빠질 과를 골라주세요." }, 400);
   const ev: any = await load(params.id);
-  if (!ev) return json({ error: "행사를 찾을 수 없어요." }, 404);
+  if (!ev) return json({ error: "프로젝트를 찾을 수 없어요." }, 404);
   const teams = (ev.teamIds ?? []).map(String);
   if (!teams.includes(deptId)) return json({ error: "합류하지 않은 과예요." }, 400);
-  if (teams.length <= 1) return json({ error: "마지막 남은 과는 빠질 수 없어요. 행사를 삭제하세요." }, 409);
+  if (teams.length <= 1) return json({ error: "마지막 남은 과는 빠질 수 없어요. 프로젝트를 삭제하세요." }, 409);
   await Event.updateOne({ _id: ev._id }, { $pull: { teamIds: deptId } });
   await touchChanged("event");
   return json({ ok: true });

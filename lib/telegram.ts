@@ -212,7 +212,7 @@ export const BOT_COMMANDS = [
   { command: "review", description: "🔎 내가 맡긴 일 점검 (/점검)" },
   { command: "requests", description: "💬 나에게 온 확인 요청 (/요청)" },
   { command: "ask", description: "🔍 확인 요청 보내기 — 내용 @이름 (/확인)" },
-  { command: "events", description: "🎪 진행 중 행사 (/행사)" },
+  { command: "events", description: "🎪 진행 중 프로젝트 (/프로젝트)" },
   { command: "meetings", description: "🗣 내 면담 (/면담)" },
   { command: "notices", description: "📢 최근 공지 (/공지)" },
   { command: "daily", description: "🗒 일간 보고 쓰기 — 내용 (/일보)" },

@@ -180,7 +180,7 @@ async function reviewList(user: SessionUser, chatId: string): Promise<TgReply> {
   }
   if (items.length) {
     const lines = items.slice(0, 10).map(({ e, it }) => `· ${esc(it.title)} <i>— ${esc(e.title)}</i>`);
-    await sendTelegram(chatId, `🔎 <b>점검 대기 · 행사 할 일 ${items.length}건</b>\n${lines.join("\n")}\n행사 화면에서 확인·다시 요청해요.`, { html: true, buttons: webBtn("/events", "🔗 행사 관리 열기") });
+    await sendTelegram(chatId, `🔎 <b>점검 대기 · 프로젝트 할 일 ${items.length}건</b>\n${lines.join("\n")}\n프로젝트 화면에서 확인·다시 요청해요.`, { html: true, buttons: webBtn("/events", "🔗 프로젝트 열기") });
   }
   return `🔎 점검할 것 ${dirs.length + items.length}건을 보냈어요.`;
 }
@@ -281,7 +281,7 @@ async function eventList(user: SessionUser): Promise<TgReply> {
     .select("title eventDate stage teamIds items ongoing onHold").sort({ eventDate: 1 }).limit(30).lean();
   const mine = (e: any) => (e.teamIds ?? []).some((t: any) => String(t) === String(user.teamId));
   const shown = (isBoardRole(user.role) || user.role === "admin" ? list : [...list.filter(mine), ...list.filter((e) => !mine(e))]).slice(0, 8);
-  if (shown.length === 0) return "진행 중인 행사가 없어요.";
+  if (shown.length === 0) return "진행 중인 프로젝트가 없어요.";
   const lines = shown.map((e) => {
     const dd = e.eventDate ? Math.round((new Date(e.eventDate).getTime() - today.getTime()) / DAY) : null;
     const items = (e.items ?? []).filter((it: any) => canSeeItem(user, it));
@@ -290,7 +290,7 @@ async function eventList(user: SessionUser): Promise<TgReply> {
     const stage = EVENT_STAGES.find((s) => s.key === e.stage)?.label;
     return `· <b>${dd === null ? "상시" : dd === 0 ? "D-day" : `D-${dd}`}</b> ${esc(e.title)}${e.onHold ? " ⏸" : ""}\n    ${stage ? `${stage} · ` : ""}진행 ${done}/${items.length}${my ? ` · <b>내 할 일 ${my}</b>` : ""}${e.eventDate ? ` · ${md(e.eventDate, false)}` : ""}`;
   });
-  return { text: `🎪 <b>진행 중 행사</b>\n${lines.join("\n")}`, html: true, buttons: webBtn("/events", "🔗 행사 관리 열기") };
+  return { text: `🎪 <b>진행 중 프로젝트</b>\n${lines.join("\n")}`, html: true, buttons: webBtn("/events", "🔗 프로젝트 열기") };
 }
 
 // ── /면담 — 내 면담 (잡는 중·확정) ──
@@ -361,7 +361,7 @@ export async function handleMoreCommand(cmd: string, user: SessionUser, args: st
     case "/요청": case "/requests": return memoInbox(user, chatId);
     case "/확인": case "/ask": return memoAsk(user, args);
     case "/부재": case "/absence": return "부재 등록은 없어졌어요. 쉬는 날·출장은 개인 일정에 적어 주세요. (/내일정 또는 웹 → 내 캘린더)";
-    case "/행사": case "/events": return eventList(user);
+    case "/프로젝트": case "/행사": case "/events": return eventList(user);
     case "/면담": case "/meetings": return meetingList(user);
     case "/공지": case "/notices": return noticeList(user);
     case "/일보": case "/daily": return dailyReport(user, args);

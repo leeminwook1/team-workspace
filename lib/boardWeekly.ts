@@ -55,7 +55,7 @@ export async function buildBoardWeekly(now = new Date()) {
   lines.push(`◆ 이번 주 마일스톤 ${ms.length}건`);
   for (const m of ms.slice(0, 8)) lines.push(`  · ${m.text}`);
   if (ms.length > 8) lines.push(`  · 외 ${ms.length - 8}건`);
-  if (soon.length) { lines.push(`🗓 2주 안 행사 ${soon.length}건`); for (const s of soon.slice(0, 5)) lines.push(`  · ${s.text}`); }
+  if (soon.length) { lines.push(`🗓 2주 안 프로젝트 ${soon.length}건`); for (const s of soon.slice(0, 5)) lines.push(`  · ${s.text}`); }
   lines.push(lateRows.length ? `⏰ 마감 지난 TODO — ${lateRows.slice(0, 5).map((l) => `${l.name} ${l.n}`).join(" · ")}` : "⏰ 마감 지난 TODO 없음");
   lines.push(`📄 지난주 과장 주간 보고 ${heads.length - missing.length}/${heads.length}${missing.length ? ` — 안 낸 과: ${missing.slice(0, 8).join(", ")}` : ""}`);
   return { from, to, lines, title: `📊 이번 주 문화부 한눈에 (${md(from)}~${md(new Date(to.getTime() - DAY))})` };

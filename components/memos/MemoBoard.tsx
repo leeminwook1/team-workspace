@@ -260,12 +260,12 @@ function MemoForm({ onSaved }: { onSaved: () => void }) {
       </div>
       {ask && <label className="memo-notify"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} /> {ask.name}님에게 알리기 (텔레그램 포함)</label>}
       <button type="button" className="memo-more" aria-expanded={more} onClick={() => setMore((v) => !v)}>
-        {more ? "▾" : "▸"} 행사·기한·공개 범위 {!more && (extras.length ? <span>{extras.join(" · ")}</span> : <span>안 정해도 돼요</span>)}
+        {more ? "▾" : "▸"} 프로젝트·기한·공개 범위 {!more && (extras.length ? <span>{extras.join(" · ")}</span> : <span>안 정해도 돼요</span>)}
       </button>
       {more && (
       <div className="memo-form-grid">
         <div className="field">
-          <label>행사 (선택)</label>
+          <label>프로젝트 (선택)</label>
           <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
             <option value="">없음</option>
             {events.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}

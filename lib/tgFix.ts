@@ -8,7 +8,7 @@ import { setDraft, clearDraft, type Draft } from "./tgDraft";
 import { canEditTaskDoc, type SessionUser } from "./permissions";
 import { logActivity } from "./activity";
 import { touchChanged } from "./changes";
-import { notify } from "./notify";
+import { notifyTaskChanged } from "./changeNotice";
 import { refreshRsvpMessages } from "./rsvp";
 import { notifyAdoptersOfChange } from "./taskAdopt";
 
@@ -106,17 +106,17 @@ export async function handleFixText(user: SessionUser, draft: Extract<Draft, { k
   await Task.updateOne({ _id: task._id }, { $set: { startDate: s.startDate, endDate: s.endDate, allDay: s.allDay } });
   await clearDraft(user.id);
   const { when, timeStr } = whenLabel(s.startDate, s.endDate, s.allDay);
+  let told = 0;
   if (!same) {
     await touchChanged("task");
     await logActivity({ actorId: user.id, actorName: user.name ?? "", action: "update", targetTitle: task.title, meta: { detail: "날짜·시간 고침 (텔레그램)" } });
     const confirmed = !task.certainty || task.certainty === "confirmed";
-    const tell = (task.assignees ?? []).map(String).filter((a: string) => a !== user.id);
-    if (confirmed && tell.length) await notify(tell, { type: "change", title: "담당 업무 일정이 변경됐어요", body: `${task.title}\n🕑 ${when} ${timeStr}`, link: `/calendar?task=${String(task._id)}` });
+    told = confirmed ? await notifyTaskChanged({ ...task.toObject(), startDate: s.startDate, endDate: s.endDate, allDay: s.allDay }, { startDate: task.startDate, endDate: task.endDate, allDay: !!task.allDay, location: task.location ?? "" }, user) : 0;
     if (task.rsvp?.on || task.rsvp?.split) await refreshRsvpMessages(String(task._id)).catch(() => null); // 참석 확인 메시지의 날짜도 맞춘다
     if (task.allDepts && task.linkGroup) await notifyAdoptersOfChange({ ...task.toObject(), ...s }, user.id, `🕑 ${when} ${timeStr}${task.location ? ` · 📍 ${task.location}` : ""}`).catch(() => null);
   }
   return {
-    text: `✏️ 고쳤어요: <b>${esc(task.title)}</b>\n${when} ${timeStr}${!same && (task.assignees ?? []).length ? "\n담당자에게 바뀐 시간을 알렸어요." : ""}`,
+    text: `✏️ 고쳤어요: <b>${esc(task.title)}</b>\n${when} ${timeStr}${told ? `\n관련된 ${told}명에게 바뀐 시간을 알렸어요.` : ""}`,
     html: true,
     buttons: [[fixButton("t", String(task._id))], [{ text: "↩ 등록 취소", data: `undo:${task._id}` }]],
   };

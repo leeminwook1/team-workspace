@@ -9,7 +9,7 @@ import { InstallCard } from "./PwaSupport";
 
 type NotifyPrefs = { assign: boolean; due: boolean; late: boolean; directive: boolean; equip: boolean; weekly: boolean; contest: boolean; plan: boolean; birthday: boolean };
 const PREF_ITEMS: { key: keyof NotifyPrefs; label: string; desc: string; leaderOnly?: boolean; contestOnly?: boolean; pipelineOnly?: boolean; birthdayOnly?: boolean }[] = [
-  { key: "assign", label: "담당 배정", desc: "업무·행사 담당자로 지정될 때" },
+  { key: "assign", label: "담당 배정", desc: "업무·프로젝트 담당자로 지정될 때" },
   { key: "due", label: "마감 리마인더", desc: "오늘 마감 업무 아침 알림" },
   { key: "late", label: "지연 리마인더", desc: "마감이 지난 업무 아침 알림" },
   { key: "directive", label: "TODO", desc: "과장이 TODO를 보냈을 때 · 내가 보낸 TODO를 과원이 완료했을 때" },

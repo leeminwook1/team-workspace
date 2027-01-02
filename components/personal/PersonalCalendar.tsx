@@ -146,7 +146,7 @@ export default function PersonalCalendar({ meId, meName, viewables }: { meId: st
         const r2 = await fetch(`/api/events/mine?${q}`);
         if (r2.ok) {
           evItems = ((await r2.json()).items ?? []).map((x: any) => ({
-            ...x, teams: [], assignees: [], category: { name: x.kind === "position" ? "행사 포지션" : "행사 할 일", color: EVENT_COLOR },
+            ...x, teams: [], assignees: [], category: { name: x.kind === "position" ? "행사 포지션" : "프로젝트 할 일", color: EVENT_COLOR },
           }));
         }
       } catch { /* 행사 오버레이 실패는 무시 */ }
@@ -258,10 +258,10 @@ export default function PersonalCalendar({ meId, meName, viewables }: { meId: st
           className={`chip chip-btn${showTasks ? " sel" : ""}`}
           onClick={() => setShowTasks((v) => !v)}
         >
-          <Icon name="userLine" size={12} /> 담당 업무·행사 {assigned.length > 0 ? `(${assigned.length})` : ""}
+          <Icon name="userLine" size={12} /> 담당 업무·프로젝트 {assigned.length > 0 ? `(${assigned.length})` : ""}
         </button>
         {showTasks && assigned.length > 0 && (
-          <span className="pc-legend-hint"><span className="dot" style={{ background: EVENT_COLOR }} /> 행사(🎯 포지션 · ✅ 할 일) — 클릭하면 상세로 이동</span>
+          <span className="pc-legend-hint"><span className="dot" style={{ background: EVENT_COLOR }} /> 프로젝트(🎯 포지션 · ✅ 할 일) — 클릭하면 상세로 이동</span>
         )}
       </div>
       {/* 고정 일정 — 면담 시간 추천·모임 날짜·담당자 배정 때 이 시간은 피한다 */}

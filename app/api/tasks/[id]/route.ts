@@ -21,7 +21,8 @@ import { notifyAssigned, notifyTeamNewTasks, notifyAudience } from "@/lib/assign
 import { filterValidAssignees } from "@/lib/assignees";
 import { Reservation } from "@/models/Reservation";
 import { taskWindow, findConflicts, conflictMessage, syncTaskReservations, cancelTaskReservations, returnTaskReservations, findUnavailableResources, unavailableMessage } from "@/lib/taskReservations";
-import { rsvpSummary, sendRsvpRequest, openFor } from "@/lib/rsvp";
+import { rsvpSummary, sendRsvpRequest, openFor, refreshRsvpMessages } from "@/lib/rsvp";
+import { notifyTaskChanged, notifyTaskRemoved } from "@/lib/changeNotice";
 import { serializePipeline } from "@/lib/pipeline";
 import { cleanCertainty, isConfirmed, seesProposed } from "@/lib/certainty";
 import { adoptTeamFor, adoptedCopy, parentOf, notifyAdoptersOfChange } from "@/lib/taskAdopt";
@@ -42,7 +43,10 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   if (error) return error;
 
   await connectDB();
-  const t: any = await Task.findById(params.id)
+  // 합쳐진 일정의 옛 링크(알림·텔레그램)는 남은 일정으로
+  let openId = params.id;
+  for (let i = 0; i < 5; i++) { const g: any = await Task.findOne({ _id: openId, deletedAt: { $ne: null }, mergedInto: { $exists: true } }).select("mergedInto").lean(); if (!g?.mergedInto) break; openId = String(g.mergedInto); }
+  const t: any = await Task.findById(openId)
     .populate("teamIds", "name color")
     .populate("categoryId", "name color isShoot")
     .populate("assignees", "name")
@@ -272,29 +276,18 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       await sendRsvpRequest(task, pending);
     }
   }
-  // 일정(시각)이 실제로 바뀌면 기존 담당자에게 변경 알림 — 방금 추가된 담당자(task_assigned로 이미 통지)·수정자 제외
+  // 날짜·시간·장소가 실제로 바뀌면 — 담당자·올린 사람·그 과 과장·참석하는 사람에게 (lib/changeNotice.ts). 방금 담당자로 지정한 사람은 이미 알렸으니 뺀다
   const rescheduled =
     (d.startDate !== undefined && new Date(oldStart).getTime() !== task.startDate.getTime()) ||
     (d.endDate !== undefined && new Date(oldEnd).getTime() !== task.endDate.getTime()) ||
     (d.allDay !== undefined && oldAllDay !== task.allDay);
-  if (rescheduled && isConfirmed(task) && !nowConfirmed) { // 방금 확정했으면 '확정' 알림 하나로
-    const changeTargets = (task.assignees ?? [])
-      .map(String)
-      .filter((a: string) => a !== user.id && !addedAssignees.includes(a));
-    if (changeTargets.length > 0) {
-      const when = task.allDay
-        ? `${fmtDay(task.startDate)} 종일`
-        : `${fmtDateTime(task.startDate)} ~ ${fmtTime(task.endDate)}`;
-      await notify(changeTargets, {
-        type: "change",
-        title: "담당 업무 일정이 변경됐어요",
-        body: `${task.title}\n🕑 ${when}`,
-        link: `/calendar?task=${String(task._id)}`,
-      });
-    }
+  const placeChanged = d.location !== undefined && (d.location ?? "") !== oldLocation;
+  if ((rescheduled || placeChanged) && isConfirmed(task) && !nowConfirmed) { // 방금 확정했으면 '확정' 알림 하나로
+    await notifyTaskChanged(task, { startDate: oldStart, endDate: oldEnd, allDay: oldAllDay, location: oldLocation }, user, { skip: addedAssignees });
+    if (task.rsvp?.on || task.rsvp?.split) await refreshRsvpMessages(String(task._id)).catch(() => null); // 이미 보낸 참석 확인 메시지의 날짜·장소도 맞춘다
   }
   // 부장단 전체 과·여러 과 일정의 날짜·시간·장소가 바뀌면 — 우리 과 촬영으로 가져온 과에 알림 (가져온 일정에서 [부장단 일정에 맞추기])
-  if (task.allDepts && task.linkGroup && (rescheduled || (d.location !== undefined && d.location !== oldLocation))) {
+  if (task.allDepts && task.linkGroup && (rescheduled || placeChanged)) {
     const when = task.allDay ? `${fmtDay(task.startDate)} 종일` : `${fmtDateTime(task.startDate)} ~ ${fmtTime(task.endDate)}`;
     await notifyAdoptersOfChange(task, user.id, `🕑 ${when}${task.location ? ` · 📍 ${task.location}` : ""}`);
   }
@@ -396,9 +389,6 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
   await Task.updateOne({ _id: params.id }, { $set: { deletedAt: new Date() } });
   await cancelTaskReservations([task._id]); // 연동 장비 예약도 취소
   await logActivity({ actorId: user.id, actorName: user.name, action: "delete", targetTitle: task.title });
-  const delTargets = (task.assignees ?? []).map(String).filter((a: string) => a !== user.id);
-  if (delTargets.length > 0) {
-    await notify(delTargets, { type: "change", title: "담당 업무가 삭제됐어요", body: task.title });
-  }
+  if (isConfirmed(task)) await notifyTaskRemoved(task, user);
   return json({ deleted: true });
 }

@@ -24,7 +24,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (limited) return limited;
   await connectDB();
   const ev: any = await Event.findOne({ _id: params.id, deletedAt: null });
-  if (!ev) return json({ error: "행사를 찾을 수 없어요." }, 404);
+  if (!ev) return json({ error: "프로젝트를 찾을 수 없어요." }, 404);
   if (!canManageEventDoc(user, (ev.teamIds ?? []).map(String))) return json({ error: "합류한 과·부장단만 자료를 올릴 수 있어요." }, 403);
 
   const ct = req.headers.get("content-type") ?? "";
@@ -47,7 +47,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!allowedType(file.type, name)) return json({ error: "이미지·PDF·한글·오피스·텍스트·압축 파일만 올릴 수 있어요." }, 400);
   if (file.size > MAX_FILE) return json({ error: "파일은 4MB까지예요. 큰 원본은 드라이브에 올리고 링크로 붙여 주세요." }, 400);
   const used = (ev.files ?? []).reduce((n: number, f: any) => n + (f.size ?? 0), 0);
-  if (used + file.size > MAX_EVENT_TOTAL) return json({ error: "이 행사 자료가 300MB를 넘어요. 오래된 자료를 정리하거나 링크로 붙여 주세요." }, 400);
+  if (used + file.size > MAX_EVENT_TOTAL) return json({ error: "이 프로젝트 자료가 300MB를 넘어요. 오래된 자료를 정리하거나 링크로 붙여 주세요." }, 400);
   const ext = (name.match(/\.([a-z0-9]{1,6})$/i)?.[1] ?? "bin").toLowerCase();
   const pathname = `events/${String(ev._id)}/${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`;
   await put(pathname, file, { access: "private", contentType: file.type || "application/octet-stream", addRandomSuffix: false } as any);
@@ -65,7 +65,7 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
   const fid = new URL(req.url).searchParams.get("f") ?? "";
   await connectDB();
   const ev: any = await Event.findOne({ _id: params.id, deletedAt: null });
-  if (!ev) return json({ error: "행사를 찾을 수 없어요." }, 404);
+  if (!ev) return json({ error: "프로젝트를 찾을 수 없어요." }, 404);
   const f = (ev.files ?? []).find((x: any) => String(x._id) === fid);
   if (!f) return json({ error: "자료를 찾을 수 없어요." }, 404);
   // 올린 사람·행사 주인(주관 과·부장단·만든 사람)만 — 합류한 다른 과가 남의 원본을 지우던 문제 (보안 점검 2026-12-15)

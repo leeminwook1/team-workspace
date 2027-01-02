@@ -31,7 +31,7 @@ const teamOfItem = (it: Item, teams: Team[]) => it.teamId ?? teams[0]?.id ?? "";
 export function StageBar({ stage, closed, canEdit, onChange }: { stage: EventStage; closed: boolean; canEdit: boolean; onChange: (s: EventStage) => void }) {
   const cur = EVENT_STAGES.findIndex((s) => s.key === stage);
   return (
-    <div className={`evp-stages${closed ? " closed" : ""}`} role="list" aria-label="행사 단계">
+    <div className={`evp-stages${closed ? " closed" : ""}`} role="list" aria-label="프로젝트 단계">
       {EVENT_STAGES.map((s, i) => (
         <button key={s.key} type="button" role="listitem" disabled={!canEdit} aria-current={i === cur ? "step" : undefined}
           className={`evp-stage${i < cur ? " past" : ""}${i === cur ? " now" : ""}`} onClick={() => canEdit && onChange(s.key)}
@@ -287,7 +287,7 @@ export function ManagerPicker({ current, onClose, onPick }: { current: string | 
       <div className="modal modal-sm" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
         <h2>총괄 책임자</h2>
-        <p className="page-sub" style={{ marginTop: -6 }}>행사 전체 진행을 챙기는 사람이에요.</p>
+        <p className="page-sub" style={{ marginTop: -6 }}>프로젝트 전체 진행을 챙기는 사람이에요.</p>
         <input className="evp-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름·과 검색" autoFocus />
         <div className="evp-pick-list">
           {users === null ? <p className="muted-note">불러오는 중…</p> : shown.map((u) => (
@@ -393,7 +393,7 @@ export function RetroCard({ retro, canEdit, onSave }: { retro: Retro; canEdit: b
           </div>
         </>
       ) : empty ? (
-        <p className="evp-retro-empty">행사가 끝났으면 잘된 점·아쉬운 점·다음에 챙길 것을 적어 두세요. 이 행사를 복제하면 새 행사 맨 위에 보여요.</p>
+        <p className="evp-retro-empty">프로젝트가 끝났으면 잘된 점·아쉬운 점·다음에 챙길 것을 적어 두세요. 이 프로젝트를 복제하면 새 프로젝트 맨 위에 보여요.</p>
       ) : (
         <dl className="evp-retro-list">
           {RETRO_ROWS.filter(([k]) => retro[k]).map(([k, label]) => (<div key={k}><dt>{label}</dt><dd>{retro[k]}</dd></div>))}

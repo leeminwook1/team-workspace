@@ -101,7 +101,7 @@ const eventPositionSchema = z.object({
 });
 const hhmm = z.string().regex(/^(\d{2}:\d{2})?$/, "집합 시간 형식이 잘못됐어요");
 export const eventCreateSchema = z.object({
-  title: z.string().min(1, "행사명을 입력하세요").max(200),
+  title: z.string().min(1, "프로젝트명을 입력하세요").max(200),
   description: z.string().max(2000).optional().default(""), // 자유 메모
   teamIds: z.array(objectId).optional().default([]), // 부장단·관리자가 고른 과 (과원은 서버가 자기 과로)
   managerId: objectId.nullable().optional(), // (사용 안 함)

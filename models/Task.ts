@@ -151,6 +151,10 @@ const TaskSchema = new Schema(
     // 과원 달력엔 안 보이고, 물어본 과장은 달력·상세에서 본다 (app/api/tasks)
     audience: { type: String, enum: ["", "heads", "leads"], default: "" },
 
+    // 다른 일정으로 합쳐져 휴지통에 간 경우 — 옛 링크를 남은 일정으로 잇고, 합친 사람이 되살릴 수 있게 (lib/taskMerge.ts)
+    mergedInto: { type: Schema.Types.ObjectId, ref: "Task" },
+    mergedBy: { type: Schema.Types.ObjectId, ref: "User" },
+
     deletedAt: { type: Date, default: null }, // 소프트 삭제 — 30일 내 복구 가능, 이후 크론이 완전 삭제
   },
   { timestamps: true }

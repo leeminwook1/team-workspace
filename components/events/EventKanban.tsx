@@ -280,8 +280,8 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   }
   async function deleteEvent() {
     const ok = await confirm({
-      title: "행사 삭제",
-      message: `“${ev?.title}” 행사를 삭제할까요? 할 일도 함께 삭제됩니다.\n(30일 안에는 관리자에게 요청해 복구할 수 있어요)`,
+      title: "프로젝트 삭제",
+      message: `“${ev?.title}” 프로젝트를 삭제할까요? 할 일도 함께 삭제됩니다.\n(30일 안에는 관리자에게 요청해 복구할 수 있어요)`,
       confirmText: "삭제", danger: true,
     });
     if (!ok) return;
@@ -297,10 +297,10 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   async function toggleClosed() {
     const closing = !ev?.closedAt;
     const ok = await confirm({
-      title: closing ? "행사 종료" : "행사 재개",
+      title: closing ? "프로젝트 종료" : "프로젝트 재개",
       message: closing
-        ? "행사를 종료(보관)할까요? 목록의 '종료된 행사'로 이동하고 홈·알림 집계에서 빠집니다."
-        : "종료된 행사를 다시 진행 중으로 되돌릴까요?",
+        ? "프로젝트를 종료(보관)할까요? 목록의 '종료된 프로젝트'로 이동하고 홈·알림 집계에서 빠집니다."
+        : "종료된 프로젝트를 다시 진행 중으로 되돌릴까요?",
       confirmText: closing ? "종료" : "재개",
     });
     if (!ok) return;
@@ -313,7 +313,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
   const [actBusy, setActBusy] = useState(false); // 복제·삭제·종료 진행 중 — 연속 클릭 방지
   async function duplicateEvent() {
     if (actBusy) return;
-    const ok = await confirm({ title: "행사 복제", message: "이 행사의 할 일 목록을 복사해 새 행사를 만듭니다. (상태·담당자·날짜는 초기화)", confirmText: "복제" });
+    const ok = await confirm({ title: "프로젝트 복제", message: "이 프로젝트의 할 일 목록을 복사해 새 프로젝트를 만듭니다. (상태·담당자·날짜는 초기화)", confirmText: "복제" });
     if (!ok) return;
     setActBusy(true);
     try {
@@ -327,7 +327,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
 
   if (loading) return <p className="muted-note">불러오는 중…</p>;
   if (loadErr) return <LoadError onRetry={() => { setLoading(true); load(); }} />;
-  if (!ev) return <p className="muted-note">행사를 찾을 수 없습니다.</p>;
+  if (!ev) return <p className="muted-note">프로젝트를 찾을 수 없습니다.</p>;
 
   const dday = ddayOf(ev.eventDate);
   // 진행률 요약 (전체 items 기준 — 필터와 무관)
@@ -345,7 +345,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
         {ev.parent ? (
           <Link href={`/events/${ev.parent.id}`} className="ev-back"><Icon name="chevronL" size={15} /> {ev.parent.title}</Link>
         ) : (
-          <Link href="/events" className="ev-back"><Icon name="chevronL" size={15} /> 행사 목록</Link>
+          <Link href="/events" className="ev-back"><Icon name="chevronL" size={15} /> 프로젝트 목록</Link>
         )}
         {!ev.closedAt && <Link href={`/events/board?focus=${ev.parent?.id ?? ev.id}`} className="ev-back ev-toboard">한눈에 보기</Link>}
         {saving && <span className="evd-saving" role="status">저장 중…</span>}
@@ -354,10 +354,10 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
             <button className="btn btn-line btn-sm" onClick={() => setEditEvent(true)}>수정</button>
             <MoreMenu>
               {(close) => <>
-                <button type="button" role="menuitem" disabled={actBusy} onClick={() => { close(); duplicateEvent(); }}>📋 복제<small>할 일·문서 틀을 복사해 새 행사로</small></button>
+                <button type="button" role="menuitem" disabled={actBusy} onClick={() => { close(); duplicateEvent(); }}>📋 복제<small>할 일·문서 틀을 복사해 새 프로젝트로</small></button>
                 {canOwn && <>
                   <button type="button" role="menuitem" onClick={() => { close(); patchEvent({ onHold: !ev.onHold }); }}>{ev.onHold ? "▶ 보류 풀기" : "⏸ 보류"}<small>{ev.onHold ? "다시 진행 중으로" : "잠시 멈춤 — 목록 아래로 내려가요"}</small></button>
-                  <button type="button" role="menuitem" disabled={actBusy} onClick={() => { close(); toggleClosed(); }}>{ev.closedAt ? "↩ 재개" : "✅ 행사 종료"}<small>{ev.closedAt ? "다시 진행 중으로" : "끝난 행사로 보관해요"}</small></button>
+                  <button type="button" role="menuitem" disabled={actBusy} onClick={() => { close(); toggleClosed(); }}>{ev.closedAt ? "↩ 재개" : "✅ 프로젝트 종료"}<small>{ev.closedAt ? "다시 진행 중으로" : "끝난 프로젝트로 보관해요"}</small></button>
                   <hr />
                   <button type="button" role="menuitem" className="danger" disabled={actBusy} onClick={() => { close(); deleteEvent(); }}>🗑 삭제</button>
                 </>}
@@ -394,13 +394,13 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
       {/* 종료·보류 안내 — 어느 탭에서든 맨 위에 (개요 아래에 끼어 있어 다른 탭에선 묻히던 것) */}
       {ev.closedAt && (
         <p className="pc-banner evd-state">
-          <Icon name="check" size={14} /> 종료된 행사예요 ({new Date(ev.closedAt).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })} 종료)
+          <Icon name="check" size={14} /> 종료된 프로젝트예요 ({new Date(ev.closedAt).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })} 종료)
           {canOwn && <button type="button" className="evd-link" disabled={actBusy} onClick={toggleClosed}>재개</button>}
         </p>
       )}
       {!ev.closedAt && ev.onHold && (
         <p className="pc-banner evd-state">
-          ⏸ 보류 중인 행사예요
+          ⏸ 보류 중인 프로젝트예요
           {canOwn && <button type="button" className="evd-link" onClick={() => patchEvent({ onHold: false })}>보류 풀기</button>}
         </p>
       )}
@@ -413,7 +413,7 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
         <TeamProgress teams={ev.teams} items={ev.items} onPick={(t) => { setTeamF(t); setView("team"); goTab("tasks"); }} />
       </div>
 
-      <div className="seg evp-tabs" role="tablist" aria-label="행사 보기" ref={tabsRef}>
+      <div className="seg evp-tabs" role="tablist" aria-label="프로젝트 보기" ref={tabsRef}>
         {([["overview", "개요"], ["tasks", `할 일${ev.items.length ? ` ${ev.items.filter((i) => i.status !== "done").length}` : ""}`], ["day", "당일"], ["docs", `자료${(ev.docs?.length ?? 0) + (ev.files?.length ?? 0) ? ` ${(ev.docs?.length ?? 0) + (ev.files?.length ?? 0)}` : ""}`]] as const).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => goTab(k)}>{l}</button>
         ))}
@@ -434,11 +434,11 @@ export default function EventKanban({ eventId, allTeams, canManage, positionsEna
       {!ev.parent && ((ev.children?.length ?? 0) > 0 || canManage) && (
         <div className={`card evd-sub${(ev.children?.length ?? 0) === 0 ? " is-empty" : ""}`}>
           <div className="evd-card-head">
-            <b>세부 행사 {ev.children?.length ? <em>{ev.children.length}</em> : null}</b>
-            {canManage && <button className="evd-link" onClick={() => setSubOpen(true)}>+ 세부 행사</button>}
+            <b>세부 프로젝트 {ev.children?.length ? <em>{ev.children.length}</em> : null}</b>
+            {canManage && <button className="evd-link" onClick={() => setSubOpen(true)}>+ 세부 프로젝트</button>}
           </div>
           {(ev.children?.length ?? 0) === 0 ? (
-            <p className="evd-empty">큰 행사 안에 부스·공연·리허설처럼 따로 챙길 행사가 있으면 세부 행사로 나눠요.</p>
+            <p className="evd-empty">큰 프로젝트 안에 부스·공연·리허설처럼 따로 챙길 프로젝트가 있으면 세부 프로젝트로 나눠요.</p>
           ) : (
             <div className="evd-sub-list">
               {ev.children!.map((c) => (
@@ -987,7 +987,7 @@ function MoreMenu({ children }: { children: (close: () => void) => React.ReactNo
   }, [open]);
   return (
     <div className="evd-more" ref={ref}>
-      <button type="button" className="btn btn-line btn-sm" aria-haspopup="menu" aria-expanded={open} aria-label="행사 관리 메뉴" onClick={() => setOpen((v) => !v)}>관리 <span aria-hidden>▾</span></button>
+      <button type="button" className="btn btn-line btn-sm" aria-haspopup="menu" aria-expanded={open} aria-label="프로젝트 메뉴" onClick={() => setOpen((v) => !v)}>관리 <span aria-hidden>▾</span></button>
       {open && <div className="evd-more-menu" role="menu">{children(() => setOpen(false))}</div>}
     </div>
   );

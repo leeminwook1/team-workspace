@@ -367,7 +367,7 @@ function ReservationsWidget({ items }: { items: WResv[] }) {
 function DueSoonWidget({ items }: { items: WDue[] }) {
   return (
     <>
-      <WidgetHead icon="clock" tint="var(--danger)" title="마감 임박 할 일" href="/events" hrefLabel="행사" />
+      <WidgetHead icon="clock" tint="var(--danger)" title="마감 임박 할 일" href="/events" hrefLabel="프로젝트" />
       {items.length === 0 ? (
         <EmptyMsg icon="check" text="7일 내 마감인 할 일이 없어요." />
       ) : (
@@ -417,9 +417,9 @@ function NoticesWidget({ items }: { items: WNotice[] }) {
 function EventsWidget({ items }: { items: WEvent[] }) {
   return (
     <>
-      <WidgetHead icon="board" tint="#8b5cf6" title="진행 중 행사" href="/events" hrefLabel="전체" />
+      <WidgetHead icon="board" tint="#8b5cf6" title="진행 중 프로젝트" href="/events" hrefLabel="전체" />
       {items.length === 0 ? (
-        <EmptyMsg icon="board" text="진행 중인 행사가 없어요." />
+        <EmptyMsg icon="board" text="진행 중인 프로젝트가 없어요." />
       ) : (
         <ul className="dash-list">
           {items.map((e) => (
@@ -451,7 +451,7 @@ function ProjectsWidget({ items }: { items: WProject[] }) {
   return (
     <>
       <WidgetHead icon="board" tint="#7c5cff" title="프로젝트" href="/events" hrefLabel="전체" />
-      {items.length === 0 ? <EmptyMsg icon="board" text="진행 중인 행사가 없어요." /> : (
+      {items.length === 0 ? <EmptyMsg icon="board" text="진행 중인 프로젝트가 없어요." /> : (
         <div className="pj-grid">
           {items.map((p) => {
             const d = dday(p.eventDate);
@@ -515,7 +515,7 @@ function MemosWidget({ items }: { items: WMemo[] }) {
 function WeekMsWidget({ items }: { items: WMilestone[] }) {
   return (
     <>
-      <WidgetHead icon="calendar" tint="#7c5cff" title="이번 주 마일스톤" href="/events" hrefLabel="행사" />
+      <WidgetHead icon="calendar" tint="#7c5cff" title="이번 주 마일스톤" href="/events" hrefLabel="프로젝트" />
       {items.length === 0 ? <EmptyMsg icon="calendar" text="이번 주 마일스톤이 없어요." /> : (
         <ul className="dash-list">
           {items.map((m, i) => (

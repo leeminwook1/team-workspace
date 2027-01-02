@@ -33,6 +33,7 @@ export async function GET() {
       endDate: t.endDate,
       allDay: t.allDay,
       deletedAt: t.deletedAt,
+      merged: !!t.mergedInto, // 다른 일정으로 합쳐진 것
       recurrenceId: t.recurrenceId ? String(t.recurrenceId) : null,
     })),
   });

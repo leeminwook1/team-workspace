@@ -8,7 +8,7 @@ import { notify } from "@/lib/notify";
 export const maxDuration = 60;
 
 const oid = z.string().regex(/^[0-9a-f]{24}$/i);
-const KIND: Record<HandoverKind, string> = { task: "일정", todo: "TODO", sent: "맡긴 TODO 확인", event: "행사", reservation: "장비 예약", resource: "장비 담당" };
+const KIND: Record<HandoverKind, string> = { task: "일정", todo: "TODO", sent: "맡긴 TODO 확인", event: "프로젝트", reservation: "장비 예약", resource: "장비 담당" };
 
 // GET /api/handover?team=&from= — 그 과 사람, from이 있으면 그 사람이 맡은 남은 일
 export async function GET(req: Request) {

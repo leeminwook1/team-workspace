@@ -103,7 +103,7 @@ function DeptCard({ t, onEdit, onRemove }: { t: TeamRow; onEdit: () => void; onR
         {!t.isActive && <span className="status-pill pill-off">사용 안 함</span>}
       </div>
       <div className="dept-card-feats">
-        {on.length === 0 ? <span className="dept-feat none">기본 기능만 (일정·장비·행사·TODO·공지)</span>
+        {on.length === 0 ? <span className="dept-feat none">기본 기능만 (일정·장비·프로젝트·TODO·공지)</span>
           : on.map((f) => <span key={f.key} className="dept-feat">{f.key === "contests" ? `공모전·전시 (${fieldLabel(t.contestFields)})` : f.label}</span>)}
       </div>
       {t.telegramChatId && <p className="dept-card-tg">📣 단체방 브리핑 연결됨</p>}
@@ -187,7 +187,7 @@ function EditModal({ team, onClose, onSaved }: { team: TeamRow | null; onClose: 
           </div>
           <div className="field">
             <label>쓰는 기능</label>
-            <p className="rsv-form-hint" style={{ margin: "0 0 8px" }}>일정·장비 예약·행사·TODO·회의록·업무 보고·공지는 모든 과가 기본으로 써요.{!shootDept && " 촬영 관련 기능은 사진과·영상과에만 있어요."}</p>
+            <p className="rsv-form-hint" style={{ margin: "0 0 8px" }}>일정·장비 예약·프로젝트·TODO·회의록·업무 보고·공지는 모든 과가 기본으로 써요.{!shootDept && " 촬영 관련 기능은 사진과·영상과에만 있어요."}</p>
             <div className="dept-feat-list">
               {visibleFeatures.map((f) => (
                 <div className="switch-row dept-feat-row" key={f.key}>

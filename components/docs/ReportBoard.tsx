@@ -140,7 +140,7 @@ function MyReports({ kind, myTeam, lead }: { kind: Kind; myTeam: string; lead: b
         used = true;
         return { ...s, body: text };
       });
-      setFillNote(used ? `📅 달력·행사 할 일·TODO로 채웠어요 (지난주 ${d.counts.last}건 · 금주 ${d.counts.this}건). 고쳐서 제출하세요.` : "채울 일정이 없어요.");
+      setFillNote(used ? `📅 달력·프로젝트 할 일·TODO로 채웠어요 (지난주 ${d.counts.last}건 · 금주 ${d.counts.this}건). 고쳐서 제출하세요.` : "채울 일정이 없어요.");
       return out;
     }
     let used = false;

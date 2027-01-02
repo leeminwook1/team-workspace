@@ -125,7 +125,7 @@ export default function GlobalSearch({ compact }: { compact?: boolean }) {
                 ref={inputRef}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="업무 · 행사 · TODO · 장비 검색"
+                placeholder="업무 · 프로젝트 · TODO · 장비 검색"
                 aria-label="검색어"
               />
               <button className="gs-esc" onClick={close}>ESC</button>
@@ -156,7 +156,7 @@ export default function GlobalSearch({ compact }: { compact?: boolean }) {
                   )}
                   {results.events.length > 0 && (
                     <div className="gs-group">
-                      <div className="gs-group-title">행사</div>
+                      <div className="gs-group-title">프로젝트</div>
                       {results.events.map((e, i) => (
                         <button className={`gs-item${active === results.tasks.length + i ? " kb-active" : ""}`} onMouseEnter={() => setActive(results.tasks.length + i)} key={e.id} onClick={() => go(`/events/${e.id}`)}>
                           <span className="gs-item-dots">

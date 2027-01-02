@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 async function load(id: string, user: any) {
   await connectDB();
   const ev: any = await Event.findOne({ _id: id, deletedAt: null });
-  if (!ev) return { err: json({ error: "행사를 찾을 수 없어요." }, 404) };
+  if (!ev) return { err: json({ error: "프로젝트를 찾을 수 없어요." }, 404) };
   if (!canManageEventDoc(user, (ev.teamIds ?? []).map(String))) return { err: json({ error: "합류한 과·부장단만 문서를 고칠 수 있어요." }, 403) };
   return { ev };
 }
@@ -36,7 +36,7 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   }
   if (cur) { cur.title = title; cur.blocks = blocks; cur.updatedBy = user.id; cur.updatedAt = new Date(); ev.markModified("docs"); }
   else {
-    if ((ev.docs ?? []).length >= 20) return json({ error: "문서는 행사당 20개까지예요." }, 400);
+    if ((ev.docs ?? []).length >= 20) return json({ error: "문서는 프로젝트당 20개까지예요." }, 400);
     ev.docs.push({ title, blocks, createdBy: user.id, updatedBy: user.id, updatedAt: new Date() });
   }
   await ev.save();

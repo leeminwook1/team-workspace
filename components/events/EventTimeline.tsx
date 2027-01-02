@@ -141,7 +141,7 @@ export default function EventTimeline({ teams }: { teams: Team[] }) {
             {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         )}
-        <span className="tl-legend"><i className="tl-lg-prep" />준비 <i className="tl-lg-ev" />행사 <b className="tl-lg-ms">◆</b>마일스톤 <i className="tl-lg-today" />오늘{overlap.size > 0 && <><i className="tl-lg-over" />날짜 겹침</>}</span>
+        <span className="tl-legend"><i className="tl-lg-prep" />준비 <i className="tl-lg-ev" />프로젝트 <b className="tl-lg-ms">◆</b>마일스톤 <i className="tl-lg-today" />오늘{overlap.size > 0 && <><i className="tl-lg-over" />날짜 겹침</>}</span>
       </div>
 
       {overlap.size > 0 && (
@@ -151,7 +151,7 @@ export default function EventTimeline({ teams }: { teams: Team[] }) {
       {loadErr ? <LoadError onRetry={load} /> : !rows ? <p className="muted-note">불러오는 중…</p> : (
         <div className="tl-scroll">
           <div className="tl-grid" style={minW ? { minWidth: minW + 220 } : undefined}>
-            <div className="tl-head tl-name">행사</div>
+            <div className="tl-head tl-name">프로젝트</div>
             <div className={`tl-head tl-track${daily ? " daily" : ""}`}>
               {months.map((m, i) => (
                 <span key={m.t} className="tl-month" style={{ left: `${pos(m.t) * 100}%`, width: `${((months[i + 1] ? pos(months[i + 1].t) : 1) - pos(m.t)) * 100}%` }}>{m.label}</span>
@@ -167,14 +167,14 @@ export default function EventTimeline({ teams }: { teams: Team[] }) {
               })}
             </div>
 
-            {ordered.length === 0 && extra.length === 0 && <p className="muted-note tl-empty">이 기간에 날짜가 정해진 행사가 없어요.</p>}
+            {ordered.length === 0 && extra.length === 0 && <p className="muted-note tl-empty">이 기간에 날짜가 정해진 프로젝트가 없어요.</p>}
 
             {ordered.map(({ row: r, child }) => {
               const s = pos(r.start!), e = pos(Date.parse(r.end ?? r.start!) + DAY);
               const p = r.prep ? pos(r.prep) : null;
               const oneDay = fmt(r.start!) === fmt(r.end ?? r.start!);
               const color = r.color || r.teams[0]?.color || "var(--primary)";
-              const tip = `${r.title}\n${r.prep ? `준비 ${fmt(r.prep)}${r.prepAuto ? "(할 일 마감)" : ""} → ` : ""}행사 ${fmt(r.start!)}${oneDay ? "" : `~${fmt(r.end!)}`}${r.teams.length ? `\n${r.teams.map((t) => t.name).join("·")}` : ""}${r.total ? `\n할 일 ${r.done}/${r.total}` : ""}`;
+              const tip = `${r.title}\n${r.prep ? `준비 ${fmt(r.prep)}${r.prepAuto ? "(할 일 마감)" : ""} → ` : ""}프로젝트 ${fmt(r.start!)}${oneDay ? "" : `~${fmt(r.end!)}`}${r.teams.length ? `\n${r.teams.map((t) => t.name).join("·")}` : ""}${r.total ? `\n할 일 ${r.done}/${r.total}` : ""}`;
               return (
                 <Link key={r.id} href={`/events/${r.id}`} className={`tl-row${child ? " child" : ""}${r.closed ? " closed" : ""}${r.onHold ? " held" : ""}`} title={tip}>
                   <span className="tl-name">
@@ -224,7 +224,7 @@ export default function EventTimeline({ teams }: { teams: Team[] }) {
           </div>
         </div>
       )}
-      <p className="tl-note">행사를 누르면 열려요. 막대에 마우스를 올리면 준비·행사 기간이, ◆에 올리면 마일스톤(회차·시간·유형)이 보여요. ● = 점검.</p>
+      <p className="tl-note">프로젝트를 누르면 열려요. 막대에 마우스를 올리면 준비·행사 기간이, ◆에 올리면 마일스톤(회차·시간·유형)이 보여요. ● = 점검.</p>
     </div>
   );
 }

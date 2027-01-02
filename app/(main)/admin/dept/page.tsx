@@ -49,7 +49,7 @@ export default async function AdminDeptPage() {
         </div>
         <dl className="dept-facts">
           <dt>켜진 기능</dt>
-          <dd>{onFeatures.length ? onFeatures.map((k) => FEATURE_LABEL[k].label).join(" · ") : "기본 기능만 (일정·장비·행사·TODO·공지)"}</dd>
+          <dd>{onFeatures.length ? onFeatures.map((k) => FEATURE_LABEL[k].label).join(" · ") : "기본 기능만 (일정·장비·프로젝트·TODO·공지)"}</dd>
           {dept.features.contests && (<>
             <dt>공모전 분야</dt>
             <dd>{dept.contestFields.map((f) => `${FIELDS[f].emoji} ${FIELDS[f].label}`).join("  ")} <em>— 공모전·전시 화면에서 처음 골라져 있고, 새 소식 알림도 이 분야만 가요</em></dd>

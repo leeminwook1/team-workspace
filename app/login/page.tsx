@@ -42,7 +42,7 @@ export default function LoginPage() {
             <em>하나의 달력</em>에서.
           </h1>
           <p>
-            일정과 장비 대여, 행사 준비, TODO와 공지까지 —
+            일정과 장비 대여, 프로젝트 준비, TODO와 공지까지 —
             문화부 각 과의 하루를 한 곳에서 관리하세요.
           </p>
         </div>

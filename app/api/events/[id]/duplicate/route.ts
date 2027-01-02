@@ -15,8 +15,8 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
 
   await connectDB();
   const src: any = await Event.findOne({ _id: params.id, deletedAt: null }).lean(); // 삭제한 행사는 복제하지 않는다
-  if (!src) return json({ error: "행사를 찾을 수 없습니다." }, 404);
-  if (!canManageEventDoc(user, (src.teamIds ?? []).map(String))) return json({ error: "행사를 복제할 권한이 없습니다." }, 403);
+  if (!src) return json({ error: "프로젝트를 찾을 수 없습니다." }, 404);
+  if (!canManageEventDoc(user, (src.teamIds ?? []).map(String))) return json({ error: "프로젝트를 복제할 권한이 없습니다." }, 403);
 
   const title = `${src.title} (복사)`;
   // 공개 범위 — 내가 볼 수 있는 항목만 복사하고, 범위는 그대로 (복사본에선 복제한 사람이 만든 사람)
