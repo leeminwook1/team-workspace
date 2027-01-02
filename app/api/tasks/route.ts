@@ -39,6 +39,7 @@ function serialize(t: any, resourcesByTask?: Map<string, { id: string; name: str
     title: t.title,
     description: t.description,
     agenda: t.agenda ?? "",
+    shoot: t.shoot ?? null, // 촬영 기록
     teams: (t.teamIds ?? [])
       .filter(Boolean)
       .map((tm: any) => ({ id: String(tm._id ?? tm), name: tm.name ?? "", color: tm.color ?? "#8b95a1" })),

@@ -28,7 +28,13 @@ export const registerSchema = z.object({
   role: z.enum(["member", "vice_leader", "leader", "manager", "deputy", "secretary"]).optional().default("member"),
 });
 
+// 촬영 기록 (lib/shootRecord.ts) — 촬영 분류 일정에서만 보낸다
+const shootRecordSchema = z.object({
+  host: z.string().trim().max(60), summary: z.string().trim().max(500), format: z.string().trim().max(40), editor: z.string().trim().max(100), hidden: z.boolean(),
+}).optional();
+
 export const taskCreateSchema = z.object({
+  shoot: shootRecordSchema,
   certainty: z.enum(["confirmed", "tentative", "proposed"]).optional(), // 확정도 (lib/certainty.ts)
   title: z.string().min(1, "제목을 입력하세요").max(120),
   description: z.string().max(2000).optional().default(""),
@@ -65,6 +71,7 @@ export const taskCreateSchema = z.object({
 });
 
 export const taskUpdateSchema = z.object({
+  shoot: shootRecordSchema,
   certainty: z.enum(["confirmed", "tentative", "proposed"]).optional(), // 확정도 (lib/certainty.ts)
   title: z.string().min(1).max(120).optional(),
   description: z.string().max(2000).optional(),

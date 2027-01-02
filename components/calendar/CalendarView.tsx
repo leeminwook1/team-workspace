@@ -10,6 +10,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import MergeTask from "./MergeTask";
+import { ShootFields, ShootInfo, emptyShoot } from "./ShootFields";
+import { defaultFormat, type ShootRecord } from "@/lib/shootRecord";
 import "./marks.css";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -34,6 +36,7 @@ type TaskItem = {
   title: string;
   description: string;
   agenda?: string; // 회의 안건
+  shoot?: ShootRecord | null; // 촬영 기록 (주최·주요설명·파일형식·편집자·노출불가)
   teams: TeamRef[];
   category: CategoryInfo | null;
   assignees: { id: string; name: string }[];
@@ -1275,6 +1278,10 @@ function TaskFormModal({
   }
   const [description, setDescription] = useState(task?.description ?? "");
   const [agenda, setAgenda] = useState(task?.agenda ?? ""); // 회의 안건 (회의·모임 분류)
+  // 촬영 기록 — 촬영 분류이거나 촬영 진행을 켠 일정에서만. 파일형식은 과에 맞춰 미리 채운다 (고치기 전까지)
+  const [shootRec, setShootRec] = useState<ShootRecord | null>(task?.shoot ?? null);
+  const shootVal: ShootRecord = shootRec ?? { ...emptyShoot, format: defaultFormat(curTeam?.name ?? task?.teams[0]?.name) };
+  const showShoot = shootCat || pipelineOn || !!task?.pipeline || !!task?.shoot;
   const [members, setMembers] = useState<{ id: string; name: string; teamId: string }[]>([]);
   // 담당자·장비는 비동기로 늦게 와서 폼이 밀려 내려가므로, 오기 전엔 자리만 잡아둔다
   const [membersLoaded, setMembersLoaded] = useState(false);
@@ -1426,6 +1433,7 @@ function TaskFormModal({
           title, teamIds, partnerTeamIds: partnerIds, categoryId: categoryId || null, assignees: Array.from(assignees),
           priority, location, description, ...when,
           ...(isMeetingLike(selCat?.name) || agenda.trim() ? { agenda } : {}),
+          ...(showShoot ? { shoot: shootVal } : {}),
           resourceIds: repeat !== "none" ? [] : resourceIds,
           // 장비별 담당자 — 선택된 장비 + 현재 담당자로 지정된 사람만 전송
           resourceOwners: repeat !== "none" ? undefined : Object.fromEntries(
@@ -2052,6 +2060,7 @@ function TaskFormModal({
             <label>장소 (선택)</label>
             <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="예: 6층 대성전" />
           </div>
+          {showShoot && <ShootFields value={shootVal} onChange={setShootRec} />}
           {isMeetingLike(selCat?.name) && (
             <div className="field">
               <label>📋 회의 안건 (선택)</label>
@@ -2499,6 +2508,7 @@ function TaskDetailModal({
             <ul className="detail-agenda">{agendaLines(task.agenda).map((l, i) => <li key={i}>{l}</li>)}</ul>
           </>
         )}
+        {(task.pipeline || task.shoot || isShootCategory(task.category?.name, task.category?.isShoot)) && <ShootInfo task={task} dept={task.teams[0]?.name} />}
         {task.description && (
           <>
             <div className="detail-section-label">상세 내용</div>

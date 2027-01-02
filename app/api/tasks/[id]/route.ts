@@ -89,6 +89,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       title: t.title,
       description: t.description,
       agenda: t.agenda ?? "",
+      shoot: t.shoot ?? null, // 촬영 기록
       teams: (t.teamIds ?? []).filter(Boolean).map((tm: any) => ({ id: String(tm._id ?? tm), name: tm.name ?? "", color: tm.color ?? "#8b95a1" })),
       category: t.categoryId ? { id: String(t.categoryId._id ?? t.categoryId), name: t.categoryId.name ?? "", color: t.categoryId.color ?? "#8b95a1", isShoot: isShootCategory(t.categoryId.name, t.categoryId.isShoot) } : null,
       assignees: (t.assignees ?? []).map((a: any) => ({ id: String(a._id ?? a), name: a.name ?? "" })),
@@ -172,6 +173,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.title !== undefined) task.title = d.title;
   if (d.description !== undefined) task.description = d.description;
   if (d.agenda !== undefined) task.agenda = d.agenda;
+  if (d.shoot !== undefined) task.shoot = d.shoot;
   if (d.teamIds !== undefined) task.teamIds = d.teamIds;
   if (d.categoryId !== undefined) {
     task.categoryId = d.categoryId || null;
@@ -309,6 +311,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (d.title !== undefined) meta.title = task.title;
     if (d.description !== undefined) meta.description = task.description;
     if (d.agenda !== undefined) meta.agenda = task.agenda;
+    if (d.shoot !== undefined) meta.shoot = d.shoot;
     if (d.categoryId !== undefined) meta.categoryId = task.categoryId;
     if (d.priority !== undefined) meta.priority = task.priority;
     if (d.location !== undefined) meta.location = task.location;

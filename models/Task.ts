@@ -120,6 +120,18 @@ const TaskSchema = new Schema(
     },
     teamPipes: { type: [TeamPipeSchema], default: [] },
 
+    // 촬영 기록 — 촬영 분류 일정에 적는다. 촬영 목록 엑셀에 쓰인다 (lib/shootRecord.ts)
+    shoot: {
+      type: new Schema({
+        host: { type: String, default: "", maxlength: 60 }, // 주최
+        summary: { type: String, default: "", maxlength: 500 }, // 주요설명
+        format: { type: String, default: "", maxlength: 40 }, // 파일형식
+        editor: { type: String, default: "", maxlength: 100 }, // 편집자
+        hidden: { type: Boolean, default: false }, // 노출불가
+      }, { _id: false }),
+      default: undefined,
+    },
+
     // 확정도 — confirmed(확정) / tentative(미정, 점선·알림 없음) / proposed(제안, 부장단·과장만 보임) (lib/certainty.ts)
     certainty: { type: String, enum: ["confirmed", "tentative", "proposed"], default: "confirmed" },
 

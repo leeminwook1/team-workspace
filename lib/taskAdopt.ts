@@ -59,6 +59,7 @@ export async function adoptTask(user: SessionUser, source: any): Promise<{ id: s
     teamIds: [teamId], categoryId: cat?._id ?? null, assignees: [], createdBy: user.id,
     certainty: source.certainty ?? "confirmed", priority: source.priority ?? "normal",
     ...(shootDept ? { pipeline: { on: true, reportDue: defaultReportDue(new Date(source.endDate)) } } : {}),
+    ...(shootDept && source.shoot ? { shoot: source.shoot } : {}), // 부장단이 적어 둔 주최·설명
     linkGroup: group,
   });
   // 과원 알림 — 전체 과 일정은 과장·부과장만 받았으니, 우리 과로 가져온 지금 과원에게 (가져온 사람 제외)

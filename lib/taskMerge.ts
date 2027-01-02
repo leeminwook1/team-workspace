@@ -86,6 +86,7 @@ export function mergedFields(a: any, b: any) {
   const rank = ["low", "normal", "high", "urgent"];
   if (rank.indexOf(b.priority) > rank.indexOf(a.priority)) set.priority = b.priority;
   if (b.program?.length) { const had = new Set((a.program ?? []).map((p: any) => `${p.time}|${p.title}`)); set.program = [...(a.program ?? []), ...b.program.filter((p: any) => !had.has(`${p.time}|${p.title}`))]; }
+  if (b.shoot) { const x = a.shoot ?? {}, y = b.shoot; set.shoot = { host: x.host || y.host || "", summary: x.summary || y.summary || "", format: x.format || y.format || "", editor: x.editor || y.editor || "", hidden: !!(x.hidden || y.hidden) }; }
   if (!a.work?.length && b.work?.length) set.work = b.work;
   if (!a.origin?.kind && b.origin?.kind) set.origin = b.origin;
   if (asked(b)) set.rsvp = asked(a) ? joinRsvp(a.rsvp, b.rsvp) : b.rsvp;
